@@ -1,0 +1,45 @@
+name: Radar territorial review isolated
+on:
+  push:
+    branches: ["pilot/radar-territorial-review"]
+permissions:
+  contents: read
+jobs:
+  review-db:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:18.1
+        env:
+          POSTGRES_PASSWORD: isolated-test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      PGPASSWORD: isolated-test
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test review and publication transaction in disposable database
+        run: |
+          psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f core/runtime/tests/radar-territorial-review-fixture.sql
+          psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f db/migrations/0009_radar_schema.sql
+          psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f db/migrations/0010_radar_core_constraints.sql
+          psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f db/migrations/0012_radar_abuse_constraints.sql
+          psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f db/migrations/0013_radar_account_retention.sql
+          psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f core/runtime/schema-proposals/radar-territorial-search-budget.sql
+          psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f core/runtime/schema-proposals/radar-territorial-review.sql
+          psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f core/runtime/tests/radar-territorial-review-checks.sql
+  review-routes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.0"
+      - run: bun test tests/radar-territorial-review-routes.test.ts
+        working-directory: core/runtime

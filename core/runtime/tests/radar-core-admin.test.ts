@@ -157,3 +157,48 @@ test('territorial panel requires evidence checkbox and two clicks, does not trus
  const rendered=withCoreRadarAdmin(html,{...env,RADAR_TERRITORIAL_REVIEW_ENABLED:'true'});
  assert.match(rendered,/id="radarTerritorialButton"/);for(const match of rendered.matchAll(/<script>([\s\S]*?)<\/script>/g))new Script(match[1]);
 });
+
+test('ADMIN deletes only a confirmed pending Radar record with no linked rows and audits atomically',async()=>{
+ const pg=new PGlite();
+ try{
+  await pg.exec(`CREATE SCHEMA radar;CREATE SCHEMA ad507;
+   CREATE TABLE radar.establishments(id uuid PRIMARY KEY,name text,country text,latitude double precision,longitude double precision,created_at timestamptz DEFAULT now(),published boolean NOT NULL DEFAULT false,digital_address_ref uuid);
+   CREATE TABLE radar.future_dependency(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),establishment_id uuid REFERENCES radar.establishments(id) ON DELETE CASCADE);
+   CREATE TABLE ad507.audit_log(actor_user_id uuid,actor_type text,action text,entity_type text,entity_id text,before_json jsonb);`);
+  const linked='00000000-0000-4000-8000-000000000005',published='00000000-0000-4000-8000-000000000006',address='00000000-0000-4000-8000-000000000007';
+  await pg.query("INSERT INTO radar.establishments(id,name,country,latitude,longitude,published,digital_address_ref) VALUES($1,'Same name','PA',8.1,-80.98,false,NULL),($2,'Same name','PA',8.2,-80.98,false,NULL),($3,'Same name','PA',8.3,-80.98,true,NULL),($4,'Same name','PA',8.4,-80.98,false,$4)",[id,linked,published,address]);
+  await pg.query('INSERT INTO radar.future_dependency(establishment_id) VALUES($1)',[linked]);
+  const query={unsafe:async(q:string,p:any[])=>(await pg.query(q,p)).rows as any[]};
+  const db={...query,begin:async(fn:any)=>{await pg.exec('BEGIN');try{const result=await fn(query);await pg.exec('COMMIT');return result;}catch(error){await pg.exec('ROLLBACK');throw error;}}};
+  const handler=createCoreRadarAdmin(db,admin,env);
+  const deletion=(target:string=id)=>({action:'delete_pending',id:target,confirmName:'Same name',confirmed:true});
+  assert.equal((await createCoreRadarAdmin(db,{currentUser:async()=>({id:owner,roles:['CLIENT']})},env)(request(deletion())))?.status,403);
+  assert.equal((await handler(request({...deletion(),confirmed:false})))?.status,400);
+  assert.equal((await handler(request({...deletion(),confirmName:'Incorrect'})))?.status,409);
+  for(const target of [linked,published,address])assert.equal((await handler(request(deletion(target))))?.status,409);
+  assert.equal((await pg.query('SELECT * FROM radar.establishments')).rows.length,4);
+  await pg.exec("ALTER TABLE ad507.audit_log ADD CONSTRAINT reject_test CHECK (action<>'RADAR_PENDING_DELETED')");
+  assert.equal((await handler(request(deletion())))?.status,503);
+  assert.equal((await pg.query('SELECT * FROM radar.establishments')).rows.length,4);
+  await pg.exec('ALTER TABLE ad507.audit_log DROP CONSTRAINT reject_test');
+  const response=await handler(request(deletion()));
+  assert.equal(response?.status,200);
+  assert.equal((await response!.json()).status,'deleted');
+  assert.equal((await pg.query('SELECT * FROM radar.establishments')).rows.length,3);
+  assert.equal((await pg.query('SELECT * FROM radar.future_dependency')).rows.length,1);
+  const audits=(await pg.query('SELECT * FROM ad507.audit_log')).rows as any[];
+  assert.equal(audits.length,1);assert.equal(audits[0].actor_user_id,adminId);assert.equal(audits[0].entity_id,id);
+  assert.equal((await handler(request(deletion())))?.status,409);
+ }finally{await pg.close();}
+},20000);
+test('pending delete UI requires confirmation and allows cancellation',async()=>{
+ const u=ui(),calls:any[]=[];
+ const send=async(body:any)=>{calls.push(body);return {ok:true,json:async()=>body.action==='delete_pending'?{status:'deleted'}:{requests:[],owners:[],pending:[{id,name:'Same name',country:'PA',latitude:8.1,longitude:-80.98,mayDelete:true},{id:other,name:'Protected',mayDelete:false}],establishments:[]}};};
+ installCoreRadarAdmin(u.doc,send);await u.nodes.radarTile.onclick();
+ const rows=u.nodes.radarAdminRows.children.filter((n:any)=>n.tag==='article');
+ const remove=rows[0].children.find((n:any)=>n.textContent==='Eliminar'),cancel=rows[0].children.find((n:any)=>n.textContent==='Cancelar');
+ assert.equal(remove.disabled,false);await remove.onclick();assert.equal(remove.textContent,'Confirmar eliminación');assert.equal(calls.length,1);
+ cancel.onclick();assert.equal(remove.textContent,'Eliminar');assert.equal(calls.length,1);
+ await remove.onclick();await remove.onclick();assert.deepEqual(calls[1],{action:'delete_pending',id,confirmName:'Same name',confirmed:true});
+ assert.equal(rows[1].children.find((n:any)=>n.textContent==='Eliminar').disabled,true);
+});

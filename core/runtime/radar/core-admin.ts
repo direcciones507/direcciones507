@@ -39,6 +39,32 @@ export function createCoreRadarAdmin(db:Database,auth:CoreAuth,env:Record<string
   const parsed=await readRadarJson(req,(management?8192:2048));if(!parsed.ok)return json(parsed.status,{error:parsed.error});
   const body=parsed.body as any;
   try{
+   if(admin&&body?.action==='delete_pending'){
+    if(Object.keys(body).some(k=>!['action','id','confirmName','confirmed'].includes(k))||typeof body.id!=='string'||!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(body.id)||typeof body.confirmName!=='string'||!body.confirmName.trim()||body.confirmName.length>160||body.confirmed!==true)return json(400,{error:'CONFIRM_REQUIRED'});
+    // Restrict physical deletion to a single unpublished, unlinked record. Lock
+    // it before inspecting every inbound FK (including future schemas) to avoid cascades.
+    const status=await (db as Sql).begin(async tx=>{
+     const [target]=await tx.unsafe("SELECT id,name,country,latitude,longitude,created_at FROM radar.establishments WHERE id=$1::uuid AND name=$2::text AND NOT published AND digital_address_ref IS NULL FOR UPDATE",[body.id,body.confirmName]);
+     if(!target)return 'protected_or_missing';
+     const refs=await tx.unsafe(`SELECT format('%I.%I',n.nspname,t.relname) AS relation,
+      format('%I',a.attname) AS column_name,cardinality(c.conkey) AS child_count,cardinality(c.confkey) AS parent_count,p.attname AS parent_column
+      FROM pg_constraint c JOIN pg_class t ON t.oid=c.conrelid JOIN pg_namespace n ON n.oid=t.relnamespace
+      JOIN pg_attribute a ON a.attrelid=c.conrelid AND a.attnum=c.conkey[1]
+      JOIN pg_attribute p ON p.attrelid=c.confrelid AND p.attnum=c.confkey[1]
+      WHERE c.contype='f' AND c.confrelid='radar.establishments'::regclass`,[]);
+     for(const ref of refs){
+      if(Number(ref.child_count)!==1||Number(ref.parent_count)!==1||ref.parent_column!=='id')return 'protected_or_missing';
+      // Identifiers are quoted by PostgreSQL from its own catalog; user input stays parameterized.
+      const linked=await tx.unsafe('SELECT 1 FROM '+ref.relation+' WHERE '+ref.column_name+'=$1::uuid LIMIT 1',[body.id]);
+      if(linked.length)return 'protected_or_missing';
+     }
+     const removed=await tx.unsafe("DELETE FROM radar.establishments WHERE id=$1::uuid AND name=$2::text AND NOT published AND digital_address_ref IS NULL RETURNING id",[body.id,body.confirmName]);
+     if(removed.length!==1)throw Error('RADAR_PENDING_DELETE_NOT_APPLIED');
+     await tx.unsafe("INSERT INTO ad507.audit_log(actor_user_id,actor_type,action,entity_type,entity_id,before_json) VALUES($1::uuid,'ADMIN','RADAR_PENDING_DELETED','radar_establishment',$2::text,jsonb_build_object('name',$3::text,'country',$4::text,'latitude',$5::double precision,'longitude',$6::double precision))",[user.id,body.id,target.name,target.country,target.latitude,target.longitude]);
+     return 'deleted';
+    });
+    return status==='deleted'?json(200,{ok:true,status}):json(409,{error:'PENDING_DELETE_PROTECTED'});
+   }
    if(admin&&['territorial_list','territorial_approve','territorial_budget'].includes(body?.action)){
     if(env.RADAR_TERRITORIAL_REVIEW_ENABLED!=='true')return json(503,{error:'TERRITORIAL_REVIEW_DISABLED'});
     if(body.action==='territorial_budget'){
@@ -162,7 +188,7 @@ export function createCoreRadarAdmin(db:Database,auth:CoreAuth,env:Record<string
      COALESCE(NULLIF(u.display_name,''),'Cuenta sin nombre') AS "accountName"
      FROM radar.verified_owners o JOIN radar.establishments e ON e.id=o.establishment_id
      JOIN ad507.users u ON u.id=o.account_ref WHERE true ${filter} ORDER BY o.verified_at DESC,o.establishment_id LIMIT 100 OFFSET $2`,[q,offset]);
-    const pending=await db.unsafe(`SELECT e.id,e.name,e.category,e.country FROM radar.establishments e WHERE NOT e.published ${filter} ORDER BY e.created_at,e.id LIMIT 100 OFFSET $2`,[q,offset]);
+    const pending=await db.unsafe(`SELECT e.id,e.name,e.category,e.country,e.latitude,e.longitude,e.created_at AS "createdAt",(e.digital_address_ref IS NULL) AS "mayDelete" FROM radar.establishments e WHERE NOT e.published ${filter} ORDER BY e.created_at,e.id LIMIT 100 OFFSET $2`,[q,offset]);
     const establishments=await db.unsafe(`SELECT e.id,e.name,e.country FROM radar.establishments e WHERE e.published ${filter} ORDER BY e.created_at,e.id LIMIT 100 OFFSET $2`,[q,offset]);
     return json(200,{requests,owners,pending,establishments,offset,hasMore:[requests,owners,pending,establishments].some(rows=>rows.length===100)});
    }
@@ -277,7 +303,25 @@ export function installCoreRadarAdmin(doc:any=document,send:any=(body:unknown)=>
       try{const result=await send({action:key==='requests'?'verify_owner':key==='owners'?'revoke_owner':'publish',id:item.id,accountRef:item.accountRef,...(checked?{evidenceReviewed:true}:{})});if(!result.ok)throw Error();await load();}
       catch{confirming=false;button.textContent='Reintentar';button.disabled=checked?!checked.checked:false;status.textContent='No se completó la operación. Recarga la lista antes de reintentar.';}
      };
-     row.append(button,status);out.append(row);
+     row.append(button,status);
+     if(key==='pending'){
+      row.append(text('p','Ubicación: '+String(item.latitude??'—')+' / '+String(item.longitude??'—')+' · Registro: '+String(item.id??'').slice(-8)));
+      const remove=text('button','Eliminar');remove.type='button';remove.className='btn';remove.style.color='#b42318';remove.disabled=item.mayDelete!==true;
+      const cancel=text('button','Cancelar');cancel.type='button';cancel.className='btn';cancel.hidden=true;
+      const notice=text('p','');notice.setAttribute('role','status');let armed=false,deleting=false;
+      const reset=()=>{armed=false;cancel.hidden=true;remove.textContent='Eliminar';remove.disabled=item.mayDelete!==true;button.disabled=false;notice.textContent='';};
+      cancel.onclick=()=>{if(!deleting)reset();};
+      remove.onclick=async()=>{
+       if(deleting||item.mayDelete!==true||button.disabled&&!armed)return;
+       if(!armed){armed=true;button.disabled=true;remove.textContent='Confirmar eliminación';cancel.hidden=false;notice.textContent='Se eliminará definitivamente este registro pendiente de Radar: '+String(item.name)+'.';return;}
+       deleting=true;remove.disabled=true;cancel.disabled=true;
+       try{const result=await send({action:'delete_pending',id:item.id,confirmName:item.name,confirmed:true});const data=await result.json();if(result.ok&&data.status==='deleted'){await load();return;}notice.textContent=data.error==='PENDING_DELETE_PROTECTED'?'No se eliminó: el registro tiene vínculos, fue publicado o ya no está disponible.':'No se pudo eliminar. Actualiza la lista antes de reintentar.';}
+       catch{notice.textContent='No se pudo confirmar la eliminación. Actualiza la lista antes de reintentar.';}
+       finally{deleting=false;cancel.hidden=true;}
+      };
+      row.append(remove,cancel,notice);
+     }
+     out.append(row);
     }
    }
    const previous=doc.createElement('button');previous.type='button';previous.className='btn';previous.textContent='Anterior';previous.disabled=offset===0;previous.onclick=()=>{offset=Math.max(0,offset-100);load();};

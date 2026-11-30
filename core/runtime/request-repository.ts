@@ -9,7 +9,7 @@ import { validateRequestFiles, type RequestFile } from './request-validation';
 import { createRequestMediaStorage } from './request-media';
 import { optimizeRequestImage } from './image-processing';
 import type { R2Settings } from './r2-storage';
-import { validateHistoricalSnapshot, snapshotHash, verifyHistoricalPhotos, verifyMigrationBridge, verifyHistoricalCodePresent } from './commercial-migration';
+import { validateHistoricalSnapshot, snapshotHash, historicalIntegrity, verifyHistoricalPhotos, verifyMigrationBridge, verifyHistoricalCodePresent } from './commercial-migration';
 import { requireConfirmedPayment } from './payment-repository';
 
 const digest=(value:string|Uint8Array)=>createHash('sha256').update(value).digest('hex');
@@ -36,20 +36,6 @@ export function createRequestRepository(sql:Sql, options:{r2:R2Settings|null;fet
     const files=await tx.unsafe('SELECT media_type,upload_status FROM ad507.address_media WHERE address_id=$1::uuid',[row.id]);
     const expected=row.request_data.media;
     if(files.some((m:any)=>m.upload_status!=='READY')||files.filter((m:any)=>m.media_type==='LOGO').length!==expected.logos||files.filter((m:any)=>m.media_type==='IMAGE').length!==expected.placePhotos+expected.galleryPhotos)throw Error('MEDIA_INCOMPLETE');
-  };
-  const historicalIntegrity=async(tx:any,row:any)=>{
-    const snapshot=row.legacy_payload,expected=validateHistoricalSnapshot(snapshot);
-    if(snapshotHash(snapshot)!==row.request_data.migration.snapshotHash||row.code!==snapshot.code)throw Error('HISTORICAL_DATA_CHANGED');
-    const columns:any={name:'name',reference:'reference',description:'description',commercial_description:'commercialDescription',phone:'phone',landline_phone:'landlinePhone',hours:'hours',address_type:'type'};
-    for(const [column,key]of Object.entries(columns))if((row[column]??'')!==((expected as any)[key as string]??''))throw Error('HISTORICAL_DATA_CHANGED');
-    if(Number(row.latitude)!==expected.latitude||Number(row.longitude)!==expected.longitude||row.request_data.plan!==expected.plan)throw Error('HISTORICAL_DATA_CHANGED');
-    const plans=await tx.unsafe('SELECT code FROM ad507.plans WHERE id=$1::uuid',[row.plan_id]);
-    if(expected.type!=='PLACE'&&plans[0]?.code!==expected.plan||expected.type==='PLACE'&&row.plan_id!==null)throw Error('HISTORICAL_DATA_CHANGED');
-    const media=await tx.unsafe('SELECT media_type,url,storage_key,upload_status FROM ad507.address_media WHERE address_id=$1::uuid ORDER BY position',[row.id]);
-    if(media.length!==snapshot.media.length||media.some((m:any,i:number)=>m.media_type!==snapshot.media[i].type||m.url!==snapshot.media[i].url||m.storage_key!==null||m.upload_status!=='READY'))throw Error('HISTORICAL_DATA_CHANGED');
-    const socials=await tx.unsafe('SELECT platform,url FROM ad507.address_socials WHERE address_id=$1::uuid',[row.id]);
-    if(snapshotHash(Object.fromEntries(socials.map((v:any)=>[v.platform,v.url])))!==snapshotHash(expected.socials))throw Error('HISTORICAL_DATA_CHANGED');
-    for(const key of ['postalCode','postalZone','email'])if((row.request_data[key]??'')!==((expected as any)[key]??''))throw Error('HISTORICAL_DATA_CHANGED');
   };
   const repository = {
     async stageHistorical(actorId:string,key:string,snapshot:any) {
@@ -162,7 +148,8 @@ export function createRequestRepository(sql:Sql, options:{r2:R2Settings|null;fet
       const {publicationReceipt,...record}=rows[0];
       const publicUrl=record.status==='ACTIVE'&&['BUSINESS','PLACE'].includes(record.type)&&publicationReceipt&&(record.countryCode==='PA'||freeCountryPublicationAllowed(record.countryCode,record.type,record.extras?.plan))?addressPublicUrl({code:record.code,source:'USER_REQUEST',country_code:record.countryCode,request_data:record.extras}):null;
       const billingExempt=await addressBillingExempt(sql,{id:addressId,request_data:record.extras},actorId);
-      return {...record,billingExempt,canPublish:billingExempt&&isAutomaticPaidPlan({type:record.type,request_data:record.extras})&&['DRAFT','PENDING_REVIEW'].includes(record.status),commercialService:record.extras?.annualService?{effectivePlan:effectiveServicePlan(record.extras,record.extras.plan),expired:serviceExpired(record.extras),graceEndsAt:annualGraceEndsAt(record.extras),endsAt:record.extras.annualService.endsAt}:null,publicCode:publicCode({code:record.code,source:'USER_REQUEST',request_data:record.extras}),canEdit:record.status==='ACTIVE'&&!!publicationReceipt&&(['BUSINESS','PLACE'].includes(record.type)||billingExempt&&record.type==='RESIDENTIAL')&&!record.extras?.migration,publicUrl,ownerId:owners.length===1?owners[0].user_id:null,media,socials};
+      const historicalAdmin=record.extras?.migration&&!!(await sql.unsafe("SELECT 1 FROM ad507.user_roles WHERE user_id=$1::uuid AND role='ADMIN'",[actorId])).length;
+      return {...record,billingExempt,canPublish:billingExempt&&isAutomaticPaidPlan({type:record.type,request_data:record.extras})&&['DRAFT','PENDING_REVIEW'].includes(record.status),commercialService:record.extras?.annualService?{effectivePlan:effectiveServicePlan(record.extras,record.extras.plan),expired:serviceExpired(record.extras),graceEndsAt:annualGraceEndsAt(record.extras),endsAt:record.extras.annualService.endsAt}:null,publicCode:publicCode({code:record.code,source:'USER_REQUEST',request_data:record.extras}),canEdit:record.status==='ACTIVE'&&!!publicationReceipt&&(['BUSINESS','PLACE'].includes(record.type)||billingExempt&&record.type==='RESIDENTIAL')&&(!record.extras?.migration||historicalAdmin),publicUrl,ownerId:owners.length===1?owners[0].user_id:null,media,socials};
     },
     async transfer(actorId:string,addressId:string,expectedOwner:string,targetId:string) {
       if(![actorId,addressId,expectedOwner,targetId].every(id=>uuid.test(id)))throw Error('INVALID_REQUEST');

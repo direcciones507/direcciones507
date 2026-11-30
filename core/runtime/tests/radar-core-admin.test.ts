@@ -120,3 +120,40 @@ test('commercial campaign history requires ADMIN and classifies dates in the dat
   assert.equal(calls,1);
  }finally{await pg.close();}
 });
+
+test('territorial ADMIN reuses session, scope and explicit approval; budget counts reservations only',async()=>{
+ const calls:any[]=[];const enabled={...env,RADAR_TERRITORIAL_REVIEW_ENABLED:'true',RADAR_TERRITORIAL_APPROVAL_ENABLED:'true'};
+ const db={unsafe:async(q:string,p:any[])=>{calls.push({q,p});if(q.includes('approve_territorial_review'))return [{status:'published'}];if(q.includes('territorial_search_reservations'))return [{reserved:12}];return [{source_id:id,name:'Fixture'}];}};
+ const api=createCoreRadarAdmin(db,admin,enabled);
+ const list={action:'territorial_list'},approve={action:'territorial_approve',sourceId:id,evidenceReviewed:true};
+ assert.equal((await createCoreRadarAdmin(db,admin,env)(request(list)))?.status,503);
+ assert.equal((await createCoreRadarAdmin(db,{currentUser:async()=>({id:owner,roles:['CLIENT']})},enabled)(request(list)))?.status,403);
+ assert.equal((await api(request(list,'/v1/user/radar/business')))?.status,503);
+ assert.equal((await api(request({...approve,evidenceReviewed:false})))?.status,400);
+ assert.equal((await api(request({...approve,accountRef:other})))?.status,400);
+ assert.equal((await createCoreRadarAdmin(db,admin,{...enabled,RADAR_TERRITORIAL_APPROVAL_ENABLED:'false'})(request(approve)))?.status,503);
+ assert.equal(calls.length,0);
+ const host='https://cuenta.direcciones507.com';
+ assert.equal((await api(request(list,undefined,host)))?.status,200);
+ assert.equal((await api(request(approve,undefined,host)))?.status,201);
+ assert.deepEqual(calls[1].p,[id,adminId]);
+ assert.deepEqual(await (await api(request({action:'territorial_budget'})))!.json(),{reserved:12,limit:700});
+});
+test('territorial panel requires evidence checkbox and two clicks, does not trust unsafe URLs',async()=>{
+ const u=ui(),calls:any[]=[];
+ for(const key of ['radarTerritorialButton','radarTerritorialRows'])u.nodes[key]=u.doc.createElement('div');
+ const item={source_id:id,name:'<img onerror=alert(1)>',activity_status:'official_listing_candidate',evidence_url:'https://example.com/evidence',latitude:8.1,longitude:-80.98};
+ const send=async(b:any)=>{calls.push(b);return {ok:true,status:b.action==='territorial_approve'?201:200,json:async()=>b.action==='territorial_list'?{items:[item,{...item,source_id:other,evidence_url:'javascript:alert(1)'}]}:b.action==='territorial_budget'?{reserved:12,limit:700}:{status:'published'}};};
+ installCoreRadarAdmin(u.doc,send,false,false,false,true);await u.nodes.radarTerritorialButton.onclick();
+ const rows=u.nodes.radarTerritorialRows.children.filter((n:any)=>n.tag==='article');
+ assert.equal(rows.length,2);assert.equal(rows[0].children[0].textContent,item.name);
+ const check=rows[0].children.find((n:any)=>n.tag==='label').children[0],button=rows[0].children.find((n:any)=>n.tag==='button');
+ assert.equal(button.disabled,true);await button.onclick();assert.equal(calls.length,2);
+ check.checked=true;check.onchange();await button.onclick();assert.equal(calls.length,2);
+ await button.onclick();assert.deepEqual(calls[2],{action:'territorial_approve',sourceId:id,evidenceReviewed:true});assert.equal(button.disabled,true);
+ assert.equal(rows[1].children.some((n:any)=>n.tag==='a'),false);assert.equal(rows[1].children.find((n:any)=>n.tag==='label').children[0].disabled,true);
+ const html='<body><button id="statsTile"></button></main></body>';
+ assert.doesNotMatch(withCoreRadarAdmin(html,env),/id="radarTerritorialButton"/);
+ const rendered=withCoreRadarAdmin(html,{...env,RADAR_TERRITORIAL_REVIEW_ENABLED:'true'});
+ assert.match(rendered,/id="radarTerritorialButton"/);for(const match of rendered.matchAll(/<script>([\s\S]*?)<\/script>/g))new Script(match[1]);
+});

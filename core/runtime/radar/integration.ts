@@ -1,3 +1,4 @@
+import {createTerritorialSearchReservation} from "./territorial-search-reservation";
 import {createTerritorialPreflight} from "./territorial-preflight";
 import {verifiedRadarOrdersEnabled} from './verified-orders';
 import {radarAnnualUntil} from './annual-memberships';
@@ -34,6 +35,7 @@ export function normalizeRadarRequest(req:Request,env:Record<string,string|undef
 export function createRadarIntegration(db:Database,auth:CoreAuth,env:Record<string,string|undefined>,trustedPeer?:(req:Request)=>string|null){
  const enabled=env.RADAR_ENABLED==="true";
  const territorialPreflight=createTerritorialPreflight(db,env);
+ const territorialSearchReservation=createTerritorialSearchReservation(db,env);
  const origins=new Set([radarOrigin]);
  const ownershipEnabled=enabled&&env.RADAR_OWNERSHIP_ENABLED==="true";
  const resolveAddress=ownershipEnabled&&env.RADAR_ADDRESS_LINKS_ENABLED==="true"?createRadarAddressResolver(db):undefined;
@@ -61,7 +63,7 @@ export function createRadarIntegration(db:Database,auth:CoreAuth,env:Record<stri
   let response:Response;
   try{
    response=!enabled?Response.json({error:"RADAR_DISABLED"},{status:503}):
-    await territorialPreflight(req)??(businessEnabled?await covers(req):null)??await business(req)??await admin(req)??await confirmations(req)??await favorites(req)??await contributions(req)??await reputation(req)??await alerts(req)??await api(req)??Response.json({error:"NOT_FOUND"},{status:404});
+    await territorialSearchReservation(req)??await territorialPreflight(req)??(businessEnabled?await covers(req):null)??await business(req)??await admin(req)??await confirmations(req)??await favorites(req)??await contributions(req)??await reputation(req)??await alerts(req)??await api(req)??Response.json({error:"NOT_FOUND"},{status:404});
   }catch{
    // Keep diagnostics free of SQL text, credentials, request payloads and account IDs.
    console.error("RADAR_API_UNEXPECTED_ERROR");

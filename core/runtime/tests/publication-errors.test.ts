@@ -38,3 +38,22 @@ test('free publication requires no payment query; paid plans cannot bypass payme
   }
   expect(reads).toBe(2);
 });
+
+
+test('historical bridge downloads behind Railway TLS preserve the verified origin and reject mismatches', async () => {
+  const id='123e4567-e89b-42d3-a456-426614174000', code='AD507-BRIDGE_TEST';
+  const snapshot={version:44,code,publicUrl:'https://direcciones507.com/ad507-bridge_test/',coreOrigin:'https://cuenta.direcciones507.com',type:'BUSINESS',plan:'BUSINESS_PREMIUM',name:'Historical business',reference:'Original reference',latitude:8.1,longitude:-80.9,phone:'+507 6000-0000',media:[{type:'LOGO',url:'https://direcciones507.com/assets/logo.png'}]};
+  const context={enabled:true,auth:{currentUser:async()=>({id:crypto.randomUUID(),roles:['ADMIN']})},repository:{read:async()=>({})},sql:{unsafe:async()=>[{legacy_payload:snapshot}]}} as any;
+  const path='/v1/admin/requests/'+id+'/bridge';
+  const probe=(origin:string,headers:Record<string,string>={})=>handleRequestRoutes(new Request(origin+path,{headers}),context);
+  const direct=await probe(snapshot.coreOrigin);
+  const proxied=await probe('http://cuenta.direcciones507.com',{'x-forwarded-proto':'https','x-forwarded-host':'evil.example'});
+  expect(direct?.status).toBe(200);
+  expect(proxied?.status).toBe(200);
+  expect(proxied?.headers.get('content-disposition')).toContain(code+'.html');
+  expect(await proxied?.text()).toBe(await direct?.text());
+  for(const response of [await probe('http://cuenta.direcciones507.com'),await probe('http://direcciones.lat',{'x-forwarded-proto':'https','x-forwarded-host':'cuenta.direcciones507.com'})]){
+    expect(response?.status).not.toBe(200);
+    expect((await response?.json()).error).toBe('INVALID_PUBLIC_ORIGIN');
+  }
+});

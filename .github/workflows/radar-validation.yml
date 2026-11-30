@@ -164,6 +164,33 @@ jobs:
               if((await repo.listPublished("PA",{west:-79,south:7,east:-77,north:10},"shop")).length!==0) throw Error("Bounds filter lost");
             } finally { await db.close(); }
           '
+      - name: Verify territorial JSON binding with production PostgreSQL driver
+        working-directory: core/runtime
+        run: |
+          bun install --frozen-lockfile
+          export RADAR_TEST_DB="postgres://postgres:test-only@$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' radar-db):5432/postgres"
+          bun -e '
+            import postgres from "postgres";
+            import { createTerritorialPreflight } from "./radar/territorial-preflight";
+            const sql=postgres(process.env.RADAR_TEST_DB!,{max:1});
+            const token="isolated-test-only-not-production-token";
+            const fixture="Territorial regression fixture";
+            try {
+              await sql.unsafe("INSERT INTO radar.establishments(account_ref,name,category,country,latitude,longitude) VALUES($1,$2,$3,$4,$5,$6)",["test-account",fixture,"shop","PA",8.1,-80.98]);
+              const base={source:"Overture Maps",country:"PA",latitude:8.1,longitude:-80.98,publishable:false};
+              const candidates=Array.from({length:48},(_,i)=>({...base,sourceId:"fixture-"+String(i).padStart(2,"0"),name:i===0?fixture:i===1||i===2?"Batch duplicate":"Unique "+i}));
+              const handler=createTerritorialPreflight(sql,{RADAR_ENABLED:"true",RADAR_TERRITORIAL_PREFLIGHT_ENABLED:"true",RADAR_TERRITORIAL_TOKEN:token});
+              const result=await handler(new Request("https://radar.direcciones.lat/v1/radar/internal/territorial/preflight",{method:"POST",headers:{authorization:"Bearer "+token,"content-type":"application/json"},body:JSON.stringify({mode:"dry_run",published:0,candidates})}));
+              if(result?.status!==200)throw Error("Territorial preflight failed");
+              const body=await result.json();
+              if(body.received!==48||body.results.length!==48||body.published!==0||body.results.some(r=>r.publishable!==false))throw Error("Invalid preflight response");
+              const duplicates=body.results.filter(r=>r.status==="duplicate").map(r=>r.sourceId);
+              if(JSON.stringify(duplicates)!==JSON.stringify(["fixture-00","fixture-02"]))throw Error("Duplicate detection regression");
+            } finally {
+              await sql.unsafe("DELETE FROM radar.establishments WHERE name=$1 AND account_ref=$2",[fixture,"test-account"]);
+              await sql.end();
+            }
+          '
       - name: Validate shared account foreign keys
         run: |
           docker exec -i radar-db psql -U postgres -v ON_ERROR_STOP=1 <<'SQL'

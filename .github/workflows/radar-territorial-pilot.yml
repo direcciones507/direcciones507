@@ -15,3 +15,52 @@ jobs:
           bun-version: "1.4.0"
       - run: bun test tests/radar-territorial-preflight.test.ts
         working-directory: core/runtime
+  postgres-budget:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:18.1
+        env:
+          POSTGRES_PASSWORD: isolated-test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      PGPASSWORD: isolated-test
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate SQL proposal in isolated PostgreSQL
+        run: |
+          psql -h localhost -U postgres -v ON_ERROR_STOP=1 -c 'CREATE SCHEMA radar'
+          psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f core/runtime/schema-proposals/radar-territorial-search-budget.sql
+          psql -h localhost -U postgres -v ON_ERROR_STOP=1 <<'SQL'
+          DO $test$
+          DECLARE local_day date := (clock_timestamp() AT TIME ZONE 'America/Panama')::date;
+                  result text; rid uuid := gen_random_uuid();
+          BEGIN
+            result:=radar.reserve_territorial_basic_search(rid,'test-source');
+            IF local_day<date '2026-12-01' THEN
+              IF result<>'not_started' OR EXISTS(SELECT 1 FROM radar.territorial_search_reservations) THEN RAISE EXCEPTION 'prestart gate failed'; END IF;
+            ELSE
+              IF result<>'reserved' THEN RAISE EXCEPTION 'reservation failed'; END IF;
+              IF radar.reserve_territorial_basic_search(rid,'test-source')<>'already_reserved' THEN RAISE EXCEPTION 'idempotency failed'; END IF;
+            END IF;
+          END $test$;
+          SELECT replace(pg_get_functiondef('radar.reserve_territorial_basic_search(uuid,text)'::regprocedure),'2026-12-01','2000-01-01') \gexec
+          TRUNCATE radar.territorial_search_reservations;
+          DO $test$
+          DECLARE rid uuid := gen_random_uuid();
+          BEGIN
+            IF radar.reserve_territorial_basic_search(rid,'test-source')<>'reserved' THEN RAISE EXCEPTION 'reservation failed'; END IF;
+            IF radar.reserve_territorial_basic_search(rid,'test-source')<>'already_reserved' THEN RAISE EXCEPTION 'idempotency failed'; END IF;
+            IF (SELECT count(*) FROM radar.territorial_search_reservations)<>1 THEN RAISE EXCEPTION 'duplicate reservation'; END IF;
+            INSERT INTO radar.territorial_search_reservations(request_id,candidate_source_id) SELECT gen_random_uuid(),'daily-fixture' FROM generate_series(1,100);
+            IF radar.reserve_territorial_basic_search(gen_random_uuid(),'daily-overflow')<>'daily_limit' THEN RAISE EXCEPTION 'daily cap failed'; END IF;
+            INSERT INTO radar.territorial_search_reservations(request_id,candidate_source_id) SELECT gen_random_uuid(),'month-fixture' FROM generate_series(1,600);
+            IF radar.reserve_territorial_basic_search(gen_random_uuid(),'month-overflow')<>'monthly_limit' THEN RAISE EXCEPTION 'monthly cap failed'; END IF;
+          END $test$;
+          SQL

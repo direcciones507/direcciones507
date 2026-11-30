@@ -720,6 +720,7 @@ test('ADMIN five products reuse quotas and concurrent distinct reservations have
 test('individual commercial staging, verified cutover and rollback preserve original codes and legacy snapshots',async()=>{
   const {createRequestRepository}=await import('../request-repository');const {createNewAddressPublication,newPublicAddress,handleNewPublicRoutes}=await import('../new-address-publication');
   const {renderCommercialBridge}=await import('../commercial-migration');const sharp=(await import('sharp')).default;
+  const {createAddressEditing}=await import('../address-editing');
   const png=await sharp({create:{width:5,height:5,channels:3,background:'blue'}}).png().toBuffer();
   const db=postgres(isolatedDatabase,{max:8});const snapshots:any[]=[];const bridges=new Map<string,string>();let listed=true,changed=false;
   const http=(async(url:any)=>{const target=String(url);if(target.includes('action=list'))return Response.json({ok:true,codes:listed?snapshots.map(s=>({codigo:s.code})):[]});if(target.endsWith('.png'))return new Response(changed?await sharp(png).negate().png().toBuffer():png,{headers:{'content-type':'image/png'}});return new Response(bridges.get(target)??'old page',{headers:{'content-type':'text/html'}});}) as typeof fetch;
@@ -738,9 +739,19 @@ test('individual commercial staging, verified cutover and rollback preserve orig
       const response=await handleNewPublicRoutes(new Request(origin+'/v1/addresses/'+code),{enabled:true,sql:db,r2:null});expect(response?.headers.get('access-control-allow-origin')).toBe('https://direcciones507.com');
       const before=(await db.unsafe('SELECT to_jsonb(a) AS row FROM ad507.addresses a WHERE id=$1::uuid',[created.id]))[0].row;
       await repo.transfer(adminId,created.id,adminId,clientId);expect((await db.unsafe('SELECT to_jsonb(a) AS row FROM ad507.addresses a WHERE id=$1::uuid',[created.id]))[0].row).toEqual(before);
+      const editor=createAddressEditing(db,{r2:null,fetch:http});
+      const detail=await repo.read(adminId,created.id);
+      expect(detail.canEdit).toBe(true);expect((await repo.read(clientId,created.id)).canEdit).toBe(false);
+      await expect(editor.edit(clientId,created.id,{version:detail.version,name:'Unauthorized edit'},[],false)).rejects.toThrow('FORBIDDEN');
+      await expect(editor.edit(adminId,created.id,{version:detail.version,namedCode:'new-code'},[],true)).rejects.toThrow('CAPABILITY_VIOLATION');
+      const updated=await editor.edit(adminId,created.id,{version:detail.version,name:'Edited commercial '+i,hours:'8:00 AM - 6:00 PM'},[],true);
+      expect(updated.code).toBe(code);expect(updated.publicUrl).toBe(s.publicUrl);
+      const edited=await newPublicAddress(db,code,origin);expect(edited?.name).toBe('Edited commercial '+i);expect(edited?.media.map(m=>m.url)).toEqual(s.media.map(m=>m.url));
+      expect((await editor.history(adminId,created.id,true)).some((item:any)=>item.action==='ADDRESS_EDITED')).toBe(true);
+      await expect(editor.edit(adminId,created.id,{version:detail.version,name:'Stale'},[],true)).rejects.toThrow('EDIT_CONFLICT');
       await expect(repo.rollbackHistorical(clientId,created.id)).rejects.toThrow('FORBIDDEN');listed=false;await expect(repo.rollbackHistorical(adminId,created.id)).rejects.toThrow('HISTORICAL_RESTORE_REQUIRED');expect((await repo.read(adminId,created.id)).status).toBe('ACTIVE');listed=true;
       expect((await repo.rollbackHistorical(adminId,created.id)).status).toBe('SUSPENDED');expect(await newPublicAddress(db,code,origin)).toBeNull();expect((await repo.read(adminId,created.id)).publicUrl).toBeNull();expect((await repo.rollbackHistorical(adminId,created.id)).status).toBe('SUSPENDED');
-      changed=true;await expect(repo.publish(adminId,created.id)).rejects.toThrow('HISTORICAL_MEDIA_UNVERIFIED');changed=false;expect((await repo.publish(adminId,created.id)).code).toBe(code);
+      changed=true;await expect(repo.publish(adminId,created.id)).rejects.toThrow('HISTORICAL_MEDIA_UNVERIFIED');changed=false;expect((await repo.publish(adminId,created.id)).code).toBe(code);expect((await newPublicAddress(db,code,origin))?.name).toBe('Edited commercial '+i);
       const final=(await db.unsafe('SELECT legacy_payload,code FROM ad507.addresses WHERE id=$1::uuid',[created.id]))[0];expect(final.legacy_payload).toEqual(s);expect(final.code).toBe(code);
       expect((await db.unsafe("SELECT id FROM ad507.audit_log WHERE entity_id=$1 AND action='HISTORICAL_PUBLICATION_ROLLED_BACK'",[created.id])).length).toBe(1);
       await db.unsafe("UPDATE ad507.addresses SET name='Unreviewed change' WHERE id=$1::uuid",[created.id]);await expect(repo.rollbackHistorical(adminId,created.id)).rejects.toThrow('HISTORICAL_DATA_CHANGED');

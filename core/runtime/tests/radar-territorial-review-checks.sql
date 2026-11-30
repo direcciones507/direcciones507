@@ -16,7 +16,7 @@ BEGIN
   s:='fixture-'||i;r:=gen_random_uuid();
   INSERT INTO radar.territorial_search_reservations(request_id,candidate_source_id) VALUES(r,s);
   PERFORM radar.stage_territorial_review(s,r,'Test '||i,8.1,-80.98,.95,'https://example.com/store',NULL,'official_listing_candidate');
-  IF radar.approve_territorial_review(s,a)<>CASE WHEN i<=10 THEN 'published' ELSE 'daily_limit' END THEN RAISE EXCEPTION 'daily cap failed %',i; END IF;
+  IF radar.approve_territorial_review(s,a)<>(CASE WHEN i<=10 THEN 'published' ELSE 'daily_limit' END) THEN RAISE EXCEPTION 'daily cap failed %',i; END IF;
  END LOOP;
  IF (SELECT count(*) FROM radar.establishments)<>10 OR (SELECT count(*) FROM ad507.audit_log)<>10 THEN RAISE EXCEPTION 'unexpected final counts'; END IF;
 END $test$;

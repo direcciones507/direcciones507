@@ -91,3 +91,33 @@ export function renderCommercialBridge(snapshot:any,id:string,coreOrigin:string)
   if(!template.includes(original))throw Error('PUBLIC_TEMPLATE_CHANGED');
   return migrationMarker(id,snapshotHash(snapshot))+'\n'+template.replace(original,transport);
 }
+
+
+/** Preserve the immutable source snapshot; separately seal ADMIN-authorized current data. */
+export async function historicalEditedStateHash(tx:any,row:any):Promise<string>{
+  const media=await tx.unsafe('SELECT id::text,media_type,url,storage_key,position,is_primary,upload_status FROM ad507.address_media WHERE address_id=$1::uuid ORDER BY position,id',[row.id]);
+  const socials=await tx.unsafe('SELECT platform,url FROM ad507.address_socials WHERE address_id=$1::uuid ORDER BY platform',[row.id]);
+  const fields=Object.fromEntries(['code','country_code','address_type','plan_id','name','reference','description','commercial_description','phone','landline_phone','hours','latitude','longitude'].map(key=>[key,row[key]]));
+  return snapshotHash({fields,plan:row.request_data.plan,mediaCounts:row.request_data.media,postalCode:row.request_data.postalCode??'',postalZone:row.request_data.postalZone??'',email:row.request_data.email??'',media,socials});
+}
+export const historicalIntegrity=async(tx:any,row:any)=>{
+    const snapshot=row.legacy_payload,expected=validateHistoricalSnapshot(snapshot);
+    if(snapshotHash(snapshot)!==row.request_data.migration.snapshotHash||row.code!==snapshot.code)throw Error('HISTORICAL_DATA_CHANGED');
+    if(row.request_data.migration.originalUrl!==snapshot.publicUrl||row.request_data.plan!==expected.plan||row.address_type!==expected.type||row.country_code!==expected.countryCode)throw Error('HISTORICAL_DATA_CHANGED');
+    if(row.request_data.migration.editedStateHash!==undefined){
+      if(!row.publication_receipt||row.review_decision!=='APPROVED'||row.request_data.migration.editedStateHash!==await historicalEditedStateHash(tx,row))throw Error('HISTORICAL_DATA_CHANGED');
+      const plans=await tx.unsafe('SELECT code FROM ad507.plans WHERE id=$1::uuid',[row.plan_id]);
+      if(expected.type!=='PLACE'&&plans[0]?.code!==expected.plan||expected.type==='PLACE'&&row.plan_id!==null)throw Error('HISTORICAL_DATA_CHANGED');
+      return;
+    }
+    const columns:any={name:'name',reference:'reference',description:'description',commercial_description:'commercialDescription',phone:'phone',landline_phone:'landlinePhone',hours:'hours',address_type:'type'};
+    for(const [column,key]of Object.entries(columns))if((row[column]??'')!==((expected as any)[key as string]??''))throw Error('HISTORICAL_DATA_CHANGED');
+    if(Number(row.latitude)!==expected.latitude||Number(row.longitude)!==expected.longitude||row.request_data.plan!==expected.plan)throw Error('HISTORICAL_DATA_CHANGED');
+    const plans=await tx.unsafe('SELECT code FROM ad507.plans WHERE id=$1::uuid',[row.plan_id]);
+    if(expected.type!=='PLACE'&&plans[0]?.code!==expected.plan||expected.type==='PLACE'&&row.plan_id!==null)throw Error('HISTORICAL_DATA_CHANGED');
+    const media=await tx.unsafe('SELECT media_type,url,storage_key,upload_status FROM ad507.address_media WHERE address_id=$1::uuid ORDER BY position',[row.id]);
+    if(media.length!==snapshot.media.length||media.some((m:any,i:number)=>m.media_type!==snapshot.media[i].type||m.url!==snapshot.media[i].url||m.storage_key!==null||m.upload_status!=='READY'))throw Error('HISTORICAL_DATA_CHANGED');
+    const socials=await tx.unsafe('SELECT platform,url FROM ad507.address_socials WHERE address_id=$1::uuid',[row.id]);
+    if(snapshotHash(Object.fromEntries(socials.map((v:any)=>[v.platform,v.url])))!==snapshotHash(expected.socials))throw Error('HISTORICAL_DATA_CHANGED');
+    for(const key of ['postalCode','postalZone','email'])if((row.request_data[key]??'')!==((expected as any)[key]??''))throw Error('HISTORICAL_DATA_CHANGED');
+  };

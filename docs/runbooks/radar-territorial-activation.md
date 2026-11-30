@@ -1,0 +1,8 @@
+# Radar territorial: production activation gates
+This pilot is not a deployed integration. Keep both flags disabled until backup, grants and integration tests are completed.
+- Preflight is read-only, requires a dedicated secret and returns duplicate/review_required. It never publishes.
+- Budget reservation uses a separate secret. Only HTTP 201 and allowed=true authorize one basic Tavily call. All retries require a fresh request ID and reserve again; 409, 429, 503, network errors and malformed responses stop the call. Never retry a Tavily request automatically. No advanced or automatic search depth.
+- SQL proposal is not a migration. Review and apply in an authenticated administrative context, check migration ledger, grant only SELECT/INSERT on reservation table and EXECUTE on its function to the restricted runtime; verify no DDL, no public access.
+- n8n must use a new random UUID per attempt, send only source ID, then check 201 + allowed. Monthly cap of 700 basic calls is local and does not verify provider balance, commercial usage or the $10 total target. Verify actual provider credits and costs before automatic activation.
+- Publication requires a separate audited staging/approval flow, an explicitly authorized service identity, deduplication against Radar, and no change to the public 10/day registration limit. Do not create a fake owner, fake occupancy, or bypass existing limits. Until this is implemented and verified no automatic writes to establishments are authorized.
+- Preserve commercial AS Search, Rocky and Natalie. Do not send messages or contact businesses from territorial expansion.

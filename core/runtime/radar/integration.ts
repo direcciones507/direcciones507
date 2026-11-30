@@ -1,3 +1,4 @@
+import {createTerritorialReviewRoutes} from "./territorial-review-routes";
 import {createTerritorialSearchReservation} from "./territorial-search-reservation";
 import {createTerritorialPreflight} from "./territorial-preflight";
 import {verifiedRadarOrdersEnabled} from './verified-orders';
@@ -37,6 +38,7 @@ export function createRadarIntegration(db:Database,auth:CoreAuth,env:Record<stri
  const territorialPreflight=createTerritorialPreflight(db,env);
  const territorialSearchReservation=createTerritorialSearchReservation(db,env);
  const origins=new Set([radarOrigin]);
+ const territorialReview=createTerritorialReviewRoutes(db,auth,origins,env);
  const ownershipEnabled=enabled&&env.RADAR_OWNERSHIP_ENABLED==="true";
  const resolveAddress=ownershipEnabled&&env.RADAR_ADDRESS_LINKS_ENABLED==="true"?createRadarAddressResolver(db):undefined;
  const campaignLookup=enabled&&env.RADAR_COMMERCIAL_ENABLED==="true"?createRadarCampaignLookup(db,true,verifiedRadarOrdersEnabled(env)):undefined;
@@ -63,7 +65,7 @@ export function createRadarIntegration(db:Database,auth:CoreAuth,env:Record<stri
   let response:Response;
   try{
    response=!enabled?Response.json({error:"RADAR_DISABLED"},{status:503}):
-    await territorialSearchReservation(req)??await territorialPreflight(req)??(businessEnabled?await covers(req):null)??await business(req)??await admin(req)??await confirmations(req)??await favorites(req)??await contributions(req)??await reputation(req)??await alerts(req)??await api(req)??Response.json({error:"NOT_FOUND"},{status:404});
+    await territorialReview(req)??await territorialSearchReservation(req)??await territorialPreflight(req)??(businessEnabled?await covers(req):null)??await business(req)??await admin(req)??await confirmations(req)??await favorites(req)??await contributions(req)??await reputation(req)??await alerts(req)??await api(req)??Response.json({error:"NOT_FOUND"},{status:404});
   }catch{
    // Keep diagnostics free of SQL text, credentials, request payloads and account IDs.
    console.error("RADAR_API_UNEXPECTED_ERROR");

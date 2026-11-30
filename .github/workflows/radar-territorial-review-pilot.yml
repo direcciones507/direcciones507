@@ -33,3 +33,13 @@ jobs:
           psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f core/runtime/schema-proposals/radar-territorial-search-budget.sql
           psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f core/runtime/schema-proposals/radar-territorial-review.sql
           psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f core/runtime/tests/radar-territorial-review-checks.sql
+  review-routes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.0"
+      - run: bun test tests/radar-territorial-review-routes.test.ts
+        working-directory: core/runtime

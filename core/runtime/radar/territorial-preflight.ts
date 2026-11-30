@@ -22,7 +22,7 @@ export function createTerritorialPreflight(db:DB,env:Record<string,string|undefi
    const draft=validateRegistration({name:c.name,category:"shop",country:c.country,latitude:c.latitude,longitude:c.longitude});if(!draft)return json(400,{error:"INVALID_CANDIDATE"});
    ids.add(c.sourceId);rows.push({source_id:c.sourceId,name:draft.name,country:draft.country,latitude:draft.latitude,longitude:draft.longitude});
   }
-  const matches=await db.unsafe(`WITH batch AS (SELECT * FROM jsonb_to_recordset($1::jsonb) AS b(source_id text,name text,country text,latitude double precision,longitude double precision))
+  const matches=await db.unsafe(`WITH batch AS (SELECT * FROM jsonb_to_recordset($1::text::jsonb) AS b(source_id text,name text,country text,latitude double precision,longitude double precision))
  SELECT b.source_id,EXISTS(SELECT 1 FROM radar.establishments e WHERE e.country=b.country AND abs(e.latitude-b.latitude)<=0.0005 AND abs(e.longitude-b.longitude)<=0.0005 AND lower(trim(e.name))=lower(trim(b.name))) OR EXISTS(SELECT 1 FROM batch c WHERE c.source_id<b.source_id AND c.country=b.country AND abs(c.latitude-b.latitude)<=0.0005 AND abs(c.longitude-b.longitude)<=0.0005 AND lower(trim(c.name))=lower(trim(b.name))) AS duplicate FROM batch b ORDER BY b.source_id`,[JSON.stringify(rows)]);
   return json(200,{mode:"dry_run",received:rows.length,results:matches.map(r=>({sourceId:r.source_id,status:r.duplicate===true?"duplicate":"review_required",publishable:false})),published:0});
  };

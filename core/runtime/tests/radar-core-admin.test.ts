@@ -162,7 +162,7 @@ test('ADMIN deletes only a confirmed pending Radar record with no linked rows an
  const pg=new PGlite();
  try{
   await pg.exec(`CREATE SCHEMA radar;CREATE SCHEMA ad507;
-   CREATE TABLE radar.establishments(id uuid PRIMARY KEY,name text,country text,latitude double precision,longitude double precision,created_at timestamptz DEFAULT now(),published boolean NOT NULL DEFAULT false,digital_address_ref uuid);
+   CREATE TABLE radar.establishments(id uuid PRIMARY KEY,account_ref uuid,name text,country text,latitude double precision,longitude double precision,created_at timestamptz DEFAULT now(),published boolean NOT NULL DEFAULT false,digital_address_ref uuid);
    CREATE TABLE radar.future_dependency(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),establishment_id uuid REFERENCES radar.establishments(id) ON DELETE CASCADE);
    CREATE TABLE ad507.audit_log(actor_user_id uuid,actor_type text,action text,entity_type text,entity_id text,before_json jsonb);`);
   const linked='00000000-0000-4000-8000-000000000005',published='00000000-0000-4000-8000-000000000006',address='00000000-0000-4000-8000-000000000007';
@@ -202,3 +202,34 @@ test('pending delete UI requires confirmation and allows cancellation',async()=>
  await remove.onclick();await remove.onclick();assert.deepEqual(calls[1],{action:'delete_pending',id,confirmName:'Same name',confirmed:true});
  assert.equal(rows[1].children.find((n:any)=>n.textContent==='Eliminar').disabled,true);
 });
+
+test('ADMIN can delete own retired registration data but not foreign profiles or media',async()=>{
+ const pg=new PGlite();
+ try{
+  await pg.exec(`CREATE SCHEMA radar;CREATE SCHEMA ad507;
+   CREATE TABLE radar.establishments(id uuid PRIMARY KEY,account_ref uuid,name text,country text,latitude double precision,longitude double precision,created_at timestamptz DEFAULT now(),published boolean NOT NULL DEFAULT false,digital_address_ref uuid);
+   CREATE TABLE radar.registration_profiles(establishment_id uuid PRIMARY KEY REFERENCES radar.establishments(id) ON DELETE CASCADE,submitted_by uuid NOT NULL);
+   CREATE TABLE radar.business_details(establishment_id uuid PRIMARY KEY REFERENCES radar.establishments(id) ON DELETE CASCADE,updated_by uuid NOT NULL);
+   CREATE TABLE radar.owner_private_declarations(establishment_id uuid PRIMARY KEY REFERENCES radar.establishments(id) ON DELETE CASCADE,submitted_by uuid NOT NULL);
+   CREATE TABLE radar.cover_objects(establishment_id uuid NOT NULL);
+   CREATE TABLE ad507.audit_log(actor_user_id uuid,actor_type text,action text,entity_type text,entity_id text,before_json jsonb);`);
+  const media='00000000-0000-4000-8000-000000000009',foreign='00000000-0000-4000-8000-000000000010';
+  for(const target of [id,media,foreign])await pg.query("INSERT INTO radar.establishments(id,account_ref,name,country,latitude,longitude) VALUES($1,$2,'Test','PA',8.1,-80.98)",[target,adminId]);
+  for(const table of ['registration_profiles','business_details','owner_private_declarations'])await pg.query('INSERT INTO radar.'+table+' VALUES($1,$2)',[id,adminId]);
+  await pg.query('INSERT INTO radar.registration_profiles VALUES($1,$2)',[foreign,owner]);
+  await pg.query('INSERT INTO radar.cover_objects VALUES($1)',[media]);
+  const query={unsafe:async(q:string,p:any[])=>(await pg.query(q,p)).rows as any[]};
+  const db={...query,begin:async(fn:any)=>{await pg.exec('BEGIN');try{const result=await fn(query);await pg.exec('COMMIT');return result;}catch(error){await pg.exec('ROLLBACK');throw error;}}};
+  const handler=createCoreRadarAdmin(db,admin,env);
+  const deletion=(target:string)=>({action:'delete_pending',id:target,confirmName:'Test',confirmed:true});
+  const denied=await handler(request(deletion(foreign)));assert.equal(denied?.status,409);assert.equal((await denied!.json()).reason,'protected_dependency');
+  const blocked=await handler(request(deletion(media)));assert.equal(blocked?.status,409);assert.equal((await blocked!.json()).reason,'protected_media');
+  const removed=await handler(request(deletion(id)));assert.equal(removed?.status,200);
+  assert.equal((await pg.query('SELECT * FROM radar.establishments')).rows.length,2);
+  assert.equal((await pg.query('SELECT * FROM radar.registration_profiles')).rows.length,1);
+  assert.equal((await pg.query('SELECT * FROM radar.business_details')).rows.length,0);
+  assert.equal((await pg.query('SELECT * FROM radar.owner_private_declarations')).rows.length,0);
+  const audits=(await pg.query('SELECT * FROM ad507.audit_log')).rows as any[];
+  assert.equal(audits.length,1);assert.equal(audits[0].before_json.ownProfileTables.length,3);
+ }finally{await pg.close();}
+},20000);

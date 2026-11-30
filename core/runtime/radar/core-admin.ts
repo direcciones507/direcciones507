@@ -44,26 +44,40 @@ export function createCoreRadarAdmin(db:Database,auth:CoreAuth,env:Record<string
     // Restrict physical deletion to a single unpublished, unlinked record. Lock
     // it before inspecting every inbound FK (including future schemas) to avoid cascades.
     const status=await (db as Sql).begin(async tx=>{
-     const [target]=await tx.unsafe("SELECT id,name,country,latitude,longitude,created_at FROM radar.establishments WHERE id=$1::uuid AND name=$2::text AND NOT published AND digital_address_ref IS NULL FOR UPDATE",[body.id,body.confirmName]);
+     const [target]=await tx.unsafe("SELECT id,name,country,latitude,longitude,created_at,account_ref::text AS account_ref FROM radar.establishments WHERE id=$1::uuid AND name=$2::text AND NOT published AND digital_address_ref IS NULL FOR UPDATE",[body.id,body.confirmName]);
      if(!target)return 'protected_or_missing';
-     const refs=await tx.unsafe(`SELECT format('%I.%I',n.nspname,t.relname) AS relation,
+     const refs=await tx.unsafe(`SELECT n.nspname AS schema_name,t.relname AS table_name,c.confdeltype AS delete_rule,
+      EXISTS(SELECT 1 FROM pg_constraint d WHERE d.contype='f' AND d.confrelid=t.oid) AS has_children,
+      format('%I.%I',n.nspname,t.relname) AS relation,
       format('%I',a.attname) AS column_name,cardinality(c.conkey) AS child_count,cardinality(c.confkey) AS parent_count,p.attname AS parent_column
       FROM pg_constraint c JOIN pg_class t ON t.oid=c.conrelid JOIN pg_namespace n ON n.oid=t.relnamespace
       JOIN pg_attribute a ON a.attrelid=c.conrelid AND a.attnum=c.conkey[1]
       JOIN pg_attribute p ON p.attrelid=c.confrelid AND p.attnum=c.confkey[1]
       WHERE c.contype='f' AND c.confrelid='radar.establishments'::regclass`,[]);
+     const cleanup:string[]=[];
+     const ownProfileColumns:Record<string,string>={registration_profiles:'submitted_by',business_details:'updated_by',owner_private_declarations:'submitted_by'};
+     // Media references are intentionally independent of the establishment FK.
+     const [mediaTable]=await tx.unsafe("SELECT to_regclass('radar.cover_objects') IS NOT NULL AS present",[]);
+     if(mediaTable?.present&&(await tx.unsafe("SELECT 1 FROM radar.cover_objects WHERE establishment_id=$1::uuid LIMIT 1",[body.id])).length)return 'protected_media';
      for(const ref of refs){
-      if(Number(ref.child_count)!==1||Number(ref.parent_count)!==1||ref.parent_column!=='id')return 'protected_or_missing';
+      if(Number(ref.child_count)!==1||Number(ref.parent_count)!==1||ref.parent_column!=='id')return 'protected_dependency';
       // Identifiers are quoted by PostgreSQL from its own catalog; user input stays parameterized.
       const linked=await tx.unsafe('SELECT 1 FROM '+ref.relation+' WHERE '+ref.column_name+'=$1::uuid LIMIT 1',[body.id]);
-      if(linked.length)return 'protected_or_missing';
+      if(!linked.length)continue;
+      const column=ref.schema_name==='radar'&&Object.hasOwn(ownProfileColumns,ref.table_name)?ownProfileColumns[ref.table_name]:null;
+      // Only the same ADMIN's own unpublished registration/detail/declaration may be removed.
+      // Never allow arbitrary cascades, other owners, orders, reports, territorial history or media.
+      if(target.account_ref!==user.id||!column||ref.delete_rule!=='c'||ref.has_children!==false||ref.column_name!=='establishment_id')return 'protected_dependency';
+      const foreign=await tx.unsafe('SELECT 1 FROM '+ref.relation+' WHERE '+ref.column_name+'=$1::uuid AND '+column+' IS DISTINCT FROM $2::uuid LIMIT 1',[body.id,user.id]);
+      if(foreign.length)return 'protected_dependency';
+      cleanup.push(ref.table_name);
      }
      const removed=await tx.unsafe("DELETE FROM radar.establishments WHERE id=$1::uuid AND name=$2::text AND NOT published AND digital_address_ref IS NULL RETURNING id",[body.id,body.confirmName]);
      if(removed.length!==1)throw Error('RADAR_PENDING_DELETE_NOT_APPLIED');
-     await tx.unsafe("INSERT INTO ad507.audit_log(actor_user_id,actor_type,action,entity_type,entity_id,before_json) VALUES($1::uuid,'ADMIN','RADAR_PENDING_DELETED','radar_establishment',$2::text,jsonb_build_object('name',$3::text,'country',$4::text,'latitude',$5::double precision,'longitude',$6::double precision))",[user.id,body.id,target.name,target.country,target.latitude,target.longitude]);
+     await tx.unsafe("INSERT INTO ad507.audit_log(actor_user_id,actor_type,action,entity_type,entity_id,before_json) VALUES($1::uuid,'ADMIN','RADAR_PENDING_DELETED','radar_establishment',$2::text,jsonb_build_object('name',$3::text,'country',$4::text,'latitude',$5::double precision,'longitude',$6::double precision,'ownProfileTables',$7::text::jsonb))",[user.id,body.id,target.name,target.country,target.latitude,target.longitude,JSON.stringify(cleanup)]);
      return 'deleted';
     });
-    return status==='deleted'?json(200,{ok:true,status}):json(409,{error:'PENDING_DELETE_PROTECTED'});
+    return status==='deleted'?json(200,{ok:true,status}):json(409,{error:'PENDING_DELETE_PROTECTED',reason:status});
    }
    if(admin&&['territorial_list','territorial_approve','territorial_budget'].includes(body?.action)){
     if(env.RADAR_TERRITORIAL_REVIEW_ENABLED!=='true')return json(503,{error:'TERRITORIAL_REVIEW_DISABLED'});
@@ -313,9 +327,9 @@ export function installCoreRadarAdmin(doc:any=document,send:any=(body:unknown)=>
       cancel.onclick=()=>{if(!deleting)reset();};
       remove.onclick=async()=>{
        if(deleting||item.mayDelete!==true||button.disabled&&!armed)return;
-       if(!armed){armed=true;button.disabled=true;remove.textContent='Confirmar eliminación';cancel.hidden=false;notice.textContent='Se eliminará definitivamente este registro pendiente de Radar: '+String(item.name)+'.';return;}
+       if(!armed){armed=true;button.disabled=true;remove.textContent='Confirmar eliminación';cancel.hidden=false;notice.textContent='Se eliminará definitivamente este registro pendiente de Radar y, si corresponde, su ficha propia sin pagos ni vínculos protegidos: '+String(item.name)+'.';return;}
        deleting=true;remove.disabled=true;cancel.disabled=true;
-       try{const result=await send({action:'delete_pending',id:item.id,confirmName:item.name,confirmed:true});const data=await result.json();if(result.ok&&data.status==='deleted'){await load();return;}notice.textContent=data.error==='PENDING_DELETE_PROTECTED'?'No se eliminó: el registro tiene vínculos, fue publicado o ya no está disponible.':'No se pudo eliminar. Actualiza la lista antes de reintentar.';}
+       try{const result=await send({action:'delete_pending',id:item.id,confirmName:item.name,confirmed:true});const data=await result.json();if(result.ok&&data.status==='deleted'){await load();return;}notice.textContent=data.error==='PENDING_DELETE_PROTECTED'?(data.reason==='protected_media'?'No se eliminó: conserva archivos multimedia que deben retirarse primero.':data.reason==='protected_dependency'?'No se eliminó: conserva datos protegidos o de otra cuenta.':'No se eliminó: está vinculado a una dirección, fue publicado o ya no está disponible.'):'No se pudo eliminar. Actualiza la lista antes de reintentar.';}
        catch{notice.textContent='No se pudo confirmar la eliminación. Actualiza la lista antes de reintentar.';}
        finally{deleting=false;cancel.hidden=true;}
       };

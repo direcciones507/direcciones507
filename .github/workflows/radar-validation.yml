@@ -86,10 +86,14 @@ jobs:
       - name: Validate schema and constraints
         run: |
           docker run --name radar-db -d -e POSTGRES_PASSWORD=test-only postgres:18.1
+          # The image starts a temporary Unix-socket-only server during initdb.
+          # Wait for the final TCP listener and fail if it never becomes ready.
+          ready=false
           for i in $(seq 1 30); do
-            if docker exec radar-db pg_isready -U postgres; then break; fi
+            if docker exec radar-db pg_isready -h 127.0.0.1 -U postgres; then ready=true; break; fi
             sleep 1
           done
+          if [ "$ready" != true ]; then docker logs radar-db; exit 1; fi
           docker exec -i radar-db psql -U postgres -v ON_ERROR_STOP=1 < core/runtime/radar/schema.sql
           docker exec -i radar-db psql -U postgres -v ON_ERROR_STOP=1 <<'SQL'
           INSERT INTO radar.establishments(account_ref,name,category,country,latitude,longitude)

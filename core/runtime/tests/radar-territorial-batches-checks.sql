@@ -32,7 +32,9 @@ BEGIN
  result:=radar.process_territorial_batch(batch,20);
  IF result->>'status'<>'daily_limit' THEN RAISE EXCEPTION 'pilot cap not enforced: %',result; END IF;
  UPDATE radar.territorial_publication_policy SET daily_limit=200;
- UPDATE radar.territorial_review SET latitude=8.11 WHERE source_id='batch-200';
+ IF radar.correct_territorial_coordinates('batch-200',admin,8.11,-80.98)<>'corrected' THEN
+  RAISE EXCEPTION 'coordinate correction failed';
+ END IF;
  FOR round IN 1..11 LOOP
   result:=radar.process_territorial_batch(batch,20);
  END LOOP;

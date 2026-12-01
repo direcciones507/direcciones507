@@ -98,10 +98,35 @@ BEGIN
  END LOOP;
  RETURN jsonb_build_object('status',CASE WHEN outcome='daily_limit' THEN 'daily_limit' ELSE 'processed' END,
   'counts',(SELECT jsonb_object_agg(status,total) FROM
-   (SELECT status,count(*) AS total FROM radar.territorial_publication_items WHERE batch_id=p_batch GROUP BY status) counts));
+   (SELECT status,count(*) AS total FROM radar.territorial_publication_items WHERE batch_id=p_batch GROUP BY status) counts),
+  'published',coalesce((SELECT jsonb_agg(jsonb_build_object('sourceId',c.source_id,'pinId',c.establishment_id,
+    'latitude',c.latitude,'longitude',c.longitude) ORDER BY c.source_id)
+   FROM radar.territorial_publication_items i JOIN radar.territorial_review c USING(source_id)
+   WHERE i.batch_id=p_batch AND i.status='published'),'[]'::jsonb));
 END;
 $$;
 
+CREATE FUNCTION radar.correct_territorial_coordinates(p_source text,p_admin uuid,p_lat double precision,p_lon double precision)
+RETURNS text LANGUAGE plpgsql SECURITY INVOKER SET search_path=pg_catalog,radar,ad507 AS $$
+DECLARE candidate radar.territorial_review%ROWTYPE;
+BEGIN
+ IF NOT EXISTS(SELECT 1 FROM ad507.users u JOIN ad507.user_roles r ON r.user_id=u.id
+  WHERE u.id=p_admin AND u.status='ACTIVE' AND r.role='ADMIN') THEN RETURN 'forbidden'; END IF;
+ IF p_lat IS NULL OR p_lon IS NULL OR p_lat NOT BETWEEN 8.07 AND 8.14 OR p_lon NOT BETWEEN -81.02 AND -80.92 THEN RETURN 'invalid_coordinates'; END IF;
+ PERFORM pg_advisory_xact_lock(hashtextextended('radar:territorial:publication',0));
+ SELECT * INTO candidate FROM radar.territorial_review WHERE source_id=p_source FOR UPDATE;
+ IF NOT FOUND THEN RETURN 'not_found'; END IF;
+ IF candidate.discarded_at IS NOT NULL OR candidate.establishment_id IS NOT NULL THEN RETURN 'not_pending'; END IF;
+ IF candidate.latitude=p_lat AND candidate.longitude=p_lon THEN RETURN 'unchanged'; END IF;
+ UPDATE radar.territorial_review SET latitude=p_lat,longitude=p_lon WHERE source_id=p_source;
+ INSERT INTO ad507.audit_log(actor_user_id,actor_type,action,entity_type,entity_id,after_json)
+ VALUES(p_admin,'ADMIN','RADAR_TERRITORIAL_COORDINATES_CORRECTED','radar_territorial_review',p_source,
+  jsonb_build_object('previousLatitude',candidate.latitude,'previousLongitude',candidate.longitude,'latitude',p_lat,'longitude',p_lon));
+ RETURN 'corrected';
+END;
+$$;
+
+REVOKE ALL ON FUNCTION radar.correct_territorial_coordinates(text,uuid,double precision,double precision) FROM PUBLIC;
 REVOKE ALL ON FUNCTION radar.territorial_review_snapshot(radar.territorial_review) FROM PUBLIC;
 REVOKE ALL ON FUNCTION radar.authorize_territorial_batch(text[],uuid,integer) FROM PUBLIC;
 REVOKE ALL ON FUNCTION radar.process_territorial_batch(uuid,integer) FROM PUBLIC;

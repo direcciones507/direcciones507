@@ -79,7 +79,7 @@ export function createCoreRadarAdmin(db:Database,auth:CoreAuth,env:Record<string
     });
     return status==='deleted'?json(200,{ok:true,status}):json(409,{error:'PENDING_DELETE_PROTECTED',reason:status});
    }
-   if(admin&&['territorial_list','territorial_approve','territorial_budget','territorial_discard','territorial_authorize_batch'].includes(body?.action)){
+   if(admin&&['territorial_list','territorial_approve','territorial_budget','territorial_discard','territorial_authorize_batch','territorial_correct_coordinates'].includes(body?.action)){
     if(env.RADAR_TERRITORIAL_REVIEW_ENABLED!=='true')return json(503,{error:'TERRITORIAL_REVIEW_DISABLED'});
     if(body.action==='territorial_budget'){
      if(Object.keys(body).length!==1)return json(400,{error:'INVALID_ACTION'});

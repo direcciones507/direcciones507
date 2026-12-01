@@ -66,6 +66,11 @@ export function createTerritorialReviewRoutes(db:DB,auth:CoreAuth,origins:Readon
    const [row]=await db.unsafe("SELECT radar.discard_territorial_review($1::text,$2::uuid,$3::text) AS status",[b.sourceId,actor.accountRef,b.reason]);
    return json(row.status==="discarded"||row.status==="already_discarded"?200:409,{status:row.status});
   }
+  if(batchesEnabled&&b?.action==="correct_coordinates"){
+   if(!id(b.sourceId)||!Number.isFinite(b.latitude)||!Number.isFinite(b.longitude)||Object.keys(b).length!==4)return json(400,{error:"INVALID_ACTION"});
+   const [row]=await db.unsafe("SELECT radar.correct_territorial_coordinates($1::text,$2::uuid,$3::double precision,$4::double precision) AS status",[b.sourceId,actor.accountRef,b.latitude,b.longitude]);
+   return json(["corrected","unchanged"].includes(row.status)?200:409,{status:row.status});
+  }
   if(batchesEnabled&&b?.action==="authorize_batch"){
    if(!Array.isArray(b.sourceIds)||![10,50,100,200].includes(b.size)||b.sourceIds.length<1||b.sourceIds.length>b.size||!b.sourceIds.every(id)||new Set(b.sourceIds).size!==b.sourceIds.length||b.evidenceReviewed!==true||Object.keys(b).length!==4)return json(400,{error:"INVALID_ACTION"});
    if(env.RADAR_TERRITORIAL_APPROVAL_ENABLED!=="true")return json(503,{error:"APPROVAL_DISABLED"});

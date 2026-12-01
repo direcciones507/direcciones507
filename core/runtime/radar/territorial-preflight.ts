@@ -7,6 +7,9 @@ const json=(status:number,body:unknown)=>Response.json(body,{status,headers:{"ca
 const digest=(value:string)=>createHash("sha256").update(value).digest();
 export function createTerritorialPreflight(db:DB,env:Record<string,string|undefined>){
  const token=env.RADAR_TERRITORIAL_TOKEN??"";
+ const reviewedCandidate=env.RADAR_TERRITORIAL_REVIEW_ENABLED==="true"
+  ?"EXISTS(SELECT 1 FROM radar.territorial_review r WHERE r.source_id=b.source_id) OR "
+  :"";
  const enabled=env.RADAR_ENABLED==="true"&&env.RADAR_TERRITORIAL_PREFLIGHT_ENABLED==="true"&&token.length>=32;
  return async(req:Request):Promise<Response|null>=>{
   if(new URL(req.url).pathname!==path)return null;
@@ -23,7 +26,7 @@ export function createTerritorialPreflight(db:DB,env:Record<string,string|undefi
    ids.add(c.sourceId);rows.push({source_id:c.sourceId,name:draft.name,country:draft.country,latitude:draft.latitude,longitude:draft.longitude});
   }
   const matches=await db.unsafe(`WITH batch AS (SELECT * FROM jsonb_to_recordset($1::text::jsonb) AS b(source_id text,name text,country text,latitude double precision,longitude double precision))
- SELECT b.source_id,EXISTS(SELECT 1 FROM radar.establishments e WHERE e.country=b.country AND abs(e.latitude-b.latitude)<=0.0005 AND abs(e.longitude-b.longitude)<=0.0005 AND lower(trim(e.name))=lower(trim(b.name))) OR EXISTS(SELECT 1 FROM batch c WHERE c.source_id<b.source_id AND c.country=b.country AND abs(c.latitude-b.latitude)<=0.0005 AND abs(c.longitude-b.longitude)<=0.0005 AND lower(trim(c.name))=lower(trim(b.name))) AS duplicate FROM batch b ORDER BY b.source_id`,[JSON.stringify(rows)]);
+ SELECT b.source_id,${reviewedCandidate}EXISTS(SELECT 1 FROM radar.establishments e WHERE e.country=b.country AND abs(e.latitude-b.latitude)<=0.0005 AND abs(e.longitude-b.longitude)<=0.0005 AND lower(trim(e.name))=lower(trim(b.name))) OR EXISTS(SELECT 1 FROM batch c WHERE c.source_id<b.source_id AND c.country=b.country AND abs(c.latitude-b.latitude)<=0.0005 AND abs(c.longitude-b.longitude)<=0.0005 AND lower(trim(c.name))=lower(trim(b.name))) AS duplicate FROM batch b ORDER BY b.source_id`,[JSON.stringify(rows)]);
   return json(200,{mode:"dry_run",received:rows.length,results:matches.map(r=>({sourceId:r.source_id,status:r.duplicate===true?"duplicate":"review_required",publishable:false})),published:0});
  };
 }

@@ -95,6 +95,25 @@ export async function newPublicAddress(sql:Sql,code:string,origin:string,match?:
   const advertising=record.type==='PLACE'&&!historical&&ad?.status==='APPROVED'&&Date.parse(ad.endsAt)>Date.now()&&adPhoto?{title:ad.title,text:ad.text,link:ad.link,imageUrl:adPhoto.url??mediaOrigin+'/v1/addresses/'+record.code+'/media/'+adPhoto.id}:null;
   return {...record,advertising,...(!['PLACE'].includes(record.type)&&record.plan?.code!=='BUSINESS_PREMIUM_PRO'?{description:null,commercialDescription:null}:{}),url:addressPublicUrl({...rows[0],code:record.code,source:'USER_REQUEST'}),media:urls,publication:await getPublicationMetadataByCode(sql as any,internalCode),extras:{publicCode:publicCode({...rows[0],code:record.code,source:'USER_REQUEST'}),historical:!!historical,countryCode:rows[0].request_data?.countryCode??'PA',postalCode:record.plan?.code==='BUSINESS_FREE'?null:rows[0].request_data?.postalCode??null}};
 }
+/** Individual SEO from real stored data only; no category/city is invented. */
+function commercialSeo(record:any,fallback:string){
+  const country=countryConfiguration(record.extras.countryCode).name;
+  const category=record.type==='PLACE'?'Lugar':'Negocio';
+  const title=`${record.name} | ${category} en ${country} | Direcciones507`;
+  const phones=[record.phone,record.landlinePhone].filter(Boolean).join(' / ');
+  const parts=[[record.description,record.commercialDescription].filter(Boolean).join(' ')||null,record.reference?'Ubicación: '+record.reference+', '+country:'Ubicado en '+country,phones?'Contacto: '+phones:null,record.hours?'Horario: '+record.hours:null].filter(Boolean) as string[];
+  let description=parts.join('. ').replace(/\s+/g,' ').trim()||fallback;
+  if(description.length>300)description=description.slice(0,297).replace(/\s+\S*$/,'')+'…';
+  return {title,description};
+}
+function commercialJsonLd(record:any,description:string,image:string){
+  const phone=[record.phone,record.landlinePhone].find(Boolean);
+  const {latitude,longitude}=record.coordinates??{};
+  return {'@context':'https://schema.org','@type':record.type==='PLACE'?'Place':'LocalBusiness',name:record.name,description,url:record.url,image,...(phone?{telephone:phone}:{}),
+    address:{'@type':'PostalAddress',addressCountry:record.extras.countryCode,...(record.reference?{streetAddress:record.reference}:{})},
+    ...(typeof latitude==='number'&&typeof longitude==='number'?{geo:{'@type':'GeoCoordinates',latitude,longitude}}:{}),
+    ...(record.socials?.length?{sameAs:record.socials.map((x:any)=>x.url).filter((u:string)=>/^https:\/\//.test(u))}:{})};
+}
 export function renderNewPublicAddress(record:NonNullable<Awaited<ReturnType<typeof newPublicAddress>>>) {
   const social=Object.fromEntries(record.socials.map(s=>[s.platform.toLowerCase(),s.url]));
   const data={ok:true,nombre:record.name,referencia:record.reference,descripcionComercial:record.type==='PLACE'||record.plan?.code==='BUSINESS_PREMIUM_PRO'?[record.description,record.commercialDescription].filter(Boolean).join('\n\n'):null,plan:record.plan?.name,lat:record.coordinates.latitude,lng:record.coordinates.longitude,telefono:record.phone,telefonoFijo:record.landlinePhone,horario:record.hours,codigoPostal:record.extras.postalCode,logo:record.media.find(m=>m.type==='LOGO')?.url??(record.type==='PLACE'?record.media.find(m=>m.type==='IMAGE')?.url:undefined),fotos:record.media.filter(m=>m.type==='IMAGE').map(m=>m.url),...social};
@@ -583,7 +602,9 @@ export function renderNewPublicAddress(record:NonNullable<Awaited<ReturnType<typ
   // Preserve the established behavior of Place, Free Business and Premium Pro.
   const premiumOg=record.plan?.code==='BUSINESS_PREMIUM'&&!record.extras.historical;
   const ogDescription=premiumOg?[record.name,record.reference].filter(Boolean).join(' · '):((record.type==='PLACE'||record.plan?.code==='BUSINESS_PREMIUM_PRO'?record.description:null)??record.reference??'Direcciones507');
-  template=template.replaceAll('{{TITLE}}',esc(record.name)).replaceAll('{{DESC}}',esc(ogDescription)).replaceAll('{{CANONICAL}}',esc(record.url));
+  const seo=commercialSeo(record,ogDescription);
+  template=template.replaceAll('{{TITLE}}',esc(seo.title)).replaceAll('{{DESC}}',esc(seo.description)).replaceAll('{{CANONICAL}}',esc(record.url));
+  template=template.replace('<meta name="robots" content="index, follow">','<meta name="robots" content="'+(record.publication?.indexable?'index, follow':'noindex, nofollow')+'">');
   // Social crawlers read initial HTML, not client-side JavaScript.
   // Prefer the owner logo, then the main photo. Residential keeps its existing policy.
   const preservePreview=record.type==='RESIDENTIAL'||record.extras.historical;
@@ -593,6 +614,7 @@ export function renderNewPublicAddress(record:NonNullable<Awaited<ReturnType<typ
   template=template.replace(/<meta property="og:image" content="[^"]*">/,
     '<meta property="og:image" content="'+esc(previewImage)+'">'+(preservePreview?'':'\n  <meta property="og:image:secure_url" content="'+esc(previewImage)+'">'));
   template=template.replaceAll('{{OG_IMAGE}}',esc(previewImage));
+  if(record.publication?.indexable)template=template.replace('</head>','<script type="application/ld+json">'+JSON.stringify(commercialJsonLd(record,seo.description,previewImage)).replaceAll('<','\\u003c')+'</script>\n</head>');
   // Photo dimensions are not guaranteed to be square; omit the legacy fixed dimensions.
   if(!preservePreview){
     template=template.replace(/\s*<meta property="og:image:(?:width|height)" content="[^"]*">/g,'');

@@ -34,7 +34,7 @@ test('new Core address uses 507 favicon for Panama and LATAM emblem for other co
   // Keep the WhatsApp preview business-specific for both countries.
   for(const html of [panama,latam]){
     expect(html).toContain('<meta property="og:image" content="'+logo+'">');
-    expect(html).toContain('<meta property="og:title" content="Mi Negocio">');
+    expect(html).toContain('<meta property="og:title" content="Mi Negocio | Negocio en '+(html===panama?'Panamá':'México')+' | Direcciones507">');
     expect(html).toContain('Frente al colegio');
   }
 });

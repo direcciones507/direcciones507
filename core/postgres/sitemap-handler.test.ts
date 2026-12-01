@@ -6,7 +6,7 @@ const noQuery: SqlExecutor = async () => { throw new Error('query not expected')
 
 describe('automatic sitemap handler', () => {
   test('disabled sitemap stays dark without database access', async () => {
-    const response = await handleAutomaticSitemap({ sql: noQuery, env: {} });
+    const response = await handleAutomaticSitemap({ sql: noQuery, env: { AD507_AUTOMATIC_SITEMAP_ENABLED: 'false' } });
     expect(response.status).toBe(404);
   });
 

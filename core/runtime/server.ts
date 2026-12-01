@@ -109,8 +109,9 @@ startLegacyCore(withCoreSecurityHeaders(async req => {
     return new Response(null,{status:302,headers:{location:destination.toString(),'cache-control':'no-store','referrer-policy':'no-referrer'}});
   }
   const emailEntry=accountEmailEntry(req);if(emailEntry)return emailEntry;
-  if(req.method==='GET' && url.hostname==='direcciones.lat' && url.pathname==='/sitemap.xml'){
-    const result=await handleAutomaticSitemap({sql,env:{...process.env,AD507_PUBLIC_BASE_URL:'https://direcciones.lat'}});
+  if(req.method==='GET' && url.hostname==='direcciones.lat' && url.pathname==='/robots.txt')return new Response('User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /mi-cuenta\nDisallow: /crear-cuenta\n\nSitemap: https://direcciones.lat/sitemap.xml\n',{headers:{'content-type':'text/plain; charset=utf-8','cache-control':'public, max-age=3600'}});
+  if(req.method==='GET' && ['direcciones.lat','direcciones507.com'].includes(url.hostname) && (url.pathname==='/sitemap-comercios.xml'||(url.hostname==='direcciones.lat'&&url.pathname==='/sitemap.xml'))){
+    const result=await handleAutomaticSitemap({sql,env:{...process.env,AD507_PUBLIC_BASE_URL:'https://'+url.hostname}});
     return new Response(result.body,{status:result.status,headers:result.headers});
   }
   if(sharedCommercialRoot(req,process.env)){const nonce=crypto.randomUUID().replaceAll('-','');return new Response(commercialEntryHtml(url.hostname==='direcciones.lat',url).replaceAll('<script>','<script nonce="'+nonce+'">'),{headers:{'content-type':'text/html; charset=utf-8','cache-control':'no-store','x-robots-tag':url.hostname==='direcciones.lat'&&url.pathname==='/'?'index, follow':'noindex, nofollow','content-security-policy':"default-src 'self'; img-src 'self' https: blob:; style-src 'unsafe-inline'; script-src 'nonce-"+nonce+"'; base-uri 'none'; frame-ancestors 'none'; connect-src 'self' https://ad507-core-production.up.railway.app https://*.google-analytics.com https://*.analytics.google.com; object-src 'none'"}});}

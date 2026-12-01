@@ -11,7 +11,7 @@ test('C02/C03/C08 reuse OAuth and preserve session and error nodes',()=>{
  expect(page).toContain('id="login" class="hidden" hidden');expect(page).toContain('id="message" role="status"');
  expect(page).toContain('latamCanPrepare=!!d.actions.prepareRequest');expect(page).toContain("if(document.getElementById('commercialCountry').value!=='PA'&&!(type==='PLACE'||type==='BUSINESS'");
  expect(userPanelHtml).not.toContain('latamRequestDialog');expect(userPanelHtml).toContain('<h1>Mi panel</h1>');
- for(const script of page.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g))expect(()=>new Function(script[1])).not.toThrow();
+ for(const script of page.matchAll(/<script(?![^>]*ld\+json)[^>]*>([\s\S]*?)<\/script>/g))expect(()=>new Function(script[1])).not.toThrow();
 });
 test('C04/C06/C07 retain country support and request types without another Natalie control',()=>{
  const page=html();expect(page).toContain('id="latamCountryState" hidden');expect(page).toContain('id="commercialCountry"');expect(page).toContain('id="countryCode"');expect(page.match(/data-commercial-country=/g)?.length).toBe(8);expect(page).not.toContain('<summary>Más países</summary>');

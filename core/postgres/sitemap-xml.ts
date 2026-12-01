@@ -28,7 +28,7 @@ export function buildAddressSitemapXml(addresses: SitemapAddress[], publicBaseUr
   if (!base) return null;
 
   const urls = addresses.map((address) => {
-    const loc = `${base}/${encodeURIComponent(address.code)}`;
+    const loc = address.url ?? `${base}/${encodeURIComponent(address.code)}`;
     return `  <url>\n    <loc>${escapeXml(loc)}</loc>\n    <lastmod>${escapeXml(address.updatedAt)}</lastmod>\n  </url>`;
   });
 

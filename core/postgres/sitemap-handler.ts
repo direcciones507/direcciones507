@@ -3,7 +3,7 @@ import { buildAddressSitemapXml } from './sitemap-xml';
 import type { SqlExecutor } from './public-address-repository';
 
 export function automaticSitemapEnabled(env: Record<string, string | undefined> = process.env): boolean {
-  return env.AD507_AUTOMATIC_SITEMAP_ENABLED === 'true';
+  return env.AD507_AUTOMATIC_SITEMAP_ENABLED !== 'false';
 }
 
 /**
@@ -20,7 +20,8 @@ export async function handleAutomaticSitemap(input: {
   }
 
   const publicBaseUrl = env.AD507_PUBLIC_BASE_URL ?? '';
-  const addresses = await getPublicSitemapAddresses(input.sql);
+  const origin = publicBaseUrl ? new URL(publicBaseUrl).origin : '';
+  const addresses = (await getPublicSitemapAddresses(input.sql)).filter((a) => !a.url || new URL(a.url).origin === origin);
   const xml = buildAddressSitemapXml(addresses, publicBaseUrl);
   if (!xml) {
     return { status: 503, headers: { 'content-type': 'application/json; charset=utf-8' }, body: JSON.stringify({ ok: false, code: 'INVALID_PUBLIC_BASE_URL' }) };

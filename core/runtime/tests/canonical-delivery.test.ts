@@ -11,7 +11,7 @@ test('existing QR/share/copy mechanisms use canonical country URL rather than pr
   expect(html).not.toContain('window.location.href');expect(html).toContain('url: '+JSON.stringify(url));expect(html).toContain('navigator.clipboard.writeText('+JSON.stringify(url)+')');
   const line=html.match(/const qrUrl = [^\n]+/)![0];const qr=new Function(line+';return qrUrl;')();
   expect(new URL(qr).searchParams.get('data')).toBe(url);
-  for(const script of html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g))expect(()=>new Function(script[1])).not.toThrow();
+  for(const script of html.matchAll(/<script(?![^>]*ld\+json)[^>]*>([\s\S]*?)<\/script>/g))expect(()=>new Function(script[1])).not.toThrow();
  }
  // The source template's historical QR behavior remains byte-for-byte in Git.
  const source=readFileSync(new URL('../../../ad507.template.html',import.meta.url),'utf8');expect(source).toContain('encodeURIComponent(window.location.href)');

@@ -17,7 +17,7 @@ test('one shared interface prepares both exact domains, defaults Panama and fail
    const u=new URL('https://'+host+'/');expect(commercialEntryContext(u).country).toBe('PA');
    const html=commercialEntryHtml(host==='direcciones.lat',u);expect(html).toContain('Direcciones LATAM');expect(html).toContain('Direcciones507');expect(html).toContain('id="requestForm"');
    expect(html).toContain('href="'+(host==='direcciones.lat'?'https://direcciones.lat/':'https://direcciones507.com/commercial/panama')+'"');
-   for(const script of html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g))expect(()=>new Function(script[1])).not.toThrow();
+   for(const script of html.matchAll(/<script(?![^>]*ld\+json)[^>]*>([\s\S]*?)<\/script>/g))expect(()=>new Function(script[1])).not.toThrow();
    expect(sharedCommercialRoot(new Request(u),{})).toBe(false);expect(sharedCommercialRoot(new Request(u),env)).toBe(host==='direcciones.lat');
  }
  expect(sharedCommercialRoot(new Request('https://direcciones.lat/'),{AD507_SHARED_COMMERCIAL_ENTRY_ENABLED:'true'})).toBe(false);
@@ -158,7 +158,7 @@ test('commercial entry applies CSP nonce to both panel and existing Natalie scri
  expect(html).toContain("fetch('/v1/user/panel");
  expect(html).toContain('const SESSION_ENDPOINT = CORE');
  expect(html).toContain('const CONVERSATION_ENDPOINT = CORE');
- for(const match of html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g))expect(()=>new Function(match[1])).not.toThrow();
+ for(const match of html.matchAll(/<script(?![^>]*ld\+json)[^>]*>([\s\S]*?)<\/script>/g))expect(()=>new Function(match[1])).not.toThrow();
  for(const script of scripts)expect(script[1]).toContain('nonce="'+nonce+'"');
  expect(html).toContain('id="natalieLauncher"');
 });

@@ -10,7 +10,7 @@ test('historical snapshot preserves fields and all photos without retroactive ne
 });
 test('single-code transition reuses the maintained template and preserves canonical URL without leaking private metadata',()=>{
   const html=renderCommercialBridge(snapshot,id,snapshot.coreOrigin);expect(html).toContain('AD507-CUTOVER:'+id);expect(html).toContain(snapshot.publicUrl);expect(html).not.toContain('opaque-pin');expect(html).not.toContain('opaque-owner');expect(html).toContain('https://core.example.test/v1/addresses/AD507-MONA_TEST');expect(html).toContain('catch{const response=await fetch');
-  for(const s of html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g))expect(()=>new Function(s[1])).not.toThrow();expect(()=>renderCommercialBridge(snapshot,id,'https://other.example.test')).toThrow('INVALID_PUBLIC_ORIGIN');
+  for(const s of html.matchAll(/<script(?![^>]*ld\+json)[^>]*>([\s\S]*?)<\/script>/g))expect(()=>new Function(s[1])).not.toThrow();expect(()=>renderCommercialBridge(snapshot,id,'https://other.example.test')).toThrow('INVALID_PUBLIC_ORIGIN');
 });
 test('actual image decoding and redirect guards precede any private-target request',async()=>{
   const png=await sharp({create:{width:4,height:4,channels:3,background:'red'}}).png().toBuffer();const proof=await verifyHistoricalPhotos(snapshot,(async()=>new Response(png,{headers:{'content-type':'image/png'}})) as typeof fetch);expect(proof).toHaveLength(2);expect(proof[0].hash).toMatch(/^[a-f0-9]{64}$/);

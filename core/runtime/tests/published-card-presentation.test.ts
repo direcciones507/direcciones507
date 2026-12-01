@@ -25,7 +25,7 @@ test('mobile restoration reuses each original node and isolates the newer styles
  const html=await Bun.file(file).text();
  expect(html).toContain('@media (min-width: 768px) {\n    /* Shared published-card lower layout only.');
  expect(html).toContain("matchMedia('(max-width: 767px)')");
- const presentation=[...html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g)].find(x=>x[1].includes('// Mobile presentation restoration.'))![1];
+ const presentation=[...html.matchAll(/<script(?![^>]*ld\+json)[^>]*>([\s\S]*?)<\/script>/g)].find(x=>x[1].includes('// Mobile presentation restoration.'))![1];
  expect(presentation).toContain('sheet.before(slots[0].node)');
  expect(presentation).toContain('anchor.after(node)');
  expect(presentation).not.toMatch(/cloneNode|innerHTML|fetch\(|\.href\s*=|\.hidden\s*=|localStorage|cookie/);

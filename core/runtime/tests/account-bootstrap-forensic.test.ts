@@ -7,7 +7,7 @@ test('cookie source and every final account/commercial/admin script parse togeth
  const cookie=readFileSync(new URL('../../../assets/legal-consent.js',import.meta.url),'utf8');
  new Script(cookie);
  for(const html of [userPanelHtml,adminCreationHtml(),commercialEntryHtml(false),commercialEntryHtml(true,new URL('https://direcciones.lat/')),userPanelPresentation(new URL('https://direcciones.lat/panel?country=CR'))]){
-  const scripts=[...html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g)];
+  const scripts=[...html.matchAll(/<script(?![^>]*ld\+json)[^>]*>([\s\S]*?)<\/script>/g)];
   assert.ok(scripts.length>=2);
   for(const [,source]of scripts)new Script(source);
   assert.ok(!html.includes('La sesión está activa, pero el panel necesita recuperar sus controles'));

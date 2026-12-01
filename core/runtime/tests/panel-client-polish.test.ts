@@ -33,7 +33,7 @@ test('card actions precede photographs and account footer stays single and cente
  expect(html).toContain('.latam-copyright{text-align:center;width:100%');
  expect(html).toContain("'/auth/google/login?country='+encodeURIComponent(c)");
  expect(html).toContain("'/panel?country='+encodeURIComponent(c)");
- for(const script of html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g))expect(()=>new Function(script[1])).not.toThrow();
+ for(const script of html.matchAll(/<script(?![^>]*ld\+json)[^>]*>([\s\S]*?)<\/script>/g))expect(()=>new Function(script[1])).not.toThrow();
 });
 
 test('logout retains LATAM and selected country without allowing an external return URL',()=>{

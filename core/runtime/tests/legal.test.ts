@@ -28,7 +28,7 @@ test('shared forms preserve required unselected checkbox and four current plan c
   const checkbox=html.match(/<input id="requestTermsAccepted"[^>]*>/)?.[0]||'';expect(checkbox).toContain('required');expect(checkbox).not.toContain('checked');
   for(const doc of documents)expect(html).toContain('href="/legal/'+doc.key+'"');
   expect(html).toContain('cookies opcionales no son condición');expect(html).toContain('48 horas desde su envío');
-  for(const script of html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g))expect(()=>new Function(script[1])).not.toThrow();
+  for(const script of html.matchAll(/<script(?![^>]*ld\+json)[^>]*>([\s\S]*?)<\/script>/g))expect(()=>new Function(script[1])).not.toThrow();
  }
  const html=commercialEntryHtml(true,new URL('https://direcciones.lat/'));
  const cards=[...html.matchAll(/<article class="latam-plan-card"[\s\S]*?<\/article>/g)].map(x=>x[0]);expect(cards).toHaveLength(4);

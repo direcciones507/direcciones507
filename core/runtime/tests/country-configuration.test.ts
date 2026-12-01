@@ -27,7 +27,7 @@ test('Panama keeps its original brand while international templates use LATAM',(
   expect(c.title).toBe('Direcciones LATAM');
   expect(html.match(/style="color:#0b57d0">Direcciones LATAM/g)).toHaveLength(2);
   expect(html.replace('<div class="brand-title-text" style="color:#0b57d0">Direcciones LATAM</div>','<div class="brand-title-text">DIRECCIONES<span>507</span></div>').replace('<div class="footer-title-main" style="color:#0b57d0">Direcciones LATAM</div>','<div class="footer-title-main">DIRECCIONES<span>507</span></div>')).toBe(template);
-  for(const script of html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g))expect(()=>new Function(script[1])).not.toThrow();
+  for(const script of html.matchAll(/<script(?![^>]*ld\+json)[^>]*>([\s\S]*?)<\/script>/g))expect(()=>new Function(script[1])).not.toThrow();
  }
  expect(()=>prepareCountryTemplate('', 'CO')).toThrow('COUNTRY_TEMPLATE_MARKER_MISMATCH');
  expect(()=>prepareCountryTemplate(template+template,'CO')).toThrow('COUNTRY_TEMPLATE_MARKER_MISMATCH');
@@ -68,7 +68,7 @@ test('ADMIN, citizen and both commercial entries reuse one form with valid scrip
  for(const html of [userPanelHtml,adminCreationHtml(),commercialEntryHtml(),commercialEntryHtml(true)]){
   expect(html.match(/id="countryCode"/g)).toHaveLength(1);
   for(const id of ['region','municipality','locality','city','sector'])expect(html).toContain('id="'+id+'"');
-  for(const script of html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g))expect(()=>new Function(script[1])).not.toThrow();
+  for(const script of html.matchAll(/<script(?![^>]*ld\+json)[^>]*>([\s\S]*?)<\/script>/g))expect(()=>new Function(script[1])).not.toThrow();
   expect(html).toContain("countryCode:$('countryCode').value");
  }
  expect(adminCreationHtml()).toContain("fetch('/v1/admin/requests'");expect(userPanelHtml).toContain("fetch('/v1/user/requests'");

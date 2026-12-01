@@ -612,7 +612,7 @@ test('ADMIN creates without client identity; transfer and reversal only change o
     const pub=await newPublicAddress(db,results[0].code,origin);expect(pub?.name).toBe(raw.name);
     expect(JSON.stringify(pub)).not.toContain('storageKey');expect(JSON.stringify(pub)).not.toContain('createdByAdmin');
     const html=renderNewPublicAddress(pub!);expect(html).toContain(raw.name);expect(html).toContain('const data = {');
-    for(const script of html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g))expect(()=>new Function(script[1])).not.toThrow();
+    for(const script of html.matchAll(/<script(?![^>]*ld\+json)[^>]*>([\s\S]*?)<\/script>/g))expect(()=>new Function(script[1])).not.toThrow();
     const before=await db.unsafe('SELECT to_jsonb(a) AS row FROM ad507.addresses a WHERE id=$1::uuid',[created.id]);
     const media=await db.unsafe('SELECT to_jsonb(m) AS row FROM ad507.address_media m WHERE address_id=$1::uuid',[created.id]);
     await expect(repo.transfer(clientId,created.id,adminId,clientId)).rejects.toThrow('FORBIDDEN');
@@ -651,7 +651,7 @@ test('ADMIN creation reuses the multipart route; transfer protects CSRF and expe
   const denied=new Request(origin+'/v1/admin/requests/'+id+'/transfer',{method:'POST',headers:{origin:'https://evil.test','content-type':'application/json'},body:'{}'});
   expect((await handleRequestRoutes(denied,context))!.status).toBe(403);
   const html=adminCreationHtml();expect(html).toContain("fetch('/v1/admin/requests'");expect(html).toContain('/v1/user/panel?adminCreate=1');
-  for(const script of html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g))expect(()=>new Function(script[1])).not.toThrow();
+  for(const script of html.matchAll(/<script(?![^>]*ld\+json)[^>]*>([\s\S]*?)<\/script>/g))expect(()=>new Function(script[1])).not.toThrow();
 });
 
 test('commercial and country rollback preserves historical rows and rejects new data',async()=>{

@@ -30,7 +30,7 @@ test('no data and unavailable do not become confirmed zeros',()=>{
  const html=renderAnalyticsSummary({ok:true,plan:'premium_pro',interactions:{},daily_series:[]});expect(html).not.toContain('analytics-daily-chart');expect(html).not.toContain('>0<');expect(()=>renderAnalyticsSummary({ok:true,plan:'premium_pro',daily_series:[null] as any})).not.toThrow();
 });
 test('emitted panel scripts compile and public tracking requires consent',()=>{
- for(const html of [userPanelHtml,userPanelPresentation(new URL('https://direcciones.lat/panel'))])for(const script of html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g))expect(()=>new Function(script[1])).not.toThrow();
+ for(const html of [userPanelHtml,userPanelPresentation(new URL('https://direcciones.lat/panel'))])for(const script of html.matchAll(/<script(?![^>]*ld\+json)[^>]*>([\s\S]*?)<\/script>/g))expect(()=>new Function(script[1])).not.toThrow();
  const tracking=publicAnalyticsScript('AD507-DEMO');expect(()=>new Function(tracking)).not.toThrow();expect(tracking).toContain('c.analytics===true');expect(tracking).toContain("track('visit')");expect(tracking).not.toContain('script.google.com');
 });
 

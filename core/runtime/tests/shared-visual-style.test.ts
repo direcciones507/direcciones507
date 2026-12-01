@@ -7,7 +7,7 @@ import {readFileSync} from 'node:fs';
 test('shared visual rules reach client, public entry and admin without hiding or disabling controls',()=>{
  for(const html of [userPanelHtml,userPanelPresentation(new URL('https://direcciones.lat/')),userPanelPresentation(new URL('https://direcciones.lat/panel'))]){
   expect(html).toContain(sharedVisualStyle);
-  for(const script of html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g))expect(()=>new Function(script[1])).not.toThrow();
+  for(const script of html.matchAll(/<script(?![^>]*ld\+json)[^>]*>([\s\S]*?)<\/script>/g))expect(()=>new Function(script[1])).not.toThrow();
  }
  const account=userPanelPresentation(new URL('https://direcciones.lat/panel'));
  expect(account.lastIndexOf(sharedVisualStyle)).toBeGreaterThan(account.indexOf('/* LATAM account presentation'));

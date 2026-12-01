@@ -8,7 +8,7 @@ test('request details remain in the shared account with syntactically valid scri
   for(const html of [userPanelHtml,userPanelPresentation(new URL('https://direcciones.lat/panel'))]){
     expect(html).toContain('id="requestDetail"');
     expect(html).toContain('data-request=');
-    for(const script of html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g))expect(()=>new Function(script[1])).not.toThrow();
+    for(const script of html.matchAll(/<script(?![^>]*ld\+json)[^>]*>([\s\S]*?)<\/script>/g))expect(()=>new Function(script[1])).not.toThrow();
   }
   expect(()=>new Function(requestClientScript)).not.toThrow();
   const server=readFileSync(new URL('../server.ts',import.meta.url),'utf8');

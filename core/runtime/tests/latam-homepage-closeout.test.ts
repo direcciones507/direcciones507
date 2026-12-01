@@ -14,7 +14,7 @@ test('LATAM footer, five described plans and legal notice reuse existing content
  expect(html).not.toContain('href="#ayuda">Ayuda y soporte</a>');
  expect(html).toContain('galería de hasta 5 fotos');
  expect(userPanelHtml).not.toContain('latam-footer');
- for(const script of html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g))expect(()=>new Function(script[1])).not.toThrow();
+ for(const script of html.matchAll(/<script(?![^>]*ld\+json)[^>]*>([\s\S]*?)<\/script>/g))expect(()=>new Function(script[1])).not.toThrow();
 });
 test('outside pointer closes Natalie, internal taps retain it and launcher can reopen',()=>{
  const listeners:any={};let opened=true,closed=0;

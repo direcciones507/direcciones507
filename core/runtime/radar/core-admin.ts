@@ -36,7 +36,7 @@ export function createCoreRadarAdmin(db:Database,auth:CoreAuth,env:Record<string
   if(req.headers.get('origin')!=='https://'+url.hostname)return json(403,{error:'FORBIDDEN'});
   const user=await auth.currentUser(req);
   if(!user||admin&&!user.roles.includes('ADMIN'))return json(403,{error:'FORBIDDEN'});
-  const parsed=await readRadarJson(req,(management?8192:2048));if(!parsed.ok)return json(parsed.status,{error:parsed.error});
+  const parsed=await readRadarJson(req,admin&&env.RADAR_TERRITORIAL_BATCH_ENABLED==="true"?24576:management?8192:2048);if(!parsed.ok)return json(parsed.status,{error:parsed.error});
   const body=parsed.body as any;
   try{
    if(admin&&body?.action==='delete_pending'){
@@ -79,7 +79,7 @@ export function createCoreRadarAdmin(db:Database,auth:CoreAuth,env:Record<string
     });
     return status==='deleted'?json(200,{ok:true,status}):json(409,{error:'PENDING_DELETE_PROTECTED',reason:status});
    }
-   if(admin&&['territorial_list','territorial_approve','territorial_budget'].includes(body?.action)){
+   if(admin&&['territorial_list','territorial_approve','territorial_budget','territorial_discard','territorial_authorize_batch','territorial_correct_coordinates'].includes(body?.action)){
     if(env.RADAR_TERRITORIAL_REVIEW_ENABLED!=='true')return json(503,{error:'TERRITORIAL_REVIEW_DISABLED'});
     if(body.action==='territorial_budget'){
      if(Object.keys(body).length!==1)return json(400,{error:'INVALID_ACTION'});
@@ -88,7 +88,7 @@ export function createCoreRadarAdmin(db:Database,auth:CoreAuth,env:Record<string
     }
     const {createTerritorialReviewRoutes}=await import('./territorial-review-routes');
     const target=new URL('/v1/radar/admin/territorial-review','https://'+url.hostname);
-    const payload={...body,action:body.action==='territorial_list'?'list':'approve'};
+    const payload={...body,action:body.action.slice('territorial_'.length)};
     const adapted=new Request(target,{method:'POST',headers:{origin:'https://'+url.hostname,'content-type':'application/json'},body:JSON.stringify(payload)});
     // Identity has already been authenticated and the exact same-origin ADMIN checked above.
     const result=await createTerritorialReviewRoutes(db,{currentUser:async()=>user},adminOrigins,env)(adapted);
@@ -219,7 +219,7 @@ export function createCoreRadarAdmin(db:Database,auth:CoreAuth,env:Record<string
  };
 }
 
-export function installCoreRadarAdmin(doc:any=document,send:any=(body:unknown)=>fetch('/v1/admin/radar',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify(body)}),privateEnabled=false,commercialEnabled=false,simulationEnabled=false,territorialApprovalEnabled=false){
+export function installCoreRadarAdmin(doc:any=document,send:any=(body:unknown)=>fetch('/v1/admin/radar',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify(body)}),privateEnabled=false,commercialEnabled=false,simulationEnabled=false,territorialApprovalEnabled=false,territorialBatchesEnabled=false){
  const tile=doc.getElementById('radarTile'),view=doc.getElementById('radarView'),out=doc.getElementById('radarAdminRows');if(!tile||!view||!out)return;
  const text=(tag:string,value:string)=>{const n=doc.createElement(tag);n.textContent=value;return n;};
  let offset=0,query='';
@@ -351,12 +351,33 @@ export function installCoreRadarAdmin(doc:any=document,send:any=(body:unknown)=>
    try{
     const response=await send({action:'territorial_list'});if(!response.ok)throw Error();const data=await response.json();
     if(!Array.isArray(data.items))throw Error();
-    territoryRows.replaceChildren(text('h3','Expansión territorial · Santiago'),text('p',data.items.length+' candidatos pendientes de revisión (máximo 100). Los pines no se publican automáticamente.'));
+    territoryRows.replaceChildren(text('h3','Expansión territorial · Santiago'),text('p',data.items.length+' candidatos pendientes de revisión (máximo '+(territorialBatchesEnabled?200:100)+').'));
     const budget=text('p','Consultando reservas de Tavily…');territoryRows.append(budget);
     try{const r=await send({action:'territorial_budget'});if(!r.ok)throw Error();const b=await r.json();if(!Number.isInteger(b.reserved)||b.reserved<0||b.limit!==700)throw Error();budget.textContent='Reservas Radar este mes: '+b.reserved+' / 700. No equivale al saldo global de Tavily.';}catch{budget.textContent='No se pudo consultar el contador de reservas de Radar.';}
     if(!territorialApprovalEnabled)territoryRows.append(text('p','Publicación administrativa desactivada. Puedes revisar la evidencia.'));
     if(!data.items.length)territoryRows.append(text('p','No hay candidatos en revisión.'));
-    const messages:any={APPROVAL_DISABLED:'Publicación administrativa desactivada.',duplicate:'Coincide con un establecimiento existente.',stale_evidence:'La evidencia requiere actualización.',already_published:'Este candidato ya fue publicado.',daily_limit:'Límite de 10 publicaciones por día alcanzado.',forbidden:'Acceso denegado.',not_found:'El candidato ya no está disponible.'};
+    const selected=new Set<string>();
+    if(territorialBatchesEnabled&&territorialApprovalEnabled&&data.items.length){
+     const size=doc.createElement('select');size.setAttribute('aria-label','Tamaño máximo del lote');
+     for(const limit of [10,50,100,200]){const option=text('option',String(limit));option.value=String(limit);size.append(option);}
+     const authorize=text('button','Autorizar candidatos seleccionados');authorize.type='button';authorize.className='btn';
+     const notice=text('p','');notice.setAttribute('role','status');
+     authorize.onclick=async()=>{
+      const sourceIds=[...selected],limit=Number(size.value);
+      if(!sourceIds.length||sourceIds.length>limit){notice.textContent='Selecciona entre 1 y '+limit+' candidatos revisados.';return;}
+      if(!doc.defaultView.confirm('¿Autorizar la publicación de estos '+sourceIds.length+' candidatos?'))return;
+      authorize.disabled=true;
+      try{
+       const response=await send({action:'territorial_authorize_batch',sourceIds,size:limit,evidenceReviewed:true});
+       const body=await response.json();
+       if(response.status!==201||typeof body.batchId!=='string')throw Error();
+       notice.textContent='Lote autorizado. Identificador para procesar: '+body.batchId;
+      }catch{notice.textContent='No se pudo autorizar el lote. Actualiza la lista y verifica la selección.';}
+      finally{authorize.disabled=false;}
+     };
+     territoryRows.append(size,authorize,notice);
+    }
+    const messages:any={APPROVAL_DISABLED:'Publicación administrativa desactivada.',duplicate:'Coincide con un establecimiento existente.',stale_evidence:'La evidencia requiere actualización.',already_published:'Este candidato ya fue publicado.',daily_limit:'Límite diario de publicaciones alcanzado.',discarded:'El candidato fue descartado.',APPROVAL_UNAVAILABLE:'El servicio de publicación no está disponible. Consulta los registros de CORE.',forbidden:'Acceso denegado.',not_found:'El candidato ya no está disponible.'};
     for(const item of data.items){
      const row=doc.createElement('article');row.className='tile';
      row.append(text('h4',String(item.name??'Establecimiento')),text('p',(item.activity_status==='active_candidate'?'Evidencia reciente':'Listado comercial por verificar')+' · '+String(item.evidence_date??'Sin fecha confirmada')),text('p','Ubicación: '+String(item.latitude)+' / '+String(item.longitude)));
@@ -365,16 +386,31 @@ export function installCoreRadarAdmin(doc:any=document,send:any=(body:unknown)=>
      label.append(check,text('span',' Revisé la evidencia y confirmé la ubicación del establecimiento.'));
      const button=text('button','Aprobar y publicar pin');button.type='button';button.className='btn google';button.disabled=true;
      const status=text('p','');status.setAttribute('role','status');let confirmed=false,sending=false;
-     check.onchange=()=>{confirmed=false;button.textContent='Aprobar y publicar pin';button.disabled=!check.checked||check.disabled||sending;};
+     check.onchange=()=>{confirmed=false;if(check.checked)selected.add(item.source_id);else selected.delete(item.source_id);button.textContent='Aprobar y publicar pin';button.disabled=!check.checked||check.disabled||sending;};
      button.onclick=async()=>{
       if(sending||!check.checked||check.disabled||!safe||!territorialApprovalEnabled)return;
       if(!confirmed){confirmed=true;button.textContent='Confirmar publicación';return;}
       sending=true;button.disabled=true;check.disabled=true;
-      try{const r=await send({action:'territorial_approve',sourceId:item.source_id,evidenceReviewed:true});const d=await r.json();if(r.status===201&&d.status==='published'){status.textContent='Pin publicado correctamente.';button.textContent='Publicado';return;}status.textContent=messages[d.status??d.error]??'No se publicó el pin. Actualiza la lista antes de reintentar.';}
+      try{const r=await send({action:'territorial_approve',sourceId:item.source_id,evidenceReviewed:true});const d=await r.json();if(r.status===201&&d.status==='published'){selected.delete(item.source_id);status.textContent='Pin publicado correctamente.';button.textContent='Publicado';return;}status.textContent=messages[d.status??d.error]??'No se publicó el pin. Actualiza la lista antes de reintentar.';}
       catch{status.textContent='No se pudo confirmar la operación. Actualiza la lista antes de reintentar.';}
       finally{sending=false;}
      };
-     row.append(label,button,status);territoryRows.append(row);
+     row.append(label,button,status);
+     if(territorialBatchesEnabled){
+      const discard=text('button','Descartar candidato');discard.type='button';discard.className='btn';
+      discard.onclick=async()=>{
+       const reason=doc.defaultView.prompt('¿Por qué debe descartarse este candidato?');
+       if(typeof reason!=='string'||!reason.trim())return;
+       discard.disabled=true;
+       try{
+        const response=await send({action:'territorial_discard',sourceId:item.source_id,reason:reason.trim()});
+        if(!response.ok)throw Error();
+        selected.delete(item.source_id);row.remove();
+       }catch{status.textContent='No se pudo descartar el candidato.';discard.disabled=false;}
+      };
+      row.append(discard);
+     }
+     territoryRows.append(row);
     }
    }catch{territoryRows.replaceChildren(text('p','No se pudo cargar la revisión territorial. No se modificaron datos.'));}
    finally{busy=false;territoryButton.disabled=false;}
@@ -428,5 +464,5 @@ export function withCoreRadarAdmin(html:string,env:Record<string,string|undefine
  const categoryMarkup=env.RADAR_CATEGORY_CATALOG_ENABLED==='true'?'<button type="button" id="radarCategoryButton" class="btn">Categorías Radar</button><div id="radarCategoryRows" hidden aria-live="polite"></div>':'';
  return html.replace('<button id="statsTile"','<button id="radarTile" class="tile action"><b>Radar</b><span class="muted">Establecimientos y verificación voluntaria</span></button><button id="statsTile"')
   .replace('</main>','<section id="radarView" class="card list hidden"><div class="listhead"><h2>Radar</h2><button type="button" id="radarClose" class="btn">Cerrar</button></div><p>La verificación es manual e independiente de pagos. No publicar videos ni documentos de comprobación. Listas limitadas a 100 registros por sección.</p>'+territoryMarkup+categoryMarkup+'<label>Buscar establecimiento<input id="radarAdminSearch" type="search" maxlength="100"></label><button type="button" id="radarAdminFilter" class="btn">Buscar</button><div id="radarAdminRows" class="rows" aria-live="polite"></div></section></main>')
-  .replace('</body>',()=>'<script>('+installCoreRadarAdmin.toString()+')(undefined,undefined,'+(env.RADAR_OWNER_PRIVATE_ENABLED==='true')+','+(env.RADAR_COMMERCIAL_MODEL_ENABLED==='true')+','+(env.RADAR_COMMERCIAL_MODEL_ENABLED==='true'&&env.RADAR_PROMOTION_SIMULATION_ENABLED==='true'&&env.RAILWAY_ENVIRONMENT_NAME?.toLowerCase()!=='production')+','+(env.RADAR_TERRITORIAL_APPROVAL_ENABLED==='true')+');</script></body>');
+  .replace('</body>',()=>'<script>('+installCoreRadarAdmin.toString()+')(undefined,undefined,'+(env.RADAR_OWNER_PRIVATE_ENABLED==='true')+','+(env.RADAR_COMMERCIAL_MODEL_ENABLED==='true')+','+(env.RADAR_COMMERCIAL_MODEL_ENABLED==='true'&&env.RADAR_PROMOTION_SIMULATION_ENABLED==='true'&&env.RAILWAY_ENVIRONMENT_NAME?.toLowerCase()!=='production')+','+(env.RADAR_TERRITORIAL_APPROVAL_ENABLED==='true')+','+(env.RADAR_TERRITORIAL_BATCH_ENABLED==='true')+');</script></body>');
 }

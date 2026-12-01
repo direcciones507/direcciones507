@@ -2,6 +2,8 @@ name: Radar territorial review isolated
 on:
   push:
     branches: ["pilot/radar-territorial-review"]
+  pull_request:
+    paths: ["core/runtime/radar/territorial-review-routes.ts", "core/runtime/schema-proposals/radar-territorial-*.sql", "core/runtime/tests/radar-territorial-*.sql", ".github/workflows/radar-territorial-review-pilot.yml"]
 permissions:
   contents: read
 jobs:
@@ -32,7 +34,10 @@ jobs:
           psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f db/migrations/0013_radar_account_retention.sql
           psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f core/runtime/schema-proposals/radar-territorial-search-budget.sql
           psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f core/runtime/schema-proposals/radar-territorial-review.sql
+          psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f core/runtime/schema-proposals/radar-territorial-publication-policy.sql
+          psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f core/runtime/schema-proposals/radar-territorial-batches.sql
           psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f core/runtime/tests/radar-territorial-review-checks.sql
+          psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f core/runtime/tests/radar-territorial-batches-checks.sql
   review-routes:
     runs-on: ubuntu-24.04
     timeout-minutes: 5

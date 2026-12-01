@@ -36,8 +36,13 @@ export function createTerritorialReviewRoutes(db:DB,auth:CoreAuth,origins:Readon
    }
    if(body?.action!=="process"||!uuid(body.batchId)||Object.keys(body).length!==2)return json(400,{error:"INVALID_ACTION"});
    if(env.RADAR_TERRITORIAL_APPROVAL_ENABLED!=="true")return json(503,{error:"APPROVAL_DISABLED"});
-   const [row]=await db.unsafe("SELECT radar.process_territorial_batch($1::uuid,10) AS result",[body.batchId]);
-   return json(200,row.result);
+   const deadline=Date.now()+8000;
+   for(let block=0;block<20;block++){
+    const [row]=await db.unsafe("SELECT radar.process_territorial_batch($1::uuid,10) AS result",[body.batchId]);
+    const result=row.result;
+    if(result.status!=="processed"||!result.counts?.approved||Date.now()>=deadline||block===19)return json(200,result);
+   }
+   return json(503,{error:"APPROVAL_UNAVAILABLE"});
   }
   if(u.pathname===stagePath){
    if(!timingSafeEqual(digest(req.headers.get("authorization")??""),digest("Bearer "+token)))return json(403,{error:"AUTH_REQUIRED"});

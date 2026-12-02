@@ -129,7 +129,9 @@ export async function handleRequestRoutes(req:Request,context:{enabled:boolean;s
       const type=typeof failure.name==='string'&&/^[A-Za-z]{1,40}$/.test(failure.name)?failure.name:'Error';
       const code=typeof failure.code==='string'&&/^[A-Z0-9_]{1,50}$/.test(failure.code)?failure.code:null;
       const frame=typeof failure.stack==='string'?failure.stack.match(/(?:new-address-publication|request-repository|payment-repository|address-editing|r2-storage|image-processing|request-routes)\.ts:\d+:\d+/)?.[0]??null:null;
-      console.warn(JSON.stringify({event:edit?.[3]==='edit'?'address_edit_failed':'publication_failed',type,code,frame}));
+      const constraint=(failure as {constraint_name?:unknown}).constraint_name;
+      const constraintName=typeof constraint==='string'&&/^[a-zA-Z0-9_]{1,100}$/.test(constraint)?constraint:null;
+      console.warn(JSON.stringify({event:edit?.[3]==='edit'?'address_edit_failed':'publication_failed',type,code,frame,constraint:constraintName}));
     }
     const name=error instanceof Error?error.message:'';
     const status=name==='LEGAL_DOCUMENTS_NOT_READY'?503:name==='FORBIDDEN'?403:name==='REQUEST_NOT_FOUND'?404:['EDIT_CONFLICT','PAYMENT_CONFIRMATION_REQUIRED','IDEMPOTENCY_CONFLICT','INVALID_STATE_TRANSITION','APPROVAL_REQUIRED','MEDIA_INCOMPLETE','CANONICAL_CODE_COLLISION','OWNERSHIP_CONFLICT','PUBLICATION_STATE_CONFLICT'].includes(name)?409:['HISTORICAL_EDIT_NOT_ENABLED','PRODUCT_CODE_NAMESPACE_NOT_VERIFIED','COUNTRY_NOT_ENABLED','R2_NOT_READY','CANONICAL_PUBLICATION_NOT_READY','HISTORICAL_NAMESPACE_NOT_VERIFIED','HISTORICAL_REGISTRY_UNAVAILABLE','RESIDENTIAL_PUBLICATION_NOT_READY','PUBLICATION_UNCONFIRMED'].includes(name)?503:400;

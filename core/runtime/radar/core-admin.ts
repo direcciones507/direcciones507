@@ -10,6 +10,7 @@ import {retireRadarPin} from './pin-retirement';
 import {validateRegistration} from './registration';
 import {createRadarRepository} from './repository';
 import {createRadarAbuseChecks} from './abuse';
+import {renderRadarTerritorialAdminPanel} from './territorial-admin-panel';
 type Database=Parameters<typeof createBusinessStore>[0];
 const origin='https://direcciones.lat';
 const adminOrigins=new Set([origin,'https://cuenta.direcciones507.com']);
@@ -23,11 +24,22 @@ export function createCoreRadarAdmin(db:Database,auth:CoreAuth,env:Record<string
  const business=createBusinessRoutes(createBusinessStore(db),auth,origins,enabled);
  const json=(status:number,data:unknown)=>Response.json(data,{status,headers:{'cache-control':'no-store','x-robots-tag':'noindex'}});
  return async(req:Request):Promise<Response|null>=>{
-  const url=new URL(req.url),admin=url.pathname==='/v1/admin/radar',verification=url.pathname==='/v1/user/radar/verification',management=url.pathname==='/v1/user/radar/business',cover=url.pathname==='/v1/user/radar/business/cover';
-  if(!admin&&!verification&&!management&&!cover)return null;
+  const url=new URL(req.url),admin=url.pathname==='/v1/admin/radar',territorialPanel=url.pathname==='/v1/admin/radar/territorial-panel',verification=url.pathname==='/v1/user/radar/verification',management=url.pathname==='/v1/user/radar/business',cover=url.pathname==='/v1/user/radar/business/cover';
+  if(!admin&&!territorialPanel&&!verification&&!management&&!cover)return null;
   if(!adminOrigins.has('https://'+url.hostname)||url.username||url.password||
    !(url.protocol==='https:'&&(!url.port||url.port==='443')||url.protocol==='http:'&&(!url.port||url.port==='8080')&&req.headers.get('x-forwarded-proto')==='https'))return json(403,{error:'FORBIDDEN'});
   if(!enabled)return json(503,{error:'RADAR_ADMIN_DISABLED'});
+  if(territorialPanel){
+   if(req.method!=='GET')return json(405,{error:'METHOD_NOT_ALLOWED'});
+   if(env.RADAR_TERRITORIAL_REVIEW_ENABLED!=='true')return json(503,{error:'TERRITORIAL_REVIEW_DISABLED'});
+   const viewer=await auth.currentUser(req);
+   if(!viewer?.roles.includes('ADMIN'))return json(403,{error:'FORBIDDEN'});
+   const nonce=crypto.randomUUID().replaceAll('-','');
+   return new Response(renderRadarTerritorialAdminPanel(nonce),{headers:{
+    'content-type':'text/html; charset=utf-8','cache-control':'no-store','x-robots-tag':'noindex, nofollow',
+    'content-security-policy':"default-src 'none'; base-uri 'none'; frame-ancestors 'none'; object-src 'none'; form-action 'none'; connect-src 'self'; img-src 'self' data:; script-src 'nonce-"+nonce+"'; style-src 'nonce-"+nonce+"'"
+   }});
+  }
   if(cover){
    const {createRadarCoverRoutes}=await import('./cover-routes');
    return createRadarCoverRoutes(db as Sql,auth,env,'https://'+url.hostname)(req);
@@ -78,6 +90,38 @@ export function createCoreRadarAdmin(db:Database,auth:CoreAuth,env:Record<string
      return 'deleted';
     });
     return status==='deleted'?json(200,{ok:true,status}):json(409,{error:'PENDING_DELETE_PROTECTED',reason:status});
+   }
+   if(admin&&body?.action==='territorial_approve_categorized'){
+    const options=['restaurant','fonda','bar','nightclub','lounge','karaoke','rooftop','cafe','pizza','fast-food','bakery'];
+    if(env.RADAR_TERRITORIAL_REVIEW_ENABLED!=='true'||env.RADAR_TERRITORIAL_APPROVAL_ENABLED!=='true')return json(503,{error:'TERRITORIAL_APPROVAL_DISABLED'});
+    if(!body||Object.keys(body).some(k=>!['action','sourceId','confirmName','category','evidenceReviewed'].includes(k))||
+       typeof body.sourceId!=='string'||!/^[A-Za-z0-9_-]{1,100}$/.test(body.sourceId)||
+       typeof body.confirmName!=='string'||!body.confirmName.trim()||body.confirmName.length>160||
+       typeof body.category!=='string'||!options.includes(body.category)||body.evidenceReviewed!==true)
+      return json(400,{error:'REVIEW_CONFIRMATION_REQUIRED'});
+    if(env.RADAR_CATEGORY_CATALOG_ENABLED==='true'&&
+       !await createCategoryStore(db).lookup(body.category,true))
+       return json(409,{error:'CATEGORY_NOT_AVAILABLE'});
+    try{
+     const outcome=await (db as Sql).begin(async tx=>{
+      const [candidate]=await tx.unsafe("SELECT name,establishment_id,discarded_at FROM radar.territorial_review WHERE source_id=$1::text FOR UPDATE",[body.sourceId]);
+      if(!candidate||candidate.name!==body.confirmName)return 'not_found';
+      if(candidate.discarded_at!==null)return 'discarded';
+      if(candidate.establishment_id!==null)return 'already_published';
+      const [r]=await tx.unsafe("SELECT radar.approve_territorial_review($1::text,$2::uuid) AS status",[body.sourceId,user.id]);
+      if(r?.status!=='published')return String(r?.status??'approval_failed');
+      const updated=await tx.unsafe("UPDATE radar.establishments SET category=$1::text WHERE id=(SELECT establishment_id FROM radar.territorial_review WHERE source_id=$2::text) AND account_ref IS NULL AND published=true RETURNING id::text",[body.category,body.sourceId]);
+      if(updated.length!==1)throw Error('RADAR_TERRITORIAL_CATEGORY_UPDATE_FAILED');
+      await tx.unsafe("INSERT INTO ad507.audit_log(actor_user_id,actor_type,action,entity_type,entity_id,after_json) VALUES($1::uuid,'ADMIN','RADAR_TERRITORIAL_CATEGORY_CONFIRMED','radar_establishment',$2::text,jsonb_build_object('sourceId',$3::text,'category',$4::text))",[user.id,updated[0].id,body.sourceId,body.category]);
+      return 'published';
+     });
+     if(outcome==='published')return json(201,{status:'published',category:body.category});
+     if(outcome==='daily_limit')return json(429,{error:'DAILY_PUBLICATION_LIMIT'});
+     return json(409,{error:outcome});
+    }catch(error){
+     console.error('RADAR_TERRITORIAL_CATEGORIZED_APPROVAL_FAILED');
+     return json(503,{error:'TERRITORIAL_PUBLICATION_UNAVAILABLE'});
+    }
    }
    if(admin&&['territorial_list','territorial_approve','territorial_budget','territorial_discard','territorial_authorize_batch','territorial_correct_coordinates'].includes(body?.action)){
     if(env.RADAR_TERRITORIAL_REVIEW_ENABLED!=='true')return json(503,{error:'TERRITORIAL_REVIEW_DISABLED'});

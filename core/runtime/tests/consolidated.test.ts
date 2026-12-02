@@ -733,7 +733,12 @@ test('individual commercial staging, verified cutover and rollback preserve orig
       expect((await repo.stageHistorical(adminId,key,s)).id).toBe(created.id);expect(created.code).toBe(code);await expect(repo.stageHistorical(adminId,key,{...s,name:'Changed'})).rejects.toThrow('IDEMPOTENCY_CONFLICT');
       await expect(repo.publish(adminId,created.id)).rejects.toThrow('APPROVAL_REQUIRED');await repo.review(adminId,created.id,'APPROVED');
       await expect(repo.publish(adminId,created.id)).rejects.toThrow('MIGRATION_BRIDGE_NOT_VERIFIED');expect(await newPublicAddress(db,code,origin)).toBeNull();
-      bridges.set(s.publicUrl,renderCommercialBridge(s,created.id,origin));const published=await Promise.all([repo.publish(adminId,created.id),repo.publish(adminId,created.id)]);expect(published.every(p=>p.code===code&&p.status==='ACTIVE')).toBe(true);expect((await repo.read(adminId,created.id)).publicUrl).toBe(s.publicUrl);
+      const modernBridge=renderCommercialBridge(s,created.id,origin),ogUrl=origin+'/v1/addresses/'+code+'/og-image';
+      expect(modernBridge).toContain('property="og:image" content="'+ogUrl+'"');expect(modernBridge).toContain('name="twitter:image" content="'+ogUrl+'"');expect(modernBridge).not.toContain('{{OG_IMAGE}}');
+      const ogContext={enabled:true,sql:db,r2:null,fetch:http};
+      expect((await handleNewPublicRoutes(new Request(ogUrl),ogContext))?.status).toBe(404);
+      bridges.set(s.publicUrl,i===0?renderCommercialBridge(s,created.id,origin,false):modernBridge);const published=await Promise.all([repo.publish(adminId,created.id),repo.publish(adminId,created.id)]);expect(published.every(p=>p.code===code&&p.status==='ACTIVE')).toBe(true);expect((await repo.read(adminId,created.id)).publicUrl).toBe(s.publicUrl);
+      const og=await handleNewPublicRoutes(new Request(ogUrl),ogContext);expect(og?.status).toBe(200);expect(og?.headers.get('content-type')).toBe('image/jpeg');expect((await sharp(Buffer.from(await og!.arrayBuffer())).metadata()).format).toBe('jpeg');
       const pub=await newPublicAddress(db,code,origin);expect(pub?.url).toBe(s.publicUrl);expect(pub?.media.map(m=>m.url)).toEqual(s.media.map(m=>m.url));expect(JSON.stringify(pub)).not.toContain('private-original');
       if(plan!=='PLACE')expect(pub?.socials).toEqual([{platform:'instagram',url:'https://instagram.com/original'}]);
       const response=await handleNewPublicRoutes(new Request(origin+'/v1/addresses/'+code),{enabled:true,sql:db,r2:null});expect(response?.headers.get('access-control-allow-origin')).toBe('https://direcciones507.com');

@@ -40,7 +40,7 @@ test('new CORE SEO uses stored city and region, without altering historical titl
  const html=renderNewPublicAddress(rec);
  expect(html).toContain('<title>Nombre &amp; negocio, Santiago de Veraguas | Ubicación y cómo llegar</title>');
  expect(html).toContain('<meta property="og:title" content="Nombre &amp; negocio, Santiago de Veraguas | Ubicación y cómo llegar">');
- const ld=JSON.parse(html.match(/<script type="application\\/ld\\+json">(.*?)<\\/script>/)![1]);
+ const ld=JSON.parse(html.match(/<script type="application\/ld\+json">(.*?)<\/script>/)![1]);
  expect(ld.address.addressLocality).toBe('Santiago de Veraguas');
  expect(ld.address.addressRegion).toBe('Veraguas');
  rec.extras.territory.city='';

@@ -12,7 +12,7 @@ test('presentation preserves every original element and script after removing it
 });
 for(const [type,plan] of [['BUSINESS','BUSINESS_PREMIUM_PRO'],['BUSINESS','BUSINESS_PREMIUM'],['BUSINESS','BUSINESS_FREE'],['PLACE','PLACE']])test(plan+' receives only the visual layer and preserves descriptive gating',()=>{
  const html=renderNewPublicAddress(fixture(type,plan));
- expect(html).toContain('<body class="public-card-motion">');expect(html).toContain('id="new-public-card-motion"');
+ expect(html).toContain('<body class="public-card-motion'+(plan==='BUSINESS_FREE'?'':' commercial-card')+'">');expect(html).toContain('id="new-public-card-motion"');
  expect(html).toContain('"descripcionComercial":'+(plan==='BUSINESS_PREMIUM_PRO'||type==='PLACE'?'"Descripción propia"':'null'));
  for(const id of ['btnGoogle','btnWaze','btnUber','btnWhats','btnQR','qrImg'])expect(html.match(new RegExp('id="'+id+'"','g'))?.length).toBe(1);
  for(const s of html.matchAll(/<script(?![^>]*ld\+json)[^>]*>([\s\S]*?)<\/script>/g))expect(()=>new Function(s[1])).not.toThrow();
@@ -20,5 +20,30 @@ for(const [type,plan] of [['BUSINESS','BUSINESS_PREMIUM_PRO'],['BUSINESS','BUSIN
 test('historical and Residential render paths receive no new styling or motion',()=>{
  for(const record of [fixture('BUSINESS','BUSINESS_PREMIUM_PRO',true),fixture('PLACE','PLACE',true),fixture('RESIDENTIAL','RESIDENTIAL')]){
   const html=renderNewPublicAddress(record);expect(html).not.toContain('new-public-card-motion');expect(html).not.toContain('<body class="public-card-motion">');
+ }
+});
+
+test('commercial styling is reversible and limited to paid cards and Place in CORE',()=>{
+ const previous=process.env.AD507_COMMERCIAL_CARD_STYLE;
+ try {
+  for(const [record,eligible] of [
+   [fixture('BUSINESS','BUSINESS_PREMIUM_PRO'),true], [fixture('BUSINESS','BUSINESS_PREMIUM'),true],
+   [fixture('BUSINESS','BUSINESS_PREMIUM_PRO',true),true], [fixture('BUSINESS','BUSINESS_PREMIUM',true),true],
+   [fixture('PLACE','PLACE'),true], [fixture('PLACE','PLACE',true),true],
+   [fixture('BUSINESS','BUSINESS_FREE'),false], [fixture('RESIDENTIAL','RESIDENTIAL'),false],
+   [fixture('TEMPORARY_EVENT','TEMPORARY_EVENT'),false],
+  ] as const){
+   process.env.AD507_COMMERCIAL_CARD_STYLE='classic';
+   const classic=renderNewPublicAddress(record);
+   process.env.AD507_COMMERCIAL_CARD_STYLE='modern';
+   const modern=renderNewPublicAddress(record);
+   expect(modern.includes('id="commercial-card-style"')).toBe(eligible);
+   expect(modern.replace(/<style id="commercial-card-style">[\s\S]*?<\/style>/,'')
+    .replace('class="public-card-motion commercial-card"','class="public-card-motion"')
+    .replace('<body class="commercial-card">','<body>')).toBe(classic);
+  }
+ } finally {
+  if(previous===undefined)delete process.env.AD507_COMMERCIAL_CARD_STYLE;
+  else process.env.AD507_COMMERCIAL_CARD_STYLE=previous;
  }
 });

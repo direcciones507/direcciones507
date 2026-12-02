@@ -4,6 +4,7 @@ import {disconnectedAddressResponse} from './disconnected-address';
 import {PLACE_AD_PRICE_CENTS,PLACE_AD_DURATION_DAYS} from './payment-policy';
 import {continuousGallery} from './continuous-gallery';
 import {publicCardPresentation} from './public-card-presentation';
+import {applyCommercialCardStyle} from './commercial-card-style';
 import {assertCodeAvailable,addressPublicUrl,publicCode,personalizedCode} from './custom-public-code';
 import {publicAnalyticsScript} from './public-analytics';
 import {cookieConsentSource} from './legal';
@@ -643,7 +644,12 @@ export function renderNewPublicAddress(record:NonNullable<Awaited<ReturnType<typ
   if(!record.extras.historical && (record.type==='BUSINESS'||record.type==='PLACE'))template=continuousGallery(publicCardPresentation(template));
   const card=record.extras.historical?applyHistoricalCardFix(template):template;
   const withQr=['BUSINESS','PLACE','RESIDENTIAL'].includes(record.type)?applyAddressQrPoster(card,record.extras.historical):card;
-  return record.extras.historical?continuousGallery(withQr):withQr;
+  const published = record.extras.historical ? continuousGallery(withQr) : withQr;
+  const hasCommercialStyle = record.type === 'PLACE' ||
+    (record.type === 'BUSINESS' && ['BUSINESS_PREMIUM', 'BUSINESS_PREMIUM_PRO'].includes(record.plan?.code ?? ''));
+  return hasCommercialStyle && process.env.AD507_COMMERCIAL_CARD_STYLE !== 'classic'
+    ? applyCommercialCardStyle(published)
+    : published;
 }
 
 /** Route only known country namespaces; no commerce activation implied. */

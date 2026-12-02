@@ -95,6 +95,16 @@ test('continuous viewer opens the selected photo, navigates without closing and 
    await page.locator('.cg-stage').dispatchEvent('touchstart',{touches:[{identifier:0,clientX:100,clientY:200}]});
    await page.locator('.cg-stage').dispatchEvent('touchend',{changedTouches:[{identifier:0,clientX:300,clientY:205}]});expect(await page.locator('.cg-count').textContent()).toBe('1 / 3');
    expect(await page.evaluate(()=>document.documentElement.style.overflow)).toBe('hidden');await page.keyboard.press('Escape');expect(await page.locator('#continuousGallery').isVisible()).toBe(false);expect(await page.evaluate(()=>document.documentElement.style.overflow)).toBe('');
+   // Actual pointer clicks/taps: photo advances, letterbox/backdrop returns to card.
+   await page.locator('#galeriaFotos img').first().click();
+   await page.locator('.cg-image').evaluate((el:HTMLImageElement)=>el.decode());
+   const center=await page.locator('.cg-image').boundingBox();if(!center)throw Error('GALLERY_IMAGE_MISSING');
+   const x=center.x+center.width/2,y=center.y+center.height/2;
+   if(width<1000)await page.touchscreen.tap(x,y);else await page.mouse.click(x,y);
+   expect(await page.locator('.cg-count').textContent()).toBe('2 / 3');
+   if(width<1000)await page.touchscreen.tap(center.x+2,center.y+2);else await page.mouse.click(center.x+2,center.y+2);
+   expect(await page.locator('#continuousGallery').isVisible()).toBe(false);
+   expect(await page.evaluate(()=>document.documentElement.style.overflow)).toBe('');
    await page.setContent(html([4]));await page.locator('#galeriaFotos img').click();expect(await page.locator('.cg-count').textContent()).toBe('1 / 1');expect(await page.locator('.cg-prev').isVisible()).toBe(false);expect(await page.locator('.cg-next').isVisible()).toBe(false);expect(await page.locator('.cg-image').getAttribute('src')).toBe(photo(4));
    await page.getByRole('button',{name:'Cerrar visor de fotografías'}).click();await page.close();
   }

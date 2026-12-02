@@ -14,7 +14,7 @@
   function sizeGallery() {
     const activePhoto = galleryStage.querySelector('img[tabindex="0"]');
     if (!activePhoto?.offsetHeight) return;
-    galleryStage.style.setProperty('--cinematic-gallery-height', (activePhoto.offsetHeight + 24) + 'px');
+    galleryStage.style.setProperty('--cinematic-gallery-height', activePhoto.offsetHeight + 'px');
   }
 
   galleryStage.addEventListener('load', sizeGallery, true);

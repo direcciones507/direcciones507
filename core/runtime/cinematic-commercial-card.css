@@ -244,8 +244,17 @@ body.public-card-motion[data-concept] .card .white-sheet > #premiumGalleryContai
   max-width: var(--gallery-width) !important;
   position: relative;
   isolation: isolate;
-  margin: clamp(28px,5vw,72px) auto !important;
+  margin: clamp(14px, 2vw, 22px) auto 0 !important;
+  min-height: 0 !important;
+  padding: 0 !important;
 }
+body[data-concept="cinematic"] #premiumGalleryContainer .gallery-heading-row {
+  align-items: center;
+  margin-bottom: 6px;
+}
+body[data-concept="cinematic"] #premiumGalleryContainer .sheet-section-title { margin-bottom: 0; }
+body[data-concept="cinematic"] #premiumGalleryContainer .premium-gallery-controls { margin-top: 6px; }
+body[data-concept="cinematic"] #premiumGalleryContainer .premium-gallery-controls:empty { display: none; }
 body.public-card-motion[data-concept] .card .white-sheet > #commercialDescription.is-visible {
   order: -1 !important;
   position: static !important;
@@ -282,6 +291,9 @@ body.public-card-motion[data-concept] .card .white-sheet .public-lower-layout {
   width: min(calc(100% - 2 * var(--gutter)), 1060px);
   padding: clamp(44px,7vw,96px) 0 0 !important;
   margin: 0 auto !important;
+}
+body.public-card-motion[data-concept] .card .white-sheet > #premiumGalleryContainer:has(img) ~ .public-lower-layout {
+  padding-top: clamp(16px, 2vw, 24px) !important;
 }
 body.public-card-motion[data-concept] .card .white-sheet .public-lower-layout .public-lower-left {
   display: contents !important;
@@ -571,6 +583,7 @@ body.public-card-motion[data-concept] .card .public-lower-layout :is(.accordion-
 /* Use the active photo's proportions while keeping the existing coverflow. */
 body[data-concept="cinematic"] #galeriaFotos.negocio-galeria {
   height: var(--cinematic-gallery-height, auto) !important;
+  min-height: 0 !important;
   transition: height .35s ease;
 }
 body[data-concept="cinematic"] #galeriaFotos.negocio-galeria img {

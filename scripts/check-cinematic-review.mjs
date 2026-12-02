@@ -54,13 +54,30 @@ async function verifyGallerySize(page) {
   await page.waitForFunction(() => {
     const gallery = document.querySelector('#galeriaFotos');
     const image = gallery.querySelector('img[tabindex="0"]');
-    return image?.offsetHeight > 0 && Math.abs(gallery.offsetHeight - image.offsetHeight - 24) <= 1;
+    return image?.offsetHeight > 0 && Math.abs(gallery.offsetHeight - image.offsetHeight) <= 1;
   });
   const { naturalRatio, ratio, fit } = await active.evaluate(image => ({
     naturalRatio: image.naturalWidth / image.naturalHeight,
     ratio: image.offsetWidth / image.offsetHeight,
     fit: getComputedStyle(image).objectFit,
   }));
+  const spacing = await stage.evaluate(gallery => {
+    const shell = gallery.parentElement;
+    const heading = shell.querySelector('.gallery-heading-row');
+    const controls = shell.querySelector('.premium-gallery-controls');
+    const lowerLayout = document.querySelector('.public-lower-layout');
+    const photo = gallery.querySelector('img[tabindex="0"]');
+    return {
+      topMargin: parseFloat(getComputedStyle(shell).marginTop),
+      abovePhoto: photo.getBoundingClientRect().top - heading.getBoundingClientRect().bottom,
+      belowPhoto: controls.getBoundingClientRect().top - photo.getBoundingClientRect().bottom,
+      afterControls: lowerLayout.getBoundingClientRect().top + parseFloat(getComputedStyle(lowerLayout).paddingTop) - controls.getBoundingClientRect().bottom,
+    };
+  });
+  assert.ok(spacing.topMargin <= 22, JSON.stringify(spacing));
+  assert.ok(spacing.abovePhoto >= -1 && spacing.abovePhoto <= 7, JSON.stringify(spacing));
+  assert.ok(spacing.belowPhoto >= -1 && spacing.belowPhoto <= 7, JSON.stringify(spacing));
+  assert.ok(spacing.afterControls >= 0 && spacing.afterControls <= 25, JSON.stringify(spacing));
   assert.equal(fit, 'contain');
   assert.ok(Math.abs(ratio / naturalRatio - 1) < 0.025);
 }

@@ -78,6 +78,15 @@ body.commercial-card .card #commercialDescription .commercial-description-text {
   font: 450 clamp(.875rem, 1.4vw, 1.0625rem)/1.65 var(--cc-font) !important;
   overflow-wrap: anywhere;
 }
+/* Keep the description in normal flow so it cannot overlap the gallery. */
+@media (min-width: 768px) {
+  body.commercial-card .card .white-sheet > #commercialDescription.is-visible {
+    position: static;
+    width: auto;
+    max-height: none;
+    order: 0;
+  }
+}
 body.commercial-card .card .public-lower-title {
   font: 700 1rem/1.35 var(--cc-font);
   letter-spacing: -.015em;

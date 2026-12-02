@@ -429,7 +429,7 @@ body.public-card-motion[data-concept] .card > .premium-footer {
   border-radius: 0 !important;
   color: var(--text);
 }
-body.public-card-motion[data-concept] .card :is(.identity-block,#commercialDescription,.public-navigation-section,.public-business-info,.public-social-section,.premium-footer).pcm-reveal {
+body.public-card-motion[data-concept] .card .pcm-reveal {
   opacity: 1;
   translate: none;
   transition: none;
@@ -451,9 +451,40 @@ body.public-card-motion[data-concept] .card :is(.concept-primary,.public-lower-l
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  [data-concept="cinematic"] .concept-orbit { animation: orbit-angle 22s ease-in-out infinite alternate }
-  [data-concept="cinematic"] .orbit-trace { animation: orbit-draw 18s ease-in-out infinite alternate }
-  body.public-card-motion[data-concept="cinematic"] .identity-block #nombre { animation: title-settle 680ms var(--settle) both }
+  [data-concept="cinematic"] .concept-orbit { animation: orbit-angle 950ms var(--settle) backwards }
+  [data-concept="cinematic"] .orbit-trace { animation: orbit-draw 1100ms var(--settle) backwards }
+  body.public-card-motion[data-concept="cinematic"] .card .identity-block #logoNegocio { animation: cinematic-enter 420ms var(--settle) backwards }
+  body.public-card-motion[data-concept="cinematic"] .identity-block #nombre { animation: title-settle 560ms var(--settle) 55ms backwards }
+  body[data-concept="cinematic"] .concept-primary { animation: cinematic-enter 420ms var(--settle) 110ms backwards }
+
+  body[data-concept="cinematic"] :is(#commercialDescription,.public-navigation-section,.public-business-info,.public-social-section,.premium-footer).pcm-visible:not(:focus-within) {
+    animation: cinematic-enter 420ms var(--settle) backwards;
+  }
+  body[data-concept="cinematic"] #premiumGalleryContainer.pcm-visible:not(:focus-within) {
+    animation: cinematic-fade 420ms ease-out backwards;
+  }
+  body[data-concept="cinematic"] :is(
+    .public-navigation-section.pcm-visible .nav-box,
+    .public-lower-left:has(.public-navigation-section.pcm-visible) .btn-action-triple,
+    .public-social-section.pcm-visible .btn-social-quad
+  ):not([hidden], :focus-visible) {
+    animation: cinematic-enter 320ms var(--settle) backwards;
+    animation-delay: var(--cinematic-entry-delay, 0ms);
+  }
+  body[data-concept="cinematic"] :is(.nav-box,.btn-action-triple,.btn-social-quad):nth-child(2 of :not([hidden])) { --cinematic-entry-delay: 45ms }
+  body[data-concept="cinematic"] :is(.nav-box,.btn-action-triple,.btn-social-quad):nth-child(3 of :not([hidden])) { --cinematic-entry-delay: 90ms }
+  body[data-concept="cinematic"] :is(.nav-box,.btn-action-triple,.btn-social-quad):nth-child(n+4 of :not([hidden])) { --cinematic-entry-delay: 135ms }
+
+  body.public-card-motion[data-concept="cinematic"] .card .public-lower-layout :is(.nav-box,.btn-action-triple,.btn-social-quad,.accordion-item) {
+    transition: translate 150ms var(--settle), scale 150ms var(--settle), border-color 150ms ease;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    body[data-concept="cinematic"] .public-lower-layout :is(a.nav-box,a.btn-action-triple,a.btn-social-quad,[role="button"]):hover { translate: 0 -2px }
+  }
+  body[data-concept="cinematic"] .public-lower-layout :is(.nav-box,.btn-action-triple,.btn-social-quad,.accordion-item):active { translate: 0 1px }
+  body[data-concept="cinematic"] .public-business-info :is(#btnHorario,#btnRef).active .accordion-value {
+    animation: cinematic-fade 220ms ease-out backwards;
+  }
   @supports (animation-timeline: view()) {
     [data-concept="cinematic"] .concept-scene > img {
       animation: cover-parallax linear both;
@@ -462,6 +493,8 @@ body.public-card-motion[data-concept] .card :is(.concept-primary,.public-lower-l
     }
   }
 }
+@keyframes cinematic-enter { from { transform: translateY(8px); opacity: .65 } to { transform: translateY(0); opacity: 1 } }
+@keyframes cinematic-fade { from { opacity: .65 } to { opacity: 1 } }
 @keyframes orbit-angle { from { transform: perspective(760px) rotateX(14deg) rotateZ(3deg) } to { transform: perspective(760px) rotateX(0deg) rotateZ(-4deg) } }
 @keyframes orbit-draw { from { stroke-dashoffset: 19 } to { stroke-dashoffset: -12 } }
 @keyframes title-settle { from { translate: 0 12px; opacity: .78 } to { translate: 0; opacity: 1 } }

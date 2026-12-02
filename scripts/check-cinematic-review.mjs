@@ -158,6 +158,38 @@ async function verifyLayout(page, tier) {
   assert.equal(geometry.photos, hasCover ? 3 : 0);
 }
 
+async function verifyMotion(page, tier, device) {
+  const card = page.locator('.card');
+  const navigation = card.locator('.public-navigation-section');
+  const business = card.locator('.public-business-info');
+  for (const selector of ['.public-navigation-section', '.public-business-info', '.premium-footer']) {
+    await card.locator(selector).scrollIntoViewIfNeeded();
+    const revealed = card.locator(selector + '.pcm-visible');
+    await revealed.waitFor({ state: 'visible' });
+    assert.equal(await revealed.evaluate(section => getComputedStyle(section).animationName), 'cinematic-enter');
+  }
+  const buttons = navigation.locator('.nav-box:not([hidden])');
+  assert.deepEqual(await buttons.evaluateAll(nodes => nodes.map(node => getComputedStyle(node).animationDelay)),
+    ['0s', '0.045s', '0.09s', '0.135s']);
+  const details = business.locator('#btnHorario');
+  await details.click();
+  const value = details.locator('.accordion-value');
+  assert.equal(await value.evaluate(node => getComputedStyle(node).animationName), 'cinematic-fade');
+  await details.click();
+  assert.ok((await card.locator('#btnGoogleSecundario').getAttribute('href')).startsWith('https://www.google.com/maps'));
+
+  const gallery = card.locator('#premiumGalleryContainer');
+  if (await gallery.isVisible()) {
+    await gallery.scrollIntoViewIfNeeded();
+    await card.locator('#premiumGalleryContainer.pcm-visible').waitFor({ state: 'visible' });
+    assert.equal(await gallery.evaluate(node => getComputedStyle(node).animationName), 'cinematic-fade');
+  }
+  if (['premium', 'premium-pro', 'lugar'].includes(tier)) {
+    await navigation.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: resolve(captures, `motion-${tier}-${device}.jpg`), animations: 'disabled', type: 'jpeg', quality: 82 });
+  }
+}
+
 async function verifyActions(page, hasTouch) {
   const stage = page.locator('#galeriaFotos');
   // Vary only the gallery media, leaving the commercial cover fixture intact.
@@ -229,12 +261,31 @@ async function verifyActions(page, hasTouch) {
   await viewer.locator('.cg-stage').click({ position: { x: 2, y: 20 } });
   await viewer.waitFor({ state: 'hidden' });
   await page.emulateMedia({ reducedMotion: 'reduce' });
+  assert.equal(await page.locator('.public-navigation-section').evaluate(el => getComputedStyle(el).animationName), 'none');
   assert.equal(await page.locator('.orbit-trace').evaluate(el => getComputedStyle(el).animationName), 'none');
   assert.equal(await page.locator('#nombre').evaluate(el => getComputedStyle(el).animationName), 'none');
   await page.emulateMedia({ reducedMotion: 'no-preference' });
 }
 
+async function verifyMotionFallback() {
+  const context = await browser.newContext();
+  try {
+    await installRoutes(context);
+    await context.addInitScript(() => { delete window.IntersectionObserver; });
+    const page = await context.newPage();
+    await load(page, 'cinematic', 'premium-pro');
+    for (const selector of ['#commercialDescription', '#premiumGalleryContainer', '.public-navigation-section']) {
+      const section = page.locator(selector);
+      assert.equal(await section.isVisible(), true);
+      assert.equal(await section.evaluate(node => getComputedStyle(node).opacity), '1');
+    }
+  } finally {
+    await context.close();
+  }
+}
+
 try {
+  await verifyMotionFallback();
   for (const { name, width, height, hasTouch } of devices) {
     const context = await browser.newContext({ viewport: { width, height }, hasTouch, isMobile: hasTouch });
     await installRoutes(context);
@@ -253,6 +304,7 @@ try {
           await verifyLayout(page, tier);
           assert.deepEqual(await links(page), originalLinks);
           if (gallery) await verifyGallerySize(page);
+          if (['premium', 'premium-pro', 'lugar'].includes(tier)) await verifyMotion(page, tier, name);
         }
         await page.evaluate(() => {
           scrollTo(0, 0);

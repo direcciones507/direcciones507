@@ -33,7 +33,7 @@ test('individual SEO: indexable emits JSON-LD, noindex omits it, robots meta fol
  expect(no).toContain('<meta name="robots" content="noindex, nofollow">');expect(no).not.toContain('ld+json');
 });
 
-test('new CORE SEO uses stored city and region, without altering historical title',()=>{
+test('new CORE SEO uses stored city and region for original and migrated records',()=>{
  const rec=fixture('BUSINESS','BUSINESS_PREMIUM_PRO');
  rec.extras.territory={region:'Veraguas',municipality:'Santiago',locality:'',city:'Santiago de Veraguas',sector:''};
  rec.publication={code:'AD507-N123',canonicalPath:'/',indexable:true,updatedAt:''};
@@ -46,5 +46,14 @@ test('new CORE SEO uses stored city and region, without altering historical titl
  rec.extras.territory.city='';
  expect(renderNewPublicAddress(rec)).toContain('Nombre &amp; negocio, Santiago, Veraguas | Ubicación y cómo llegar');
  rec.extras.historical=true;
- expect(renderNewPublicAddress(rec)).toContain('Nombre &amp; negocio | Negocio en Panamá | Direcciones507');
+ // A migrated address is historical by origin but is still served from CORE.
+ expect(renderNewPublicAddress(rec)).toContain('Nombre &amp; negocio, Santiago, Veraguas | Ubicación y cómo llegar');
+ rec.extras.territory=null;
+ rec.name='Mora Truck Service';
+ rec.url='https://direcciones507.com/ad507-moratruck/';
+ const migrated=renderNewPublicAddress(rec);
+ expect(migrated).toContain('<title>Mora Truck Service, Panamá | Ubicación y cómo llegar</title>');
+ expect(migrated).toContain('<meta property="og:title" content="Mora Truck Service, Panamá | Ubicación y cómo llegar">');
+ expect(migrated).toContain('<link rel="canonical" href="https://direcciones507.com/ad507-moratruck/">');
+ expect(migrated).not.toContain('Dirección AD507-');
 });

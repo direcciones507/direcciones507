@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import sharp from 'sharp';
+import { applyHistoricalCardFix } from './historical-card';
 import { validateRequestDraft } from './request-validation';
 import { PLANES_AUTHORITY } from './scripts/integration-preflight';
 
@@ -66,7 +67,7 @@ export async function verifyMigrationBridge(row:any,http:typeof fetch=fetch) {
   const page=await boundedHistoricalRead(row.request_data.migration.originalUrl,http,512000);
   const actual=page.bytes.toString('utf8');
   // Accept only the two complete deterministic artifacts. Old cutovers remain valid for rollback/republication.
-  const valid=[true,false].some(preview=>snapshotHash(actual)===snapshotHash(renderCommercialBridge(row.legacy_payload,row.id,row.legacy_payload.coreOrigin,preview)));
+  const valid=[true,false].some(preview=>[true,false].some(cardFix=>snapshotHash(actual)===snapshotHash(renderCommercialBridge(row.legacy_payload,row.id,row.legacy_payload.coreOrigin,preview,cardFix))));
   if(!page.type.includes('text/html')||!actual.includes(expected)||!valid)throw Error('MIGRATION_BRIDGE_NOT_VERIFIED');
 }
 export async function verifyHistoricalCodePresent(code:string,http:typeof fetch=fetch) {
@@ -82,7 +83,7 @@ export async function verifyHistoricalCodePresent(code:string,http:typeof fetch=
  * Until PostgreSQL is ACTIVE (or after rollback), the same public URL uses PLANES.
  * Generating this HTML neither deploys Pages nor modifies PLANES/Excel.
  */
-export function renderCommercialBridge(snapshot:any,id:string,coreOrigin:string,preview=true) {
+export function renderCommercialBridge(snapshot:any,id:string,coreOrigin:string,preview=true,cardFix=true) {
   validateHistoricalSnapshot(snapshot);const origin=new URL(coreOrigin);
   if(origin.origin!==new URL(snapshot.coreOrigin).origin||origin.protocol!=='https:'||origin.username||origin.password||origin.port||origin.pathname!=='/'||origin.search||origin.hash)throw Error('INVALID_PUBLIC_ORIGIN');
   let template=readFileSync(new URL('../../ad507.template.html',import.meta.url),'utf8');
@@ -97,7 +98,8 @@ export function renderCommercialBridge(snapshot:any,id:string,coreOrigin:string,
   const transport=`let data;try{const r=await fetch(${api},{cache:'no-store',signal:AbortSignal.timeout(8000)});if(!r.ok)throw Error();const v=await r.json();if(!v.ok||v.address.code!==CODE)throw Error();const a=v.address;data={ok:true,nombre:a.name,referencia:a.reference,descripcionComercial:a.commercialDescription,plan:a.plan?.name,lat:a.coordinates.latitude,lng:a.coordinates.longitude,telefono:a.phone,telefonoFijo:a.landlinePhone,horario:a.hours,codigoPostal:a.extras.postalCode,logo:a.media.find(m=>m.type==='LOGO')?.url,fotos:a.media.filter(m=>m.type==='IMAGE').map(m=>m.url),...Object.fromEntries(a.socials.map(s=>[s.platform.toLowerCase(),s.url]))};}catch{const response=await fetch(\`\${WEBAPP_URL}?code=\${encodeURIComponent(CODE)}\`);data=await response.json();}`;
   const original='const response = await fetch(`${WEBAPP_URL}?code=${encodeURIComponent(CODE)}`);\n      const data = await response.json();';
   if(!template.includes(original))throw Error('PUBLIC_TEMPLATE_CHANGED');
-  return migrationMarker(id,snapshotHash(snapshot))+'\n'+template.replace(original,transport);
+  const bridge=migrationMarker(id,snapshotHash(snapshot))+'\n'+template.replace(original,transport);
+  return cardFix?applyHistoricalCardFix(bridge):bridge;
 }
 
 

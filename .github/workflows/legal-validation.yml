@@ -1,9 +1,10 @@
 name: Legal responsive verification
 on:
+  workflow_dispatch:
   pull_request:
     paths: ["core/runtime/**", "assets/legal-consent.js", "index.html", "legal/**", ".github/workflows/legal-validation.yml"]
 concurrency:
-  group: legal-responsive-${{ github.event.pull_request.number }}
+  group: legal-responsive-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 permissions:
   contents: read

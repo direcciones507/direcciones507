@@ -1,5 +1,6 @@
 name: Account generated JavaScript and browser regression
 on:
+  workflow_dispatch:
   push:
     branches: [main]
     paths: ["assets/legal-consent.js", "index.html", "core/runtime/**", "scripts/*cinematic-review.*", ".github/workflows/account-browser-regression.yml"]

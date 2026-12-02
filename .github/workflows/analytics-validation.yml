@@ -1,5 +1,6 @@
 name: Analytics card verification
 on:
+  workflow_dispatch:
   pull_request:
     paths: ['core/runtime/**', '.github/workflows/analytics-validation.yml']
 permissions:

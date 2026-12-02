@@ -17,6 +17,8 @@ import { PLANES_AUTHORITY } from './scripts/integration-preflight';
 import type { CanonicalPublication } from './request-repository';
 import { requireConfirmedPayment } from './payment-repository';
 import { readFileSync } from 'node:fs';
+import sharp from 'sharp';
+import { boundedHistoricalRead } from './commercial-migration';
 
 /** No counter: new reservations derive a stable eight-digit numeric identifier from their UUID, outside the historical numeric sequence.
  * Release still requires confirmation that this namespace is exclusive across all historical channels.
@@ -615,7 +617,7 @@ export function renderNewPublicAddress(record:NonNullable<Awaited<ReturnType<typ
   template=template.replace('<meta name="robots" content="index, follow">','<meta name="robots" content="'+(record.publication?.indexable?'index, follow':'noindex, nofollow')+'">');
   // Social crawlers read initial HTML, not client-side JavaScript.
   // Prefer the owner logo, then the main photo. Residential keeps its existing policy.
-  const preservePreview=record.type==='RESIDENTIAL'||record.extras.historical;
+  const preservePreview=record.type==='RESIDENTIAL';
   const previewTypes=preservePreview?['IMAGE','LOGO']:['LOGO','IMAGE'];
   const previewImage=previewTypes.map(type=>record.media.find(m=>m.type===type&&m.url?.startsWith('https://'))?.url).find(Boolean)
     ??(!preservePreview&&new URL(record.url).hostname==='direcciones.lat'?'https://direcciones.lat/assets/og-latam-map-v2.jpg':'https://direcciones507.com/assets/logo-direcciones507.png?v=2');
@@ -669,6 +671,36 @@ export async function handleNewPublicRoutes(req:Request,context:{enabled:boolean
           ?new Response('<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="robots" content="noindex, nofollow"><title>Dirección retirada</title></head><body><main><h1>Esta dirección digital ya no está disponible</h1><p>El propietario retiró esta dirección.</p></main></body></html>',{status:410,headers:{'content-type':'text/html; charset=utf-8','cache-control':'no-store','x-robots-tag':'noindex, nofollow'}})
           :Response.json({ok:false,error:'ADDRESS_RETIRED'},{status:410,headers:{'cache-control':'no-store','x-robots-tag':'noindex, nofollow'}});
       }catch{return Response.json({ok:false,error:'PUBLICATION_UNAVAILABLE'},{status:503});}
+    }
+    // Historical static bridges use a stable image URL. Never expose unpublished/private media.
+    const ogMatch=url.pathname.match(/^\/v1\/addresses\/(AD507-[A-Z0-9_-]+)\/og-image$/);
+    if(ogMatch){
+      try{
+        const rows=await sql.unsafe(`SELECT a.id::text,a.code,a.request_data,m.id::text AS media_id,m.url,m.storage_key
+          FROM ad507.addresses a JOIN ad507.address_media m ON m.address_id=a.id
+          WHERE a.code=$1 AND a.source='USER_REQUEST' AND a.status='ACTIVE'
+          AND a.publication_receipt IS NOT NULL AND a.request_data->'migration' IS NOT NULL
+          AND a.address_type IN ('BUSINESS','PLACE') AND m.upload_status='READY'
+          AND (m.media_type='LOGO' OR (a.address_type='PLACE' AND m.media_type='IMAGE'))
+          ORDER BY CASE WHEN m.media_type='LOGO' THEN 0 ELSE 1 END,m.position,m.id LIMIT 1`,[ogMatch[1]]);
+        const row=rows[0];if(!row||annualServiceDisconnected(row.request_data))return new Response(null,{status:404,headers:{'cache-control':'no-store'}});
+        let bytes:Buffer;
+        if(row.storage_key){
+          // Reuse the existing public R2 media authorization and read path, not a new storage grant.
+          const media=await handleNewPublicRoutes(new Request(url.origin+'/v1/addresses/'+row.code+'/media/'+row.media_id),context);
+          if(!media?.ok)return new Response(null,{status:503,headers:{'cache-control':'no-store'}});
+          bytes=Buffer.from(await media.arrayBuffer());
+        }else{
+          if(!row.url)return new Response(null,{status:404,headers:{'cache-control':'no-store'}});
+          const image=await boundedHistoricalRead(row.url,context.fetch);
+          if(!/^image\/(jpeg|png|webp)(;|$)/i.test(image.type))return new Response(null,{status:415,headers:{'cache-control':'no-store'}});
+          bytes=image.bytes;
+        }
+        const image=sharp(bytes,{limitInputPixels:40_000_000,failOn:'warning',animated:false});
+        const meta=await image.metadata();if(!['jpeg','png','webp'].includes(meta.format??'')||(meta.pages??1)!==1)return new Response(null,{status:415,headers:{'cache-control':'no-store'}});
+        const jpeg=await image.rotate().resize(600,600,{fit:'contain',background:'#ffffff'}).flatten({background:'#ffffff'}).jpeg({quality:85}).toBuffer();
+        return new Response(req.method==='HEAD'?null:new Uint8Array(jpeg),{headers:{'content-type':'image/jpeg','cache-control':'no-store','x-content-type-options':'nosniff','content-length':String(jpeg.length)}});
+      }catch{return new Response(null,{status:503,headers:{'cache-control':'no-store'}});}
     }
     const mediaMatch=url.pathname.match(/^\/v1\/addresses\/(AD[0-9]{2,3}-[A-Z0-9_-]+)\/media\/([a-f0-9-]{36})$/);
     if(mediaMatch&&configuredPublicCode(mediaMatch[1])){

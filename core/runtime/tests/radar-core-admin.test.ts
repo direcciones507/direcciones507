@@ -233,3 +233,45 @@ test('ADMIN can delete own retired registration data but not foreign profiles or
   assert.equal(audits.length,1);assert.equal(audits[0].before_json.ownProfileTables.length,3);
  }finally{await pg.close();}
 },20000);
+
+test('territorial ADMIN panel is private, same-origin and read-only on GET',async()=>{
+ const host='https://cuenta.direcciones507.com',path='/v1/admin/radar/territorial-panel';
+ const db={unsafe:async()=>{throw Error('GET must not query candidates')}};
+ const yes=createCoreRadarAdmin(db,admin,{...env,RADAR_TERRITORIAL_REVIEW_ENABLED:'true'});
+ const response=await yes(new Request(host+path));
+ assert.equal(response?.status,200);
+ const html=await response!.text();
+ assert.match(html,/Negocios pendientes de revisión/);
+ assert.match(html,/territorial_approve_categorized/);
+ assert.match(response?.headers.get('content-security-policy')??'',/nonce-/);
+ assert.equal(response?.headers.get('cache-control'),'no-store');
+ assert.equal((await yes(new Request(host+path,{method:'POST'})))?.status,405);
+ assert.equal((await yes(new Request('https://radar.direcciones.lat'+path)))?.status,403);
+ const no=createCoreRadarAdmin(db,{currentUser:async()=>({id:owner,roles:['CLIENT']})},{...env,RADAR_TERRITORIAL_REVIEW_ENABLED:'true'});
+ assert.equal((await no(new Request(host+path)))?.status,403);
+});
+test('categorized territorial publication requires ADMIN, exact name and audit in transaction',async()=>{
+ const source='test-candidate',name='Fonda de prueba';
+ const calls:string[]=[];
+ const tx={unsafe:async(q:string,p:any[])=>{
+  calls.push(q);
+  if(q.includes('FROM radar.territorial_review WHERE source_id'))return [{name,discarded_at:null,establishment_id:null}];
+  if(q.includes('approve_territorial_review'))return [{status:'published'}];
+  if(q.includes('UPDATE radar.establishments')){assert.equal(p[0],'fonda');return [{id:'00000000-0000-4000-8000-000000000099'}];}
+  if(q.includes('RADAR_TERRITORIAL_CATEGORY_CONFIRMED'))return [];
+  throw Error('Unexpected query');
+ }};
+ const db={unsafe:tx.unsafe,begin:async(fn:(tx:any)=>Promise<any>)=>fn(tx)};
+ const fn=createCoreRadarAdmin(db,admin,{...env,RADAR_TERRITORIAL_REVIEW_ENABLED:'true',RADAR_TERRITORIAL_APPROVAL_ENABLED:'true'});
+ const body={action:'territorial_approve_categorized',sourceId:source,confirmName:name,category:'fonda',evidenceReviewed:true};
+ assert.equal((await fn(request({...body,evidenceReviewed:false})))?.status,400);
+ assert.equal((await fn(request({...body,category:'invalid'})))?.status,400);
+ assert.equal((await fn(request({...body,confirmName:'Incorrecto'})))?.status,409);
+ assert.equal(calls.filter(q=>q.includes('approve_territorial_review')).length,0);
+ const result=await fn(request(body));
+ assert.equal(result?.status,201);
+ assert.deepEqual(await result?.json(),{status:'published',category:'fonda'});
+ assert.equal(calls.filter(q=>q.includes('approve_territorial_review')).length,1);
+ assert.equal(calls.filter(q=>q.includes('UPDATE radar.establishments')).length,1);
+ assert.equal(calls.filter(q=>q.includes('RADAR_TERRITORIAL_CATEGORY_CONFIRMED')).length,1);
+});

@@ -93,13 +93,22 @@ export async function newPublicAddress(sql:Sql,code:string,origin:string,match?:
   const historical=rows[0].request_data?.migration;if(historical)record.socials=await sql.unsafe('SELECT platform,url FROM ad507.address_socials WHERE address_id=$1::uuid ORDER BY platform',[rows[0].id]);
   const ad=rows[0].request_data?.adService,adPhoto=ad?.mediaId?media.find((m:any)=>m.id===ad.mediaId):null;
   const advertising=record.type==='PLACE'&&!historical&&ad?.status==='APPROVED'&&Date.parse(ad.endsAt)>Date.now()&&adPhoto?{title:ad.title,text:ad.text,link:ad.link,imageUrl:adPhoto.url??mediaOrigin+'/v1/addresses/'+record.code+'/media/'+adPhoto.id}:null;
-  return {...record,advertising,...(!['PLACE'].includes(record.type)&&record.plan?.code!=='BUSINESS_PREMIUM_PRO'?{description:null,commercialDescription:null}:{}),url:addressPublicUrl({...rows[0],code:record.code,source:'USER_REQUEST'}),media:urls,publication:await getPublicationMetadataByCode(sql as any,internalCode),extras:{publicCode:publicCode({...rows[0],code:record.code,source:'USER_REQUEST'}),historical:!!historical,countryCode:rows[0].request_data?.countryCode??'PA',postalCode:record.plan?.code==='BUSINESS_FREE'?null:rows[0].request_data?.postalCode??null}};
+  return {...record,advertising,...(!['PLACE'].includes(record.type)&&record.plan?.code!=='BUSINESS_PREMIUM_PRO'?{description:null,commercialDescription:null}:{}),url:addressPublicUrl({...rows[0],code:record.code,source:'USER_REQUEST'}),media:urls,publication:await getPublicationMetadataByCode(sql as any,internalCode),extras:{publicCode:publicCode({...rows[0],code:record.code,source:'USER_REQUEST'}),historical:!!historical,countryCode:rows[0].request_data?.countryCode??'PA',postalCode:record.plan?.code==='BUSINESS_FREE'?null:rows[0].request_data?.postalCode??null,...(historical?{}:{territory:rows[0].request_data?.territory??null})}};
 }
-/** Individual SEO from real stored data only; no category/city is invented. */
+/** Build a location label using only the territory explicitly supplied by the owner. */
+function coreSeoLocation(territory:any,country:string){
+  const clean=(v:unknown)=>typeof v==='string'?v.trim().replace(/\s+/g,' '):'';
+  const region=clean(territory?.region);
+  const locality=clean(territory?.city)||clean(territory?.municipality)||clean(territory?.locality);
+  const label=locality&&region&&!locality.toLocaleLowerCase('es').includes(region.toLocaleLowerCase('es'))?locality+', '+region:locality||region||country;
+  return {label,region,locality};
+}
+/** Individual SEO from real stored data only; historical titles stay unchanged. */
 function commercialSeo(record:any,fallback:string){
   const country=countryConfiguration(record.extras.countryCode).name;
   const category=record.type==='PLACE'?'Lugar':'Negocio';
-  const title=`${record.name} | ${category} en ${country} | Direcciones507`;
+  const location=coreSeoLocation(record.extras.territory,country);
+  const title=record.extras.historical?`${record.name} | ${category} en ${country} | Direcciones507`:`${record.name}, ${location.label} | Ubicación y cómo llegar`;
   const phones=[record.phone,record.landlinePhone].filter(Boolean).join(' / ');
   const parts=[[record.description,record.commercialDescription].filter(Boolean).join(' ')||null,record.reference?'Ubicación: '+record.reference+', '+country:'Ubicado en '+country,phones?'Contacto: '+phones:null,record.hours?'Horario: '+record.hours:null].filter(Boolean) as string[];
   let description=parts.join('. ').replace(/\s+/g,' ').trim()||fallback;
@@ -110,7 +119,7 @@ function commercialJsonLd(record:any,description:string,image:string){
   const phone=[record.phone,record.landlinePhone].find(Boolean);
   const {latitude,longitude}=record.coordinates??{};
   return {'@context':'https://schema.org','@type':record.type==='PLACE'?'Place':'LocalBusiness',name:record.name,description,url:record.url,image,...(phone?{telephone:phone}:{}),
-    address:{'@type':'PostalAddress',addressCountry:record.extras.countryCode,...(record.reference?{streetAddress:record.reference}:{})},
+    address:{'@type':'PostalAddress',addressCountry:record.extras.countryCode,...(record.reference?{streetAddress:record.reference}:{}),...(!record.extras.historical&&record.extras.territory?{...(coreSeoLocation(record.extras.territory,'').locality?{addressLocality:coreSeoLocation(record.extras.territory,'').locality}:{}),...(coreSeoLocation(record.extras.territory,'').region?{addressRegion:coreSeoLocation(record.extras.territory,'').region}:{})}:{})},
     ...(typeof latitude==='number'&&typeof longitude==='number'?{geo:{'@type':'GeoCoordinates',latitude,longitude}}:{}),
     ...(record.socials?.length?{sameAs:record.socials.map((x:any)=>x.url).filter((u:string)=>/^https:\/\//.test(u))}:{})};
 }

@@ -42,6 +42,7 @@ test('new Core address uses 507 favicon for Panama and LATAM emblem for other co
 test('historical pages keep their existing relative icon paths',()=>{
   const html=renderNewPublicAddress(pageFixture('PA',true));
   expect(html).toContain('id="dynamicFavicon" rel="icon" type="image/png" sizes="192x192" href="/assets/icon-192.png"');
-  expect(html).toContain('Mi Negocio | Negocio en Panamá | Direcciones507');
+  // Historical-origin records rendered by CORE also receive modern SEO.
+  expect(html).toContain('Mi Negocio, Panamá | Ubicación y cómo llegar');
   expect(html).toContain('id="dynamicAppleIcon" rel="apple-touch-icon" sizes="180x180" href="/assets/icon-180.png"');
 });

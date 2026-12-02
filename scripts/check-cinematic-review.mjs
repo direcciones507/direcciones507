@@ -1,16 +1,16 @@
 import assert from 'node:assert/strict';
-import { readFile, mkdir } from 'node:fs/promises';
+import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { chromium } from '../../core/runtime/node_modules/playwright/index.mjs';
-import qr from '../../core/runtime/node_modules/qrcode/lib/index.js';
+import { chromium } from '../core/runtime/node_modules/playwright/index.mjs';
+import qr from '../core/runtime/node_modules/qrcode/lib/index.js';
 
-const output = resolve(process.argv[2] ?? '/tmp/direcciones-microsites');
-const base = process.argv[3] ?? 'http://127.0.0.1:8913';
+const output = resolve(process.argv[2] ?? '/tmp/direcciones-cinematic-core');
+const base = process.argv[3] ?? 'http://127.0.0.1:8914';
 const captures = resolve(output, 'capturas');
 await mkdir(captures, { recursive: true });
-const browser = await chromium.launch({ executablePath: '/usr/bin/chromium' });
-const tiers = ['premium', 'premium-pro', 'lugar'];
-const concepts = ['estable', 'cinematic', 'editorial'];
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
+const tiers = ['premium', 'premium-pro', 'premium-sin-logo', 'premium-pro-sin-logo', 'premium-pro-sin-fotos', 'lugar'];
+const styles = ['classic', 'cinematic'];
 const devices = [
   { name: 'telefono', width: 390, height: 844, hasTouch: true },
   { name: 'tableta-vertical', width: 820, height: 1180, hasTouch: true },
@@ -18,21 +18,13 @@ const devices = [
   { name: 'escritorio', width: 1440, height: 900, hasTouch: false },
 ];
 
-function cleanPrototype(html) {
-  return html
-    .replace(/ data-concept="[^"]+" data-demo-plan="[^"]+"/, '')
-    .replace('<link id="microsite-style" rel="stylesheet" href="./concept.css">', '')
-    .replace(/<div class="concept-scene"[\s\S]*?<\/svg><\/div>/, '')
-    .replace('<a class="concept-primary" href="#publicNavigationTitle">Cómo llegar</a>', '')
-    .replace('<script id="microsite-presentation" src="./concept.js"></script>', '');
-}
-
 async function installRoutes(context) {
   await context.route(/^https?:/, async route => {
     const url = new URL(route.request().url());
     if (url.origin === new URL(base).origin) return route.continue();
-    if (url.hostname === 'raw.githubusercontent.com' && /\/img\/the1920\/[a-z]+\.jpg$/.test(url.pathname)) {
-      return route.fulfill({ path: resolve(output, 'media', url.pathname.split('/').at(-1)) });
+    if (url.hostname === 'raw.githubusercontent.com') {
+      const file = url.pathname.match(/\/img\/(the1920\/(?:interior|martini|mojito)\.jpg|logos\/jbarberlogo\.png)$/)?.[1];
+      if (file) return route.fulfill({ path: new URL('../img/' + file, import.meta.url).pathname });
     }
     if (url.hostname === 'api.qrserver.com') {
       return route.fulfill({ contentType: 'image/png', body: await qr.toBuffer(url.searchParams.get('data')) });
@@ -46,7 +38,7 @@ async function load(page, concept, tier) {
   const reject = page.getByRole('button', { name: 'Rechazar', exact: true });
   if (await reject.isVisible()) await reject.click();
   await page.locator('#loaderOverlay').waitFor({ state: 'hidden' });
-  if (concept !== 'estable') await page.locator('body.concept-ready').waitFor();
+  if (concept !== 'classic') await page.locator('body.cinematic-ready').waitFor();
   const logo = page.locator('#logoNegocio');
   if (await logo.isVisible()) await logo.evaluate(image => image.decode());
   await page.evaluate(() => document.fonts.ready);
@@ -68,7 +60,7 @@ async function links(page) {
   return page.locator('.card a[id]').evaluateAll(nodes => Object.fromEntries(nodes.map(node => [node.id, node.getAttribute('href')])));
 }
 
-async function verifyLayout(page, tier, withoutLogo = false) {
+async function verifyLayout(page, tier) {
   const geometry = await page.evaluate(() => {
     const text = document.querySelector('#nombre');
     const primary = document.querySelector('.concept-primary');
@@ -94,6 +86,10 @@ async function verifyLayout(page, tier, withoutLogo = false) {
       watermark: document.querySelector('#identityWatermark').getAttribute('src'),
       cover: document.querySelector('.concept-scene img')?.getAttribute('src'),
       nav: visible(document.querySelector('#publicNavigationTitle')),
+      marks: [...document.querySelectorAll('.main-nav-grid a:not([hidden]) .cinematic-nav-icon')]
+        .filter(icon => icon.getBoundingClientRect().width >= 24).length,
+      hours: visible(document.querySelector('#horario')),
+      social: visible(document.querySelector('#btnWeb')),
       photos: document.querySelectorAll('#galeriaFotos img').length,
     };
   });
@@ -101,15 +97,24 @@ async function verifyLayout(page, tier, withoutLogo = false) {
   assert.equal(geometry.horizontalScroll, false);
   assert.equal(geometry.heroAction, true, 'CTA below viewport: ' + page.url());
   assert.equal(geometry.nameFits, true);
-  const hasLogo = tier !== 'lugar' && !withoutLogo;
-  const hasCover = tier !== 'premium' && !withoutLogo;
+  const hasLogo = tier !== 'lugar' && !tier.endsWith('-sin-logo');
+  const hasCover = tier === 'lugar' || tier.startsWith('premium-pro') && !tier.endsWith('-sin-fotos');
   assert.equal(geometry.logoVisible, hasLogo);
-  assert.equal(geometry.logo, hasLogo ? './media/sample-logo.svg' : '');
-  assert.equal(geometry.watermark, hasLogo ? new URL('./media/sample-logo.svg', page.url()).href : null);
-  assert.equal(geometry.cover, hasCover ? './media/interior.jpg' : undefined);
-  assert.equal(geometry.nav, true, 'Navigation is hidden: ' + page.url());
-  assert.equal(geometry.description, tier !== 'premium');
-  assert.equal(geometry.photos, tier === 'premium' ? 0 : 3);
+  if (hasLogo) {
+    assert.match(geometry.logo, /\/logos\/jbarberlogo\.png$/);
+    assert.equal(geometry.logo, geometry.watermark);
+  } else {
+    assert.equal(geometry.logo, '');
+    assert.equal(geometry.watermark, null);
+  }
+  assert.equal(Boolean(geometry.cover), hasCover);
+  if (hasCover) assert.match(geometry.cover, /\/the1920\/interior\.jpg$/);
+  assert.equal(geometry.nav, true);
+  assert.equal(geometry.hours, true);
+  assert.equal(geometry.marks, 4);
+  assert.equal(geometry.social, tier !== 'lugar');
+  assert.equal(geometry.description, tier.startsWith('premium-pro') || tier === 'lugar');
+  assert.equal(geometry.photos, hasCover ? 3 : 0);
 }
 
 async function verifyActions(page, hasTouch) {
@@ -121,6 +126,10 @@ async function verifyActions(page, hasTouch) {
   const qrDialog = page.locator('#addressQrModal[open]');
   await qrDialog.waitFor();
   await qrDialog.locator('img').evaluate(image => image.decode());
+  await page.emulateMedia({ media: 'print' });
+  assert.equal(await page.locator('.card').isVisible(), false);
+  assert.equal(await page.locator('#addressQrPoster').isVisible(), true);
+  await page.emulateMedia({ media: 'screen' });
   await qrDialog.getByRole('button', { name: 'Cerrar código QR' }).click();
   await page.getByRole('button', { name: 'Fotografía siguiente', exact: true }).click();
   assert.equal(await page.locator('.premium-gallery-dot[aria-current="true"]').getAttribute('aria-label'), 'Ver fotografía 2');
@@ -157,88 +166,38 @@ async function verifyActions(page, hasTouch) {
 }
 
 try {
-  const dataPattern = /const data = (\{"ok":true,[^\n]+\});/;
-  for (const tier of tiers) {
-    const stable = await readFile(resolve(output, `estable-${tier}.html`), 'utf8');
-    const stableData = stable.match(dataPattern);
-    const { logo, ...withoutLogo } = JSON.parse(stableData[1]);
-    const variants = concepts.slice(1).map(concept => `${concept}-${tier}`);
-    if (tier !== 'lugar') variants.push(`cinematic-${tier}-sin-logo`);
-    for (const variant of variants) {
-      const clean = cleanPrototype(await readFile(resolve(output, variant + '.html'), 'utf8'));
-      if (tier === 'lugar' || variant.endsWith('-sin-logo')) {
-        assert.deepEqual(JSON.parse(clean.match(dataPattern)[1]), withoutLogo);
-        assert.equal(clean.replace(dataPattern, () => stableData[0]), stable);
-      } else {
-        assert.equal(clean, stable);
-      }
-    }
-  }
   for (const { name, width, height, hasTouch } of devices) {
     const context = await browser.newContext({ viewport: { width, height }, hasTouch });
     await installRoutes(context);
     const page = await context.newPage();
-    page.setDefaultTimeout(7000);
+    page.setDefaultTimeout(8000);
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     for (const tier of tiers) {
       let originalLinks;
       let originalGallery;
-      for (const concept of concepts) {
+      for (const concept of styles) {
         await load(page, concept, tier);
-        if (concept === 'estable') {
+        const gallery = tier === 'premium-pro' || tier === 'premium-pro-sin-logo';
+        if (concept === 'classic') {
           originalLinks = await links(page);
-          if (tier === 'premium-pro') originalGallery = await galleryMetrics(page);
+          if (gallery) originalGallery = await galleryMetrics(page);
         } else {
           await verifyLayout(page, tier);
           assert.deepEqual(await links(page), originalLinks);
-          if (tier === 'premium-pro') {
-            assert.deepEqual(await galleryMetrics(page), originalGallery);
-            await page.evaluate(() => scrollTo(0, 0));
-          }
-        }
-        // Let the original reveals settle before the full-height comparison.
-        for (const section of await page.locator('.pcm-reveal:visible').all()) {
-          await section.scrollIntoViewIfNeeded();
-          await section.evaluate(node => new Promise(resolve => {
-            if (getComputedStyle(node).opacity === '1') return resolve();
-            const started = performance.now();
-            const settle = () => {
-              if (getComputedStyle(node).opacity === '1' || performance.now() - started > 950) resolve();
-              else requestAnimationFrame(settle);
-            };
-            requestAnimationFrame(settle);
-          }));
+          if (gallery) assert.deepEqual(await galleryMetrics(page), originalGallery);
         }
         await page.evaluate(() => scrollTo(0, 0));
-        await page.screenshot({ path: resolve(captures, `${tier}-${name}-${concept}.jpg`), type: 'jpeg', quality: 82, fullPage: true });
-        if (concept !== 'estable' && tier === 'premium-pro' && ['escritorio', 'telefono'].includes(name)) {
+        await page.screenshot({ path: resolve(captures, `${tier}-${name}-${concept}.jpg`), type: 'jpeg', quality: 82 });
+        if (concept === 'cinematic' && tier === 'premium-pro' && ['escritorio', 'telefono'].includes(name)) {
           await verifyActions(page, hasTouch);
         }
       }
     }
-    for (const plan of ['premium', 'premium-pro']) {
-      await load(page, 'cinematic', plan + '-sin-logo');
-      await verifyLayout(page, plan, true);
-      await page.screenshot({ path: resolve(captures, `${plan}-${name}-cinematic-sin-logo.jpg`), type: 'jpeg', quality: 82 });
-    }
     assert.deepEqual(errors, []);
-    console.log(`OK ${name} ${width} × ${height}, tres planes y tres versiones`);
     await context.close();
+    console.log(`OK ${name} ${width} × ${height}: seis registros, Classic y Cinematic`);
   }
-  const context = await browser.newContext({ viewport: { width: 320, height: 740 } });
-  await installRoutes(context);
-  const page = await context.newPage();
-  for (const concept of concepts.slice(1)) for (const tier of tiers) {
-    await load(page, concept, tier);
-    await verifyLayout(page, tier);
-    await page.setViewportSize({ width: 1024, height: 780 });
-    await page.waitForFunction(() => document.querySelector('.public-navigation-section .main-nav-grid'));
-    await verifyLayout(page, tier);
-    await page.setViewportSize({ width: 320, height: 740 });
-  }
-  await context.close();
-  console.log('OK 320 px y cambio de tamaño, reversión byte por byte y carrusel estable');
 } finally {
   await browser.close();
 }

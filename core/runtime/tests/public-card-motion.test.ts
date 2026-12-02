@@ -12,7 +12,7 @@ test('presentation preserves every original element and script after removing it
 });
 for(const [type,plan] of [['BUSINESS','BUSINESS_PREMIUM_PRO'],['BUSINESS','BUSINESS_PREMIUM'],['BUSINESS','BUSINESS_FREE'],['PLACE','PLACE']])test(plan+' receives only the visual layer and preserves descriptive gating',()=>{
  const html=renderNewPublicAddress(fixture(type,plan));
- expect(html).toContain('<body class="public-card-motion">');expect(html).toContain('id="new-public-card-motion"');
+ expect(html).toMatch(/<body class="public-card-motion"(?: data-concept="cinematic")?>/);expect(html).toContain('id="new-public-card-motion"');
  expect(html).toContain('"descripcionComercial":'+(plan==='BUSINESS_PREMIUM_PRO'||type==='PLACE'?'"Descripción propia"':'null'));
  for(const id of ['btnGoogle','btnWaze','btnUber','btnWhats','btnQR','qrImg'])expect(html.match(new RegExp('id="'+id+'"','g'))?.length).toBe(1);
  for(const s of html.matchAll(/<script(?![^>]*ld\+json)[^>]*>([\s\S]*?)<\/script>/g))expect(()=>new Function(s[1])).not.toThrow();
@@ -20,5 +20,29 @@ for(const [type,plan] of [['BUSINESS','BUSINESS_PREMIUM_PRO'],['BUSINESS','BUSIN
 test('historical and Residential render paths receive no new styling or motion',()=>{
  for(const record of [fixture('BUSINESS','BUSINESS_PREMIUM_PRO',true),fixture('PLACE','PLACE',true),fixture('RESIDENTIAL','RESIDENTIAL')]){
   const html=renderNewPublicAddress(record);expect(html).not.toContain('new-public-card-motion');expect(html).not.toContain('<body class="public-card-motion">');
+ }
+});
+
+test('classic restores the original Place photo fallback and the Cinematic layer leaves all other payload data and scripts intact', () => {
+ const photo = 'https://media.example.test/cover.jpg';
+ const place = {...fixture('PLACE','PLACE'), media:[{type:'IMAGE',url:photo}]};
+ const previous = process.env.AD507_COMMERCIAL_CARD_STYLE;
+ try {
+  process.env.AD507_COMMERCIAL_CARD_STYLE = 'classic';
+  const classic = renderNewPublicAddress(place);
+  expect(classic.includes('data-concept="cinematic"')).toBe(false);
+  expect(classic.includes('"logo":"'+photo+'"')).toBe(true);
+  delete process.env.AD507_COMMERCIAL_CARD_STYLE;
+  const cinematic = renderNewPublicAddress(place);
+  expect(cinematic.includes('data-concept="cinematic"')).toBe(true);
+  expect(cinematic.includes('src="'+photo+'" alt="" fetchpriority="high"')).toBe(true);
+  const scripts = (html:string) => [...html.matchAll(/<script[^>]*>[\s\S]*?<\/script>/g)]
+    .map(match=>match[0]).filter(script=>!script.includes('id="cinematic-commercial-layout"'));
+  expect(scripts(cinematic)).toEqual(scripts(classic.replace('"logo":"'+photo+'",','')));
+  expect([...cinematic.matchAll(/<(?:title|meta|link)\b[^>]*>/g)].map(match=>match[0]))
+    .toEqual([...classic.matchAll(/<(?:title|meta|link)\b[^>]*>/g)].map(match=>match[0]));
+ } finally {
+  if (previous === undefined) delete process.env.AD507_COMMERCIAL_CARD_STYLE;
+  else process.env.AD507_COMMERCIAL_CARD_STYLE = previous;
  }
 });

@@ -31,10 +31,11 @@ test('delivery reuses canonical URL policy and only preserves a validated origin
  expect(()=>proposedCountryUrl('CO','AD57-0038','https://direcciones507.com/ad507-0038/')).toThrow();
 });
 
-test('Lugar uses its submitted photograph as the existing visible identity image without changing business logos',()=>{
+test('Cinematic Lugar uses its submitted photograph only as the cover',()=>{
  const photo='https://direcciones.lat/v1/addresses/AD507-N123/media/123';
  const record={type:'PLACE',name:'Fixture place',url:'https://direcciones.lat/AD507-N123/',code:'AD507-N123',socials:[],media:[{type:'IMAGE',url:photo}],coordinates:{latitude:8,longitude:-80},extras:{countryCode:'PA',historical:false}} as any;
- expect(renderNewPublicAddress(record)).toContain('"logo":'+JSON.stringify(photo));
+ expect(renderNewPublicAddress(record)).not.toContain('"logo":'+JSON.stringify(photo));
+ expect(renderNewPublicAddress(record)).toContain('src='+JSON.stringify(photo)+' alt="" fetchpriority="high"');
  expect(renderNewPublicAddress({...record,type:'BUSINESS'})).not.toContain('"logo":'+JSON.stringify(photo));
 });
 

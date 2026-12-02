@@ -4,6 +4,7 @@ import {disconnectedAddressResponse} from './disconnected-address';
 import {PLACE_AD_PRICE_CENTS,PLACE_AD_DURATION_DAYS} from './payment-policy';
 import {continuousGallery} from './continuous-gallery';
 import {publicCardPresentation} from './public-card-presentation';
+import {cinematicCommercialCard} from './cinematic-commercial-card';
 import {assertCodeAvailable,addressPublicUrl,publicCode,personalizedCode} from './custom-public-code';
 import {publicAnalyticsScript} from './public-analytics';
 import {cookieConsentSource} from './legal';
@@ -127,8 +128,12 @@ function commercialJsonLd(record:any,description:string,image:string){
     ...(record.socials?.length?{sameAs:record.socials.map((x:any)=>x.url).filter((u:string)=>/^https:\/\//.test(u))}:{})};
 }
 export function renderNewPublicAddress(record:NonNullable<Awaited<ReturnType<typeof newPublicAddress>>>) {
+  const cinematic = process.env.AD507_COMMERCIAL_CARD_STYLE !== 'classic' && !record.extras.historical &&
+    (record.type === 'PLACE' || (record.type === 'BUSINESS' && ['BUSINESS_PREMIUM', 'BUSINESS_PREMIUM_PRO'].includes(record.plan?.code ?? '')));
+  const photos = record.media.filter(media => media.type === 'IMAGE').map(media => media.url);
+  const registeredLogo = record.media.find(media => media.type === 'LOGO')?.url;
   const social=Object.fromEntries(record.socials.map(s=>[s.platform.toLowerCase(),s.url]));
-  const data={ok:true,nombre:record.name,referencia:record.reference,descripcionComercial:record.type==='PLACE'||record.plan?.code==='BUSINESS_PREMIUM_PRO'?[record.description,record.commercialDescription].filter(Boolean).join('\n\n'):null,plan:record.plan?.name,lat:record.coordinates.latitude,lng:record.coordinates.longitude,telefono:record.phone,telefonoFijo:record.landlinePhone,horario:record.hours,codigoPostal:record.extras.postalCode,logo:record.media.find(m=>m.type==='LOGO')?.url??(record.type==='PLACE'?record.media.find(m=>m.type==='IMAGE')?.url:undefined),fotos:record.media.filter(m=>m.type==='IMAGE').map(m=>m.url),...social};
+  const data={ok:true,nombre:record.name,referencia:record.reference,descripcionComercial:record.type==='PLACE'||record.plan?.code==='BUSINESS_PREMIUM_PRO'?[record.description,record.commercialDescription].filter(Boolean).join('\n\n'):null,plan:record.plan?.name,lat:record.coordinates.latitude,lng:record.coordinates.longitude,telefono:record.phone,telefonoFijo:record.landlinePhone,horario:record.hours,codigoPostal:record.extras.postalCode,logo:registeredLogo??(!cinematic&&record.type==='PLACE'?photos[0]:undefined),fotos:photos,...social};
   // Reuse the maintained template; adapt only its data transport for new records.
   let template=readFileSync(new URL('../../ad507.template.html',import.meta.url),'utf8');
   if(!record.extras.historical){
@@ -643,6 +648,11 @@ export function renderNewPublicAddress(record:NonNullable<Awaited<ReturnType<typ
   if(!record.extras.historical && (record.type==='BUSINESS'||record.type==='PLACE'))template=continuousGallery(publicCardPresentation(template));
   const card=record.extras.historical?applyHistoricalCardFix(template):template;
   const withQr=['BUSINESS','PLACE','RESIDENTIAL'].includes(record.type)?applyAddressQrPoster(card,record.extras.historical):card;
+  if (cinematic) {
+    // The existing editor moves the selected cover to the front of the published photo list.
+    const cover = record.type === 'PLACE' || record.plan?.code === 'BUSINESS_PREMIUM_PRO' ? photos[0] : undefined;
+    return cinematicCommercialCard(withQr, cover);
+  }
   return record.extras.historical?continuousGallery(withQr):withQr;
 }
 

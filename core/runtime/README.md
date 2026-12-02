@@ -43,3 +43,15 @@ Run `bun install --frozen-lockfile`, `bun run check:legacy`, `bun test tests`. T
 Local sandbox validation uses a PostgreSQL WASM engine (PGlite 0.5.8) with pgcrypto and pglite-socket 0.2.11 over TCP because OS user switching is prohibited. This validates actual SQL and the production postgres driver but does not replace the native PostgreSQL CI gate.
 
 Before production: require native CI green, PR review, production backup/preflight/0005 ledger verification, exact config/source rollback capture, credentials configured separately, real Google roundtrip and physical Residential/OWNER regression. No merge, deploy, variable change, source switch, domain routing change or Gmail expansion is authorized by this PR.
+
+## Public commercial card presentation
+
+New Premium, Premium Pro and Place pages use Cinematic. Set
+`AD507_COMMERCIAL_CARD_STYLE=classic` in the Core runtime to restore the previous
+output, including the classic Place image fallback. Leave the variable unset
+to use Cinematic. The historic, Residential and Business Free paths are
+unchanged.
+
+Cinematic uses the published `LOGO` media for identity. Premium Pro and Place
+use their first published photo as the cover, following the existing editor's
+cover ordering. The photo retains its original place in the carousel.

@@ -1,43 +1,36 @@
-/* Hallmark · custom · signature: orbit over a cinematic cover / editorial split · v2.0.0 */
+/* Hallmark · custom · signature: blue orbit over a cinematic cover · v2.0.0 */
 /* The address identity carries the opening. Visitor actions read as part of the venue information. */
-/* Separate concept pages use complementary SVG and reading timelines within Editorial only. */
-@font-face { font-family: Demo Manrope; src: url("./media/manrope.woff") format("woff"); font-weight: 200 800; font-display: swap }
-@font-face { font-family: Demo Inter; src: url("./media/inter.woff") format("woff"); font-weight: 100 900; font-display: swap }
+@media screen {
 :root {
-  --night: #101f24;
-  --night-deep: #101b21;
-  --gallery-bed: #101f39;
-  --night-copy: #f8f4e8;
-  --night-muted: #c6d2cc;
-  --amber: #edce91;
-  --paper: #f4f5ed;
-  --ink: #1d3934;
-  --paper-muted: #455e56;
-  --leaf: #dce9db;
-  --pine: #234e43;
+  --night: #101f37;
+  --night-deep: #0b172c;
+  --night-copy: #f5f8ff;
+  --logo-mat: #f7faff;
+  --night-muted: #c4d3e9;
+  --glacier-blue: #b9d7ff;
+  --scene-blue: #284d82;
   --blue-brand: #a8c8f2;
-  --blue-ink: #284d7a;
-  --dark-veil: rgb(9 21 25 / 92%);
-  --soft-veil: rgb(9 21 25 / 25%);
-  --light-veil: rgb(9 21 25 / 10%);
-  --orbit-light: rgb(255 227 172 / 55%);
-  --orbit-dim: rgb(255 227 172 / 20%);
-  --dark-rule: rgb(213 231 221 / 22%);
-  --light-rule: rgb(29 57 52 / 25%);
+  --maps-mark: #ff918b;
+  --waze-mark: #79e4ff;
+  --whatsapp-mark: #61edaa;
+  --dark-veil: rgb(7 18 37 / 92%);
+  --soft-veil: rgb(7 18 37 / 25%);
+  --orbit-light: rgb(179 211 255 / 55%);
+  --orbit-dim: rgb(179 211 255 / 20%);
+  --dark-rule: rgb(213 230 255 / 22%);
   --clear: transparent;
-  --sans: "Demo Inter", system-ui, sans-serif;
-  --display: "Demo Manrope", system-ui, sans-serif;
-  --serif: Georgia, serif;
+  --sans: Inter, system-ui, sans-serif;
+  --display: Inter, system-ui, sans-serif;
   --settle: cubic-bezier(.22,1,.36,1);
   --gutter: clamp(20px, 5.5vw, 82px);
 }
 
-html, body { overflow-x: clip }
+html:has(body[data-concept="cinematic"]), body[data-concept="cinematic"] { overflow-x: clip }
 body.public-card-motion[data-concept] {
   --surface: var(--night);
   --text: var(--night-copy);
   --muted: var(--night-muted);
-  --accent: var(--amber);
+  --accent: var(--glacier-blue);
   --rule: var(--dark-rule);
   --brand: var(--blue-brand);
   --gallery-width: calc(100% - 38px);
@@ -48,14 +41,6 @@ body.public-card-motion[data-concept] {
   background: var(--surface) !important;
   color: var(--text);
   font-family: var(--sans);
-}
-body.public-card-motion[data-concept="editorial"] {
-  --surface: var(--paper);
-  --text: var(--ink);
-  --muted: var(--paper-muted);
-  --accent: var(--pine);
-  --rule: var(--light-rule);
-  --brand: var(--blue-ink);
 }
 @media (min-width: 768px) { body.public-card-motion[data-concept] { --gallery-width: min(calc(100% - 106px), 918px) } }
 @media (min-width: 1100px) { body.public-card-motion[data-concept] { --gallery-width: min(calc(100% - 150px), 1098px) } }
@@ -100,7 +85,7 @@ body.public-card-motion[data-concept] .card .verified-badge-top :is(div,i) { col
 
 body.public-card-motion[data-concept] .card > .identity-block {
   --hero-copy: var(--night-copy);
-  --hero-muted: var(--amber);
+  --hero-muted: var(--glacier-blue);
   position: relative;
   isolation: isolate;
   display: grid !important;
@@ -131,7 +116,7 @@ body.public-card-motion[data-concept] .identity-watermark { display: none !impor
   z-index: -1;
   pointer-events: none;
   overflow: clip;
-  background: radial-gradient(ellipse at 76% 40%, var(--pine), var(--night-deep) 65%);
+  background: radial-gradient(ellipse at 76% 40%, var(--scene-blue), var(--night-deep) 65%);
 }
 .concept-scene > img {
   position: absolute;
@@ -171,8 +156,8 @@ body.public-card-motion[data-concept] .card .identity-block #logoNegocio {
   width: clamp(66px, 8vw, 112px) !important;
   height: clamp(66px, 8vw, 112px) !important;
   padding: 0 !important;
-  background: var(--night-deep) !important;
-  color: var(--night-copy);
+  background: var(--logo-mat) !important;
+  color: var(--night-deep);
   border: 1px solid var(--orbit-dim) !important;
   border-radius: 3px !important;
   box-shadow: none !important;
@@ -192,14 +177,14 @@ body.public-card-motion[data-concept] .card .identity-block #nombre {
   order: -1;
   color: var(--hero-copy) !important;
   font-family: var(--display) !important;
-  font-size: clamp(3rem, 8.6vw, 8rem) !important;
+  font-size: clamp(3rem, 7vw, 6.5rem) !important;
   font-weight: 750 !important;
   display: block !important;
   line-height: 1.08 !important;
   max-height: none !important;
   -webkit-line-clamp: unset !important;
   letter-spacing: -.04em !important;
-  max-width: min(100%, 13ch);
+  max-width: min(100%, 20ch);
   min-width: 0;
   margin: 0 !important;
   overflow: visible !important;
@@ -224,7 +209,7 @@ body.public-card-motion[data-concept] .card .identity-block #codigo {
   margin-top: 24px;
   padding: 0 20px;
   color: var(--night-deep);
-  background: var(--amber);
+  background: var(--glacier-blue);
   font: 650 .9rem var(--sans);
   text-decoration: none;
   transition: translate 160ms var(--settle);
@@ -232,72 +217,11 @@ body.public-card-motion[data-concept] .card .identity-block #codigo {
 .concept-primary:hover { translate: 0 -2px }
 .concept-primary:active { translate: 0 1px }
 
-body.public-card-motion[data-concept="editorial"] .card > .identity-block {
-  --hero-copy: var(--ink);
-  --hero-muted: var(--pine);
-  grid-template-columns: minmax(0, 1fr) minmax(0, .94fr) !important;
-  grid-template-rows: 1fr auto auto 1fr;
-  align-content: center !important;
-  align-items: center !important;
-  min-height: clamp(440px, 57svh, 650px);
-  padding: 0 !important;
-  background: var(--leaf) !important;
-}
-[data-concept="editorial"] .concept-scene {
-  position: relative;
-  grid-column: 2;
-  grid-row: 1 / -1;
-  align-self: stretch;
-  justify-self: stretch;
-  min-height: 100%;
-  z-index: 0;
-  background: var(--pine);
-}
-[data-concept="editorial"] .concept-scene .concept-orbit { inset: 10% -16% auto auto; width: 116% }
-[data-concept="editorial"] .concept-scene:has(img)::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(135deg,var(--clear),var(--light-veil) 55%,var(--soft-veil));
-}
-body.public-card-motion[data-concept="editorial"] .card .identity-block #logoBox {
-  grid-area: 2 / 1 !important;
-  margin-left: var(--gutter) !important;
-}
-body.public-card-motion[data-concept="editorial"] .card .identity-block .title-details-header {
-  grid-area: 3 / 1 !important;
-  box-sizing: border-box;
-  padding: 0 clamp(12px, 3vw, 40px) 0 var(--gutter);
-}
-body.public-card-motion[data-concept="editorial"] .card .identity-block #nombre {
-  font-family: var(--serif) !important;
-  font-weight: 400 !important;
-  font-size: clamp(3rem, 7.3vw, 7.1rem) !important;
-  letter-spacing: -.04em !important;
-}
-[data-concept="editorial"] .concept-primary {
-  min-height: 44px;
-  padding: 0;
-  border-bottom: 1px solid var(--pine);
-  background: var(--clear);
-  color: var(--pine);
-}
 @media (max-width: 680px) {
   body.public-card-motion[data-concept] .card > .identity-block { min-height: 0; padding-top: 124px !important }
   .concept-orbit { width: 100%; inset: 0 -17% auto auto }
-  body.public-card-motion[data-concept="editorial"] .card > .identity-block {
-    grid-template-columns: minmax(0,1fr) !important;
-    grid-template-rows: auto auto auto;
-    padding: 32px 0 0 !important;
-  }
-  body.public-card-motion[data-concept="editorial"] .card .identity-block #logoBox { grid-area: 1 / 1 !important }
-  body.public-card-motion[data-concept="editorial"] .card .identity-block .title-details-header { grid-area: 2 / 1 !important; padding-bottom: 12px }
-  [data-concept="editorial"] .concept-scene { grid-area: 3 / 1; min-height: 205px }
 }
 @media (min-width: 681px) {
-  body.public-card-motion[data-concept="editorial"] .identity-block:not(:has(#logoBox[style*="display: block"])) .title-details-header {
-    grid-row: 2 / 4 !important;
-  }
 }
 
 body.public-card-motion[data-concept] .card > .white-sheet {
@@ -321,15 +245,6 @@ body.public-card-motion[data-concept] .card .white-sheet > #premiumGalleryContai
   position: relative;
   isolation: isolate;
   margin: clamp(28px,5vw,72px) auto !important;
-}
-/* Preserve the original dark viewing surface when the surrounding page is light. */
-body.public-card-motion[data-concept="editorial"] .card .white-sheet > #premiumGalleryContainer::before {
-  content: "";
-  position: absolute;
-  z-index: -1;
-  inset: -20px -18px;
-  background: var(--gallery-bed);
-  pointer-events: none;
 }
 body.public-card-motion[data-concept] .card .white-sheet > #commercialDescription.is-visible {
   order: -1 !important;
@@ -356,11 +271,6 @@ body.public-card-motion[data-concept] .card #commercialDescription .commercial-d
   line-height: 1.35 !important;
   text-align: left !important;
   color: var(--text) !important;
-}
-body.public-card-motion[data-concept="editorial"] .card #commercialDescription .commercial-description-text {
-  font-family: var(--serif) !important;
-  font-weight: 400 !important;
-  margin-left: 0;
 }
 body.public-card-motion[data-concept] .card .white-sheet .public-lower-layout {
   box-sizing: border-box;
@@ -400,7 +310,6 @@ body.public-card-motion[data-concept] .card .public-lower-title {
   text-wrap: balance;
   scroll-margin-top: 24px;
 }
-body.public-card-motion[data-concept="editorial"] .card .public-lower-title { font-family: var(--serif); font-weight: 400 }
 body.public-card-motion[data-concept] .card :is(.public-lower-left,.white-sheet) :is(.main-nav-grid,.social-quad-row,.actions-triple-row) {
   display: flex !important;
   flex-wrap: wrap !important;
@@ -445,7 +354,7 @@ body.public-card-motion[data-concept] .card .public-lower-layout .nav-box-text {
   white-space: normal !important;
   overflow-wrap: anywhere;
 }
-body.public-card-motion[data-concept] .card .public-lower-layout :is(.nav-box-text h4,.btn-action-triple span,.btn-social-quad) { font-size: .9rem !important }
+body.public-card-motion[data-concept] .card .public-lower-layout :is(.nav-box-text h4,.btn-action-triple span,.btn-social-quad) { font-size: 1rem !important }
 body.public-card-motion[data-concept] .card .public-lower-layout :is(.nav-box,.btn-action-triple,.btn-social-quad) :is(i,svg) {
   width: 15px !important;
   height: 15px !important;
@@ -530,8 +439,8 @@ body.public-card-motion[data-concept] .card :is(.concept-primary,.public-lower-l
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  [data-concept="cinematic"] .concept-orbit { animation: orbit-angle 6.5s var(--settle) both }
-  [data-concept="cinematic"] .orbit-trace { animation: orbit-draw 5.5s var(--settle) both }
+  [data-concept="cinematic"] .concept-orbit { animation: orbit-angle 22s ease-in-out infinite alternate }
+  [data-concept="cinematic"] .orbit-trace { animation: orbit-draw 18s ease-in-out infinite alternate }
   body.public-card-motion[data-concept="cinematic"] .identity-block #nombre { animation: title-settle 680ms var(--settle) both }
   @supports (animation-timeline: view()) {
     [data-concept="cinematic"] .concept-scene > img {
@@ -539,23 +448,12 @@ body.public-card-motion[data-concept] .card :is(.concept-primary,.public-lower-l
       animation-timeline: view();
       animation-range: exit 0% exit 100%;
     }
-    [data-concept="editorial"] .orbit-trace {
-      animation: orbit-draw linear both;
-      animation-timeline: scroll(root block);
-      animation-range: 0px 560px;
-    }
-    body.public-card-motion[data-concept="editorial"] #commercialDescription .commercial-description-text {
-      animation: editorial-read linear both;
-      animation-timeline: view();
-      animation-range: entry 0% entry 100%;
-    }
   }
 }
-@keyframes orbit-angle { from { transform: perspective(760px) rotateX(27deg) rotateZ(7deg) } to { transform: perspective(760px) rotateX(0deg) rotateZ(-4deg) } }
-@keyframes orbit-draw { from { stroke-dashoffset: 66 } to { stroke-dashoffset: -8 } }
+@keyframes orbit-angle { from { transform: perspective(760px) rotateX(14deg) rotateZ(3deg) } to { transform: perspective(760px) rotateX(0deg) rotateZ(-4deg) } }
+@keyframes orbit-draw { from { stroke-dashoffset: 19 } to { stroke-dashoffset: -12 } }
 @keyframes title-settle { from { translate: 0 12px; opacity: .78 } to { translate: 0; opacity: 1 } }
 @keyframes cover-parallax { from { transform: scale(1.03) } to { transform: translateY(12%) scale(1.08) } }
-@keyframes editorial-read { from { translate: 0 16px; opacity: .82 } to { translate: 0; opacity: 1 } }
 @media (prefers-reduced-motion: reduce) {
   [data-concept] :is(.concept-orbit,.orbit-trace,.concept-scene > img,#nombre,.commercial-description-text,.concept-primary) {
     animation: none !important;
@@ -564,23 +462,6 @@ body.public-card-motion[data-concept] .card :is(.concept-primary,.public-lower-l
   }
 }
 
-body.review {
-  margin: 0;
-  background: var(--paper);
-  color: var(--ink);
-  font: 1rem/1.6 var(--sans);
-}
-.review :is(video,img) { display:block; width:100%; height:auto }
-.review main { width: min(calc(100% - 40px), 1050px); margin: 8vh auto }
-.review header { max-width: 58ch; margin-bottom: clamp(28px,6vw,80px) }
-.review h1 { font: 400 clamp(2.7rem,8vw,6rem)/.98 var(--serif); letter-spacing: -.04em; margin: .2em 0 }
-.review h2 { font: 400 1.75rem/1.1 var(--serif); margin: 0 0 12px }
-.review-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 24px }
-.review-grid section { border-top: 1px solid var(--ink); padding-top: 20px }
-.review-grid ul { margin: 0; padding: 0; list-style: none }
-.review-grid a { display: flex; align-items: center; min-height: 44px; color: var(--pine); text-underline-offset: 4px }
-.review-grid a:focus-visible { outline: 2px solid var(--blue-ink); outline-offset: 3px }
-@media (max-width: 680px) { .review-grid { grid-template-columns: minmax(0,1fr) } }
 
 /* Reset only legacy placement rules for the visitor information. */
 body.public-card-motion[data-concept] .card .white-sheet .public-lower-layout :is(.public-navigation-section,.public-social-section,.actions-triple-row) {
@@ -627,7 +508,7 @@ body.public-card-motion[data-concept] .card .white-sheet .public-lower-layout .p
 body.public-card-motion[data-concept] .card .white-sheet .public-lower-layout :is(.nav-box-text p,.actions-triple-row p) {
   display: block !important;
   color: var(--muted) !important;
-  font: .7rem/1.35 var(--sans);
+  font: .875rem/1.45 var(--sans);
   letter-spacing: normal !important;
   text-transform: none !important;
   white-space: normal !important;
@@ -646,11 +527,8 @@ body.public-card-motion[data-concept] .card .identity-block #codigo { order: 0 }
 body.public-card-motion[data-concept] .card .identity-block .concept-primary { order: 1 }
 @media (min-width: 768px) {
   body.public-card-motion[data-concept] .card .white-sheet .public-lower-layout { grid-template-columns: minmax(0,1fr) minmax(0,.85fr) !important }
-  body.public-card-motion[data-concept="editorial"] .card .white-sheet .public-lower-layout { grid-template-columns: minmax(0,.85fr) minmax(0,1fr) !important }
   body.public-card-motion[data-concept] .card .white-sheet .public-lower-layout .public-business-info { grid-area: 1 / 1 / span 3 !important }
   body.public-card-motion[data-concept] .card .white-sheet .public-lower-layout :is(.public-navigation-section,.public-social-section,.actions-triple-row) { grid-column: 2 !important }
-  body.public-card-motion[data-concept="editorial"] .card .white-sheet .public-lower-layout .public-business-info { grid-area: 1 / 2 / span 3 !important }
-  body.public-card-motion[data-concept="editorial"] .card .white-sheet .public-lower-layout :is(.public-navigation-section,.public-social-section,.actions-triple-row) { grid-column: 1 !important }
 }
 
 body.public-card-motion[data-concept] .card .white-sheet .public-lower-layout .public-social-section:has(#btnWeb[href]:not([hidden])) {
@@ -660,14 +538,6 @@ body.public-card-motion[data-concept] .card .white-sheet .public-lower-layout .p
 @media (min-width: 768px) {
   body.public-card-motion[data-concept] .card .public-social-section #redes-container > :not(#btnWeb) { display: none !important }
 }
-.review :is(figure,figcaption) { margin: 0 }
-.review figcaption { padding: 8px 0; font-weight: 650 }
-.review figure > a { display: block }
-.review header nav { display: flex; flex-wrap: wrap; gap: 16px }
-.review :is(.review-evidence, main > section) { margin-top: 56px }
-.review a { color: var(--pine); text-underline-offset: 4px }
-.review :is(h1,h2) { text-wrap: balance }
-.review :is(.review-videos) { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,320px),1fr)); gap: 24px }
 
 /* A text-led opening needs neither a logo slot nor a substitute photograph. */
 body.public-card-motion[data-concept="cinematic"] .card > .identity-block:not(:has(#logoBox[style*="display: block"], .concept-scene > img)) {
@@ -678,4 +548,22 @@ body.public-card-motion[data-concept="cinematic"] .card > .identity-block:not(:h
     min-height: 340px;
     padding-top: 84px !important;
   }
+}
+
+body[data-concept="cinematic"]:not(:has(.main-nav-grid a[href]:not([hidden]))) .concept-primary { display: none }
+body.public-card-motion[data-concept] .card .public-lower-layout .nav-box .cinematic-nav-icon {
+  display: block !important;
+  width: 25px !important;
+  height: 25px !important;
+  fill: currentColor;
+}
+body.public-card-motion[data-concept] .card .public-lower-layout #btnGoogle .cinematic-nav-icon { color: var(--maps-mark) }
+body.public-card-motion[data-concept] .card .public-lower-layout #btnWaze .cinematic-nav-icon { color: var(--waze-mark) }
+body.public-card-motion[data-concept] .card .public-lower-layout #btnUber .cinematic-nav-icon { color: var(--night-copy) }
+body.public-card-motion[data-concept] .card .public-lower-layout #btnWhats .cinematic-nav-icon { color: var(--whatsapp-mark) }
+body.public-card-motion[data-concept] .card .public-lower-layout :is(.accordion-label, .accordion-value) {
+  font-size: .95rem !important;
+  line-height: 1.5 !important;
+  letter-spacing: normal;
+}
 }

@@ -9,7 +9,7 @@ for(const [type,plan] of [['BUSINESS','BUSINESS_FREE'],['BUSINESS','BUSINESS_PRE
  expect(head).toContain(`<meta property="og:image:secure_url" content="${logo}">`);
  expect(head).toContain(`<meta name="twitter:image" content="${logo}">`);
  expect(head).toContain('<meta name="twitter:card" content="summary_large_image">');
- expect(head).toContain('<meta property="og:title" content="Nombre &amp; negocio | '+(type==='PLACE'?'Lugar':'Negocio')+' en Panamá | Direcciones507">');
+ expect(head).toContain('<meta property="og:title" content="Nombre &amp; negocio, Panamá | Ubicación y cómo llegar">');
  expect(head).toContain('<link rel="canonical" href="https://direcciones.lat/nombre-propio/">');
  expect(head).toContain('<meta property="og:url" content="https://direcciones.lat/nombre-propio/">');
  expect(head).toContain('<meta property="og:description" content="');
@@ -31,4 +31,20 @@ test('individual SEO: indexable emits JSON-LD, noindex omits it, robots meta fol
  expect(html).toContain('<meta name="robots" content="index, follow">');
  rec.publication.indexable=false;const no=renderNewPublicAddress(rec);
  expect(no).toContain('<meta name="robots" content="noindex, nofollow">');expect(no).not.toContain('ld+json');
+});
+
+test('new CORE SEO uses stored city and region, without altering historical title',()=>{
+ const rec=fixture('BUSINESS','BUSINESS_PREMIUM_PRO');
+ rec.extras.territory={region:'Veraguas',municipality:'Santiago',locality:'',city:'Santiago de Veraguas',sector:''};
+ rec.publication={code:'AD507-N123',canonicalPath:'/',indexable:true,updatedAt:''};
+ const html=renderNewPublicAddress(rec);
+ expect(html).toContain('<title>Nombre &amp; negocio, Santiago de Veraguas | Ubicación y cómo llegar</title>');
+ expect(html).toContain('<meta property="og:title" content="Nombre &amp; negocio, Santiago de Veraguas | Ubicación y cómo llegar">');
+ const ld=JSON.parse(html.match(/<script type="application\\/ld\\+json">(.*?)<\\/script>/)![1]);
+ expect(ld.address.addressLocality).toBe('Santiago de Veraguas');
+ expect(ld.address.addressRegion).toBe('Veraguas');
+ rec.extras.territory.city='';
+ expect(renderNewPublicAddress(rec)).toContain('Nombre &amp; negocio, Santiago, Veraguas | Ubicación y cómo llegar');
+ rec.extras.historical=true;
+ expect(renderNewPublicAddress(rec)).toContain('Nombre &amp; negocio | Negocio en Panamá | Direcciones507');
 });

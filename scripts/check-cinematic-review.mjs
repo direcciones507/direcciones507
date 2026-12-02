@@ -141,6 +141,19 @@ async function verifyLayout(page, tier) {
 }
 
 async function verifyActions(page, hasTouch) {
+  const stage = page.locator('#galeriaFotos');
+  // Vary only the gallery media, leaving the commercial cover fixture intact.
+  await stage.locator('img').evaluateAll(async images => {
+    const dimensions = [[960, 540], [540, 960], [720, 720]];
+    await Promise.all(images.map((image, i) => {
+      const [width, height] = dimensions[i];
+      const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + width +
+        '" height="' + height + '"><rect width="100%" height="100%" fill="#345"/></svg>';
+      image.src = 'data:image/svg+xml,' + encodeURIComponent(svg);
+      return image.decode();
+    }));
+  });
+  await verifyGallerySize(page);
   await page.locator('.concept-primary').focus();
   assert.equal(await page.locator('.concept-primary').evaluate(node => node.matches(':focus-visible')), true);
   await page.keyboard.press('Enter');
@@ -162,6 +175,7 @@ async function verifyActions(page, hasTouch) {
   await qrDialog.getByRole('button', { name: 'Cerrar código QR' }).click();
   await page.getByRole('button', { name: 'Fotografía siguiente', exact: true }).click();
   assert.equal(await page.locator('.premium-gallery-dot[aria-current="true"]').getAttribute('aria-label'), 'Ver fotografía 2');
+  await verifyGallerySize(page);
   if (hasTouch) {
     await swipeLeft(page, page.locator('#galeriaFotos img[tabindex="0"]'));
   } else {
@@ -190,6 +204,11 @@ async function verifyActions(page, hasTouch) {
     assert.equal(await viewer.locator('.cg-count').textContent(), '3 / 3');
     await page.keyboard.press('Escape');
   }
+  await viewer.waitFor({ state: 'hidden' });
+  await active.click();
+  await viewer.waitFor();
+  assert.equal(await viewer.locator('.cg-image').evaluate(image => getComputedStyle(image).objectFit), 'contain');
+  await viewer.locator('.cg-stage').click({ position: { x: 2, y: 20 } });
   await viewer.waitFor({ state: 'hidden' });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   assert.equal(await page.locator('.orbit-trace').evaluate(el => getComputedStyle(el).animationName), 'none');

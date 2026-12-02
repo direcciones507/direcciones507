@@ -34,7 +34,7 @@ test('new Core address uses 507 favicon for Panama and LATAM emblem for other co
   // Keep the WhatsApp preview business-specific for both countries.
   for(const html of [panama,latam]){
     expect(html).toContain('<meta property="og:image" content="'+logo+'">');
-    expect(html).toContain('<meta property="og:title" content="Mi Negocio | Negocio en '+(html===panama?'Panamá':'México')+' | Direcciones507">');
+    expect(html).toContain('<meta property="og:title" content="Mi Negocio, '+(html===panama?'Panamá':'México')+' | Ubicación y cómo llegar">');
     expect(html).toContain('Frente al colegio');
   }
 });
@@ -42,5 +42,6 @@ test('new Core address uses 507 favicon for Panama and LATAM emblem for other co
 test('historical pages keep their existing relative icon paths',()=>{
   const html=renderNewPublicAddress(pageFixture('PA',true));
   expect(html).toContain('id="dynamicFavicon" rel="icon" type="image/png" sizes="192x192" href="/assets/icon-192.png"');
+  expect(html).toContain('Mi Negocio | Negocio en Panamá | Direcciones507');
   expect(html).toContain('id="dynamicAppleIcon" rel="apple-touch-icon" sizes="180x180" href="/assets/icon-180.png"');
 });

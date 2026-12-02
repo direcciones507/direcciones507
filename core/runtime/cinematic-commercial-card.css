@@ -567,3 +567,58 @@ body.public-card-motion[data-concept] .card .public-lower-layout :is(.accordion-
   letter-spacing: normal;
 }
 }
+
+/* Use the active photo's proportions while keeping the existing coverflow. */
+body[data-concept="cinematic"] #galeriaFotos.negocio-galeria {
+  height: var(--cinematic-gallery-height, auto) !important;
+  transition: height .35s ease;
+}
+body[data-concept="cinematic"] #galeriaFotos.negocio-galeria img {
+  width: auto !important;
+  height: auto !important;
+  max-width: min(78%, 380px) !important;
+  max-height: min(64vh, 410px) !important;
+  object-fit: contain !important;
+  background: transparent !important;
+}
+@media (min-width: 768px) {
+  body[data-concept="cinematic"] #galeriaFotos.negocio-galeria img {
+    max-width: min(47%, 380px) !important;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  body[data-concept="cinematic"] #galeriaFotos.negocio-galeria { transition: none; }
+}
+
+body[data-concept="cinematic"] #continuousGallery .cg-top {
+  justify-content: flex-end;
+  padding-inline: max(12px, env(safe-area-inset-left)) max(12px, env(safe-area-inset-right));
+}
+body[data-concept="cinematic"] #continuousGallery .cg-title { display: none; }
+body[data-concept="cinematic"] #continuousGallery .cg-count { font-size: 12px; }
+body[data-concept="cinematic"] #continuousGallery .cg-close {
+  width: 44px;
+  min-width: 44px;
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+body[data-concept="cinematic"] #continuousGallery .cg-close svg { width: 16px; height: 16px; }
+body[data-concept="cinematic"] #continuousGallery .cg-nav {
+  width: 36px;
+  height: 36px;
+  font-size: 22px;
+  background: #101820d9;
+  box-shadow: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  body[data-concept="cinematic"] #continuousGallery .cg-nav {
+    opacity: 0;
+    transition: opacity .18s ease;
+  }
+  body[data-concept="cinematic"] #continuousGallery .cg-stage:hover .cg-nav,
+  body[data-concept="cinematic"] #continuousGallery .cg-nav:focus-visible { opacity: 1; }
+}
+@media (hover: none), (pointer: coarse) {
+  body[data-concept="cinematic"] #continuousGallery .cg-nav { display: none; }
+}

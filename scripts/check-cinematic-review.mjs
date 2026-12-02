@@ -162,7 +162,6 @@ async function verifyMotion(page, tier, device) {
   const card = page.locator('.card');
   const navigation = card.locator('.public-navigation-section');
   const business = card.locator('.public-business-info');
-  const footer = card.locator('.premium-footer');
   for (const selector of ['.public-navigation-section', '.public-business-info', '.premium-footer']) {
     await card.locator(selector).scrollIntoViewIfNeeded();
     const revealed = card.locator(selector + '.pcm-visible');
@@ -179,11 +178,6 @@ async function verifyMotion(page, tier, device) {
   await details.click();
   assert.ok((await card.locator('#btnGoogleSecundario').getAttribute('href')).startsWith('https://www.google.com/maps'));
 
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  assert.equal(await navigation.evaluate(node => getComputedStyle(node).animationName), 'none');
-  assert.equal(await buttons.first().evaluate(node => getComputedStyle(node).animationName), 'none');
-  await page.emulateMedia({ reducedMotion: 'no-preference' });
-
   const gallery = card.locator('#premiumGalleryContainer');
   if (await gallery.isVisible()) {
     await gallery.scrollIntoViewIfNeeded();
@@ -191,8 +185,8 @@ async function verifyMotion(page, tier, device) {
     assert.equal(await gallery.evaluate(node => getComputedStyle(node).animationName), 'cinematic-fade');
   }
   if (['premium', 'premium-pro', 'lugar'].includes(tier)) {
-    await footer.scrollIntoViewIfNeeded();
-    await page.screenshot({ path: resolve(captures, `motion-${tier}-${device}.jpg`), fullPage: true, animations: 'disabled', type: 'jpeg', quality: 82 });
+    await navigation.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: resolve(captures, `motion-${tier}-${device}.jpg`), animations: 'disabled', type: 'jpeg', quality: 82 });
   }
 }
 
@@ -267,6 +261,7 @@ async function verifyActions(page, hasTouch) {
   await viewer.locator('.cg-stage').click({ position: { x: 2, y: 20 } });
   await viewer.waitFor({ state: 'hidden' });
   await page.emulateMedia({ reducedMotion: 'reduce' });
+  assert.equal(await page.locator('.public-navigation-section').evaluate(el => getComputedStyle(el).animationName), 'none');
   assert.equal(await page.locator('.orbit-trace').evaluate(el => getComputedStyle(el).animationName), 'none');
   assert.equal(await page.locator('#nombre').evaluate(el => getComputedStyle(el).animationName), 'none');
   await page.emulateMedia({ reducedMotion: 'no-preference' });

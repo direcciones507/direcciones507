@@ -64,7 +64,10 @@ export function migrationMarker(id:string,hash:string){if(!/^[a-f0-9-]{36}$/.tes
 export async function verifyMigrationBridge(row:any,http:typeof fetch=fetch) {
   const expected=migrationMarker(row.id,row.request_data.migration.snapshotHash);
   const page=await boundedHistoricalRead(row.request_data.migration.originalUrl,http,512000);
-  if(!page.type.includes('text/html')||!page.bytes.toString('utf8').includes(expected)||snapshotHash(page.bytes.toString('utf8'))!==snapshotHash(renderCommercialBridge(row.legacy_payload,row.id,row.legacy_payload.coreOrigin)))throw Error('MIGRATION_BRIDGE_NOT_VERIFIED');
+  const actual=page.bytes.toString('utf8');
+  // Accept only the two complete deterministic artifacts. Old cutovers remain valid for rollback/republication.
+  const valid=[true,false].some(preview=>snapshotHash(actual)===snapshotHash(renderCommercialBridge(row.legacy_payload,row.id,row.legacy_payload.coreOrigin,preview)));
+  if(!page.type.includes('text/html')||!actual.includes(expected)||!valid)throw Error('MIGRATION_BRIDGE_NOT_VERIFIED');
 }
 export async function verifyHistoricalCodePresent(code:string,http:typeof fetch=fetch) {
   // action=list is the only read-only PLANES v44 endpoint. Never invoke ?code/track/stats.
@@ -79,12 +82,17 @@ export async function verifyHistoricalCodePresent(code:string,http:typeof fetch=
  * Until PostgreSQL is ACTIVE (or after rollback), the same public URL uses PLANES.
  * Generating this HTML neither deploys Pages nor modifies PLANES/Excel.
  */
-export function renderCommercialBridge(snapshot:any,id:string,coreOrigin:string) {
+export function renderCommercialBridge(snapshot:any,id:string,coreOrigin:string,preview=true) {
   validateHistoricalSnapshot(snapshot);const origin=new URL(coreOrigin);
   if(origin.origin!==new URL(snapshot.coreOrigin).origin||origin.protocol!=='https:'||origin.username||origin.password||origin.port||origin.pathname!=='/'||origin.search||origin.hash)throw Error('INVALID_PUBLIC_ORIGIN');
   let template=readFileSync(new URL('../../ad507.template.html',import.meta.url),'utf8');
   const esc=(v:string)=>v.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
   template=template.replaceAll('{{TITLE}}',esc(snapshot.name)).replaceAll('{{DESC}}',esc(snapshot.description||snapshot.reference)).replaceAll('{{CANONICAL}}',esc(snapshot.publicUrl));
+  if(preview){
+    // Stable public image URL follows the current approved logo, including later ADMIN edits.
+    const image=esc(origin.origin+'/v1/addresses/'+snapshot.code+'/og-image');
+    template=template.replace(/<meta property="og:image" content="[^"]*">/,'<meta property="og:image" content="'+image+'">\n  <meta property="og:image:secure_url" content="'+image+'">\n  <meta property="og:image:type" content="image/jpeg">').replace(/\s*<meta property="og:image:(?:width|height)" content="[^"]*">/g,'').replaceAll('{{OG_IMAGE}}',image);
+  }
   const api=JSON.stringify(origin.origin+'/v1/addresses/'+snapshot.code).replaceAll('<','\\u003c');
   const transport=`let data;try{const r=await fetch(${api},{cache:'no-store',signal:AbortSignal.timeout(8000)});if(!r.ok)throw Error();const v=await r.json();if(!v.ok||v.address.code!==CODE)throw Error();const a=v.address;data={ok:true,nombre:a.name,referencia:a.reference,descripcionComercial:a.commercialDescription,plan:a.plan?.name,lat:a.coordinates.latitude,lng:a.coordinates.longitude,telefono:a.phone,telefonoFijo:a.landlinePhone,horario:a.hours,codigoPostal:a.extras.postalCode,logo:a.media.find(m=>m.type==='LOGO')?.url,fotos:a.media.filter(m=>m.type==='IMAGE').map(m=>m.url),...Object.fromEntries(a.socials.map(s=>[s.platform.toLowerCase(),s.url]))};}catch{const response=await fetch(\`\${WEBAPP_URL}?code=\${encodeURIComponent(CODE)}\`);data=await response.json();}`;
   const original='const response = await fetch(`${WEBAPP_URL}?code=${encodeURIComponent(CODE)}`);\n      const data = await response.json();';

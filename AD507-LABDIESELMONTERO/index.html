@@ -1864,6 +1864,12 @@
       .secure-title-text { font-size: 12px; }
     }
 </style>
+<style id="historical-card-fix">#codigoPostalContainer[hidden],.premium-qr-postal-row > #codigoPostalContainer[hidden]{display:none!important;visibility:hidden!important}
+.premium-qr-postal-row:has(> #codigoPostalContainer[hidden]){grid-template-columns:minmax(0,1fr)!important}
+#btnQR .accordion-icon-left i,.public-lower-layout #btnQR .accordion-icon-left i{color:#2563eb!important}
+#btnHorario .accordion-icon-left i,.public-lower-layout #btnHorario .accordion-icon-left i{color:#0d9488!important}
+#historicalBusinessStatus{display:block;font-size:11px;font-weight:700;margin-top:4px;color:#64748b}
+#historicalBusinessStatus.is-open{color:#15803d}#historicalBusinessStatus.is-closed{color:#b91c1c}</style>
 </head>
 
 <body>
@@ -2013,7 +2019,7 @@
       </div>
       <i class="fa-solid fa-chevron-down accordion-arrow-right"><svg class="wide-card-icon" aria-hidden="true" focusable="false"><use href="#wide-solid-chevron-down"></use></svg></i>
     </div>
-<div class="accordion-item accordion-full" id="codigoPostalContainer" style="display:none;">
+<div class="accordion-item accordion-full" id="codigoPostalContainer" hidden style="display:none;">
       <div class="accordion-icon-left"><i class="fa-solid fa-envelope"><svg class="wide-card-icon" aria-hidden="true" focusable="false"><use href="#wide-solid-envelope"></use></svg></i></div>
       <div class="accordion-content-text">
         <div class="accordion-label">Código postal</div>
@@ -2327,11 +2333,12 @@ document.addEventListener('DOMContentLoaded', function(){
 
       // Por ahora la plantilla muestra únicamente los datos que se hayan cargado.
       // La administración manual de cada plan determina qué campos recibe cada negocio.
-      const codigoPostal = data.codigoPostal || data.codigo_postal || data.postal || '';
-      if(codigoPostal){
-        document.getElementById('codigoPostal').textContent = codigoPostal;
-        document.getElementById('codigoPostalContainer').style.display = 'flex';
-      }
+      const codigoPostal = String(data.codigoPostal || data.codigo_postal || data.postal || '').trim();
+      const postalContainer=document.getElementById('codigoPostalContainer');
+      const hasPostal=!!codigoPostal&&!/^(?:no especificado|n\/?a|[-—])$/i.test(codigoPostal);
+      postalContainer.hidden=!hasPostal;
+      postalContainer.style.setProperty('display',hasPostal?'flex':'none','important');
+      if(hasPostal)document.getElementById('codigoPostal').textContent=codigoPostal;
 
       document.getElementById('btnHorario').hidden = !String(data.horario || '').trim();
       document.getElementById('btnRef').hidden = !String(data.referencia || '').trim();
@@ -2425,85 +2432,63 @@ if(data.web){
   document.getElementById('btnWeb').style.display = 'flex';
 }
 
+      function historicalHoursState(hours,day,minute){
+  const text=String(hours||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[–—]/g,'-').replace(/([ap])\s*\.?\s*m\.?/g,'$1m');
+  const days=['lun','mar','mie','jue','vie','sab','dom'];
+  const pairs=[...text.matchAll(/(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\s*(?:-|hasta\b|\ba\b)\s*(\d{1,2})(?::(\d{2}))?\s*(am|pm)?/g)];
+  if(!pairs.length||!Number.isInteger(day)||day<0||day>6||!Number.isFinite(minute))return null;
+  let end=0,previousDays=null;const windows=[];
+  for(const p of pairs){
+    let descriptor=text.slice(end,p.index);end=p.index+p[0].length;
+    if(descriptor.includes('cerrado'))descriptor=descriptor.slice(descriptor.lastIndexOf('cerrado')+7);
+    let active=new Set();
+    const dayPattern=/(lun|mar|mie|jue|vie|sab|dom)[a-z]*(?:\s*(?:-|\ba\b|\bhasta\b)\s*(lun|mar|mie|jue|vie|sab|dom)[a-z]*)?/g;
+    for(const d of descriptor.matchAll(dayPattern)){
+      const from=days.indexOf(d[1]),to=d[2]?days.indexOf(d[2]):from;
+      for(let i=0;i<7;i++){const n=(from+i)%7;active.add(n);if(n===to)break;}
+    }
+    if(/todos\s+los\s+dias|diari[oa]/.test(descriptor))active=new Set([0,1,2,3,4,5,6]);
+    if(!active.size)active=previousDays||new Set([0,1,2,3,4,5,6]);previousDays=active;
+    const h1=Number(p[1]),m1=Number(p[2]||0),h2=Number(p[4]),m2=Number(p[5]||0),a=p[3],b=p[6];
+    if(h1>23||h2>23||m1>59||m2>59||(a&&(h1<1||h1>12))||(b&&(h2<1||h2>12)))return null;
+    const mins=(h,m,period)=>((period?h%12+(period==='pm'?12:0):h)*60+m);
+    let start=mins(h1,m1,a),finish=mins(h2,m2,b);
+    // If neither meridiem is specified, accept clear 24-hour notation only.
+    if(!a&&!b&&h1!==0&&h2!==0&&h1<=12&&h2<=12)return null;
+    // A single trailing/leading meridiem uses the nearest positive interval.
+    if(!a&&b&&h1>=1&&h1<=12){const opts=[mins(h1,m1,'am'),mins(h1,m1,'pm')];start=opts.sort((x,y)=>((finish-x+1440)%1440||1440)-((finish-y+1440)%1440||1440))[0];}
+    if(a&&!b&&h2>=1&&h2<=12){const opts=[mins(h2,m2,'am'),mins(h2,m2,'pm')];finish=opts.sort((x,y)=>((x-start+1440)%1440||1440)-((y-start+1440)%1440||1440))[0];}
+    if(start===finish)return null;
+    windows.push({active,start,finish});
+  }
+  const yesterday=(day+6)%7;
+  for(const w of windows){
+    const overnight=w.finish<w.start;
+    if((w.active.has(day)&&minute>=w.start&&(overnight||minute<w.finish))||(overnight&&w.active.has(yesterday)&&minute<w.finish))return {open:true,close:w.finish};
+  }
+  const upcoming=windows.filter(w=>w.active.has(day)&&minute<w.start).map(w=>w.start).sort((a,b)=>a-b);
+  return {open:false,next:upcoming[0]??null};
+}
       function actualizarEstadoGaleria(horarioReal) {
-        const estado = document.getElementById('galleryBusinessStatus');
-        const horarioTexto = String(horarioReal || '').trim();
-        if (!estado || !horarioTexto) return;
-
-        estado.classList.remove('is-open', 'is-closed');
-        estado.textContent = `Horario: ${horarioTexto}`;
-
-        const normalizado = horarioTexto
-          .toLocaleLowerCase('es')
-          .normalize('NFD')
-          .replace(/[\u0300-\u036f]/g, '')
-          .replace(/\u2013|\u2014/g, '-');
-
-        const partesPanama = new Intl.DateTimeFormat('es-PA', {
-          timeZone: 'America/Panama',
-          weekday: 'long',
-          hour: '2-digit',
-          minute: '2-digit',
-          hourCycle: 'h23'
-        }).formatToParts(new Date());
-        const valorParte = tipo => partesPanama.find(parte => parte.type === tipo)?.value || '';
-        const diaActual = valorParte('weekday')
-          .toLocaleLowerCase('es')
-          .normalize('NFD')
-          .replace(/[\u0300-\u036f]/g, '')
-          .slice(0, 3);
-        const minutosActuales = Number(valorParte('hour')) * 60 + Number(valorParte('minute'));
-        const dias = ['lun', 'mar', 'mie', 'jue', 'vie', 'sab', 'dom'];
-        const indiceActual = dias.indexOf(diaActual);
-        const descriptorDias = normalizado.split(/\d/)[0].trim();
-
-        let aplicaHoy = !dias.some(dia => descriptorDias.includes(dia));
-        if (/todos\s+los\s+dias|diario/.test(descriptorDias)) aplicaHoy = true;
-        if (descriptorDias.includes(diaActual)) aplicaHoy = true;
-
-        const rangoDias = descriptorDias.match(/(lun|mar|mie|jue|vie|sab|dom)[a-z]*\s*(?:-|\ba\b)\s*(lun|mar|mie|jue|vie|sab|dom)/);
-        if (rangoDias && indiceActual >= 0) {
-          const inicioDia = dias.indexOf(rangoDias[1]);
-          const finDia = dias.indexOf(rangoDias[2]);
-          aplicaHoy = inicioDia <= finDia
-            ? indiceActual >= inicioDia && indiceActual <= finDia
-            : indiceActual >= inicioDia || indiceActual <= finDia;
-        }
-
-        const coincidenciasHora = [...normalizado.matchAll(/\b(\d{1,2})(?::(\d{2}))?\s*(a\.?\s*m\.?|p\.?\s*m\.?|am|pm)?\b/g)];
-        if (coincidenciasHora.length < 2) return;
-
-        const convertirMinutos = coincidencia => {
-          let hora = Number(coincidencia[1]);
-          const minuto = Number(coincidencia[2] || 0);
-          const periodo = String(coincidencia[3] || '').replace(/[.\s]/g, '');
-          if (hora > 23 || minuto > 59) return null;
-          if (periodo === 'pm' && hora < 12) hora += 12;
-          if (periodo === 'am' && hora === 12) hora = 0;
-          return hora * 60 + minuto;
-        };
-        const apertura = convertirMinutos(coincidenciasHora.at(-2));
-        const cierre = convertirMinutos(coincidenciasHora.at(-1));
-        if (apertura === null || cierre === null || apertura >= cierre) return;
-
-        const formatoHora = minutos => {
-          const hora24 = Math.floor(minutos / 60);
-          const minuto = String(minutos % 60).padStart(2, '0');
-          const periodo = hora24 < 12 ? 'a. m.' : 'p. m.';
-          const hora12 = hora24 % 12 || 12;
-          return `${hora12}:${minuto} ${periodo}`;
-        };
-
-        if (aplicaHoy && minutosActuales >= apertura && minutosActuales < cierre) {
-          estado.textContent = `Abierto · Cierra a las ${formatoHora(cierre)}`;
-          estado.classList.add('is-open');
-        } else if (aplicaHoy && minutosActuales < apertura) {
-          estado.textContent = `Cerrado · Abre a las ${formatoHora(apertura)}`;
-          estado.classList.add('is-closed');
-        } else {
-          estado.textContent = `Cerrado · Horario: ${horarioTexto}`;
-          estado.classList.add('is-closed');
-        }
+        const horarioTexto=String(horarioReal||'').trim();
+        const gallery=document.getElementById('premiumGalleryContainer');
+        const badge=document.getElementById('galleryBusinessStatus');
+        const field=document.getElementById('horario');
+        let inline=document.getElementById('historicalBusinessStatus');
+        if(!inline&&field){inline=document.createElement('span');inline.id='historicalBusinessStatus';inline.hidden=true;field.after(inline);}
+        const hasGallery=gallery&&gallery.style.display==='block';
+        const estado=hasGallery?badge:inline;
+        if(inline)inline.hidden=!!hasGallery||!horarioTexto;
+        if(!estado||!horarioTexto)return;
+        const parts=new Intl.DateTimeFormat('es-PA',{timeZone:'America/Panama',weekday:'long',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date());
+        const value=type=>parts.find(p=>p.type===type)?.value||'';
+        const day=['lun','mar','mie','jue','vie','sab','dom'].indexOf(value('weekday').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().slice(0,3));
+        const state=historicalHoursState(horarioTexto,day,Number(value('hour'))*60+Number(value('minute')));
+        const fmt=n=>String(Math.floor(n/60)%12||12)+':'+String(n%60).padStart(2,'0')+(n<720?' a. m.':' p. m.');
+        estado.classList.remove('is-open','is-closed');
+        if(!state){estado.textContent=hasGallery?'Horario: '+horarioTexto:'';if(!hasGallery)estado.hidden=true;return;}
+        estado.textContent=state.open?'Abierto · Cierra a las '+fmt(state.close):state.next!==null?'Cerrado · Abre a las '+fmt(state.next):'Cerrado';
+        estado.classList.add(state.open?'is-open':'is-closed');
       }
 
       for(const id of ['btnInstagram','btnFacebook','btnTikTok','btnWeb','btnGoogle','btnGoogleSecundario','btnWaze','btnUber']) {
@@ -2555,10 +2540,11 @@ if(data.web){
           });
 
           document.getElementById('premiumGalleryContainer').style.display = galeriaContainer.children.length ? 'block' : 'none';
-          actualizarEstadoGaleria(data.horario);
+
         }
       }
 
+      actualizarEstadoGaleria(data.horario);
     }catch(e){
       console.error(e);
       ocultarCarga();

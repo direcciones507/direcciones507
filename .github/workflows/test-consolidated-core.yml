@@ -1,5 +1,6 @@
 name: Consolidated Core compatibility
 on:
+  workflow_dispatch:
   push:
     branches: ["feat/core-consolidated-oauth-20261006", "fix/panama-panel-publication-20261012"]
   pull_request:

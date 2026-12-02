@@ -1288,7 +1288,8 @@ test('client82: four ordered place photos persist privately, survive retry and r
   const record=await newPublicAddress(sql,'AD507-N'+item.id.replaceAll('-','').toUpperCase(),origin);
   expect(record!.media).toHaveLength(4);const html=renderNewPublicAddress(record!);
   const data=JSON.parse(html.match(/const data = (\{"ok":true,[^\n]+\});/)![1]);
-  expect(data.fotos).toHaveLength(4);expect(data.logo).toBe(data.fotos[0]);
+  expect(data.fotos).toHaveLength(4);expect(data.logo).toBeUndefined();
+  expect(html).toContain('src='+JSON.stringify(data.fotos[0])+' alt="" fetchpriority="high"');
   for(let i=0;i<4;i++)expect(data.fotos[i]).toContain('/media/'+detail.media[i].id);
 });
 

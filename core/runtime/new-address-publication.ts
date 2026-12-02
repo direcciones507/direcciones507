@@ -19,6 +19,7 @@ import { requireConfirmedPayment } from './payment-repository';
 import { readFileSync } from 'node:fs';
 import sharp from 'sharp';
 import { boundedHistoricalRead } from './commercial-migration';
+import { applyHistoricalCardFix } from './historical-card';
 
 /** No counter: new reservations derive a stable eight-digit numeric identifier from their UUID, outside the historical numeric sequence.
  * Release still requires confirmation that this namespace is exclusive across all historical channels.
@@ -639,7 +640,7 @@ export function renderNewPublicAddress(record:NonNullable<Awaited<ReturnType<typ
   template=template.replace('</body>','<script>'+cookieConsentSource+'</script><script>'+publicAnalyticsScript(record.code)+'</script></body>');
   // Presentation only for new public BUSINESS/PLACE cards; legacy and private pages stay unchanged.
   if(!record.extras.historical && (record.type==='BUSINESS'||record.type==='PLACE'))template=continuousGallery(publicCardPresentation(template));
-  return template;
+  return record.extras.historical?applyHistoricalCardFix(template):template;
 }
 
 /** Route only known country namespaces; no commerce activation implied. */

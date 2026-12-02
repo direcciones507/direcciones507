@@ -744,7 +744,7 @@ test('individual commercial staging, verified cutover and rollback preserve orig
       expect(detail.canEdit).toBe(true);expect((await repo.read(clientId,created.id)).canEdit).toBe(false);
       await expect(editor.edit(clientId,created.id,{version:detail.version,name:'Unauthorized edit'},[],false)).rejects.toThrow('FORBIDDEN');
       await expect(editor.edit(adminId,created.id,{version:detail.version,namedCode:'new-code'},[],true)).rejects.toThrow('CAPABILITY_VIOLATION');
-      const updated=await editor.edit(adminId,created.id,{version:detail.version,name:'Edited commercial '+i,hours:'8:00 AM - 6:00 PM'},[],true);
+      const updated=await editor.edit(adminId,created.id,{version:detail.version,name:'Edited commercial '+i,hours:'8:00 AM - 6:00 PM',...(plan==='PLACE'||plan==='BUSINESS_FREE'?{}:{landlinePhone:''})},[],true);
       expect(updated.code).toBe(code);expect(updated.publicUrl).toBe(s.publicUrl);
       const edited=await newPublicAddress(db,code,origin);expect(edited?.name).toBe('Edited commercial '+i);expect(edited?.media.map(m=>m.url)).toEqual(s.media.map(m=>m.url));
       expect((await editor.history(adminId,created.id,true)).some((item:any)=>item.action==='ADDRESS_EDITED')).toBe(true);
@@ -754,6 +754,23 @@ test('individual commercial staging, verified cutover and rollback preserve orig
       changed=true;await expect(repo.publish(adminId,created.id)).rejects.toThrow('HISTORICAL_MEDIA_UNVERIFIED');changed=false;expect((await repo.publish(adminId,created.id)).code).toBe(code);expect((await newPublicAddress(db,code,origin))?.name).toBe('Edited commercial '+i);
       const final=(await db.unsafe('SELECT legacy_payload,code FROM ad507.addresses WHERE id=$1::uuid',[created.id]))[0];expect(final.legacy_payload).toEqual(s);expect(final.code).toBe(code);
       expect((await db.unsafe("SELECT id FROM ad507.audit_log WHERE entity_id=$1 AND action='HISTORICAL_PUBLICATION_ROLLED_BACK'",[created.id])).length).toBe(1);
+      if(plan==='BUSINESS_PREMIUM_PRO'){
+        const current=await repo.read(adminId,created.id);
+        const r2={accountId:'a'.repeat(32),bucket:'direcciones507-media',accessKeyId:'test',secretAccessKey:'test',configurationVerified:true as const};
+        let puts=0;
+        const uploadHttp=(async(url:any,init:any={})=>{if(init.method==='PUT'){puts++;return new Response(null,{status:200});}return http(url,init);}) as typeof fetch;
+        const uploader=createAddressEditing(db,{r2,fetch:uploadHttp});
+        const retained=current.media.filter(m=>m.type==='IMAGE').map(m=>m.id);
+        await uploader.edit(adminId,created.id,{version:current.version,name:current.name,reference:current.reference,phone:current.phone,landlinePhone:'',hours:current.hours,latitude:Number(current.latitude),longitude:Number(current.longitude),retainMedia:retained,newCover:false},[{role:'logo',mime:'image/png',bytes:png}],true);
+        expect(puts).toBe(1);
+        const saved=await repo.read(adminId,created.id);
+        expect(saved.landlinePhone).toBeNull();
+        expect(saved.code).toBe(code);expect(saved.publicUrl).toBe(s.publicUrl);
+        expect(saved.media.filter(m=>m.type==='IMAGE').map(m=>m.id)).toEqual(retained);
+        expect(saved.media.filter(m=>m.type==='LOGO')).toHaveLength(1);
+        expect(saved.media.find(m=>m.type==='LOGO')?.id).not.toBe(current.media.find(m=>m.type==='LOGO')?.id);
+        expect((await db.unsafe('SELECT legacy_payload FROM ad507.addresses WHERE id=$1::uuid',[created.id]))[0].legacy_payload).toEqual(s);
+      }
       await db.unsafe("UPDATE ad507.addresses SET name='Unreviewed change' WHERE id=$1::uuid",[created.id]);await expect(repo.rollbackHistorical(adminId,created.id)).rejects.toThrow('HISTORICAL_DATA_CHANGED');
     }
   }finally{await db.end({timeout:1});}

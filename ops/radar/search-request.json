@@ -1,0 +1,23 @@
+{
+  "requestId": "b34c3edf-5f26-48a7-9e7e-4cb32a218a51",
+  "country": "PA",
+  "province": "Veraguas",
+  "district": "Santiago",
+  "sector": "Centro y alrededores",
+  "bbox": [
+    -81.02,
+    8.07,
+    -80.92,
+    8.14
+  ],
+  "quantity": 100,
+  "categories": [
+    "restaurant",
+    "fonda",
+    "bar",
+    "nightclub",
+    "lounge",
+    "karaoke",
+    "cafe"
+  ]
+}

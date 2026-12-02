@@ -56,7 +56,7 @@ export function createAddressEditing(sql:Sql,options:{r2:R2Settings|null;fetch?:
       const candidate={type:row.address_type,plan,countryCode:row.country_code,
         name:raw.name??row.name,reference:raw.reference??row.reference,description:allowsDescription?(raw.description??row.description??''):'',
         commercialDescription:allowsCommercialDescription?(raw.commercialDescription??row.commercial_description??''):'',
-        phone:raw.phone===undefined?row.phone:raw.phone,landlinePhone:raw.landlinePhone===undefined?row.landline_phone:raw.landlinePhone,hours:raw.hours??row.hours??'',
+        phone:raw.phone===undefined?row.phone:raw.phone,landlinePhone:raw.landlinePhone===undefined?row.landline_phone:typeof raw.landlinePhone==='string'&&!raw.landlinePhone.trim()?null:raw.landlinePhone,hours:raw.hours??row.hours??'',
         instagram:raw.instagram??oldSocials.instagram??'',facebook:raw.facebook??oldSocials.facebook??'',tiktok:raw.tiktok??oldSocials.tiktok??'',
         latitude:Number(row.latitude),longitude:Number(row.longitude),media:{logos:count('LOGO'),placePhotos:row.address_type==='PLACE'?count('IMAGE'):0,galleryPhotos:row.address_type==='PLACE'?0:count('IMAGE')}};
       let data;

@@ -47,7 +47,8 @@ async function load(page, concept, tier) {
   if (await reject.isVisible()) await reject.click();
   await page.locator('#loaderOverlay').waitFor({ state: 'hidden' });
   if (concept !== 'estable') await page.locator('body.concept-ready').waitFor();
-  await page.locator('#logoNegocio').evaluate(image => image.decode());
+  const logo = page.locator('#logoNegocio');
+  if (await logo.isVisible()) await logo.evaluate(image => image.decode());
   await page.evaluate(() => document.fonts.ready);
 }
 
@@ -67,7 +68,7 @@ async function links(page) {
   return page.locator('.card a[id]').evaluateAll(nodes => Object.fromEntries(nodes.map(node => [node.id, node.getAttribute('href')])));
 }
 
-async function verifyLayout(page, tier) {
+async function verifyLayout(page, tier, withoutLogo = false) {
   const geometry = await page.evaluate(() => {
     const text = document.querySelector('#nombre');
     const primary = document.querySelector('.concept-primary');
@@ -88,7 +89,10 @@ async function verifyLayout(page, tier) {
       heroAction: primary.getBoundingClientRect().bottom <= innerHeight,
       nameFits: lettering.top >= hero.top && lettering.bottom <= hero.bottom && lettering.right <= hero.right,
       description: visible(document.querySelector('#commercialDescription')),
-      logo: visible(document.querySelector('#logoNegocio')),
+      logo: document.querySelector('#logoNegocio').getAttribute('src'),
+      logoVisible: visible(document.querySelector('#logoNegocio')),
+      watermark: document.querySelector('#identityWatermark').getAttribute('src'),
+      cover: document.querySelector('.concept-scene img')?.getAttribute('src'),
       nav: visible(document.querySelector('#publicNavigationTitle')),
       photos: document.querySelectorAll('#galeriaFotos img').length,
     };
@@ -97,10 +101,15 @@ async function verifyLayout(page, tier) {
   assert.equal(geometry.horizontalScroll, false);
   assert.equal(geometry.heroAction, true, 'CTA below viewport: ' + page.url());
   assert.equal(geometry.nameFits, true);
-  assert.equal(geometry.logo, true);
+  const hasLogo = tier !== 'lugar' && !withoutLogo;
+  const hasCover = tier !== 'premium' && !withoutLogo;
+  assert.equal(geometry.logoVisible, hasLogo);
+  assert.equal(geometry.logo, hasLogo ? './media/sample-logo.svg' : '');
+  assert.equal(geometry.watermark, hasLogo ? new URL('./media/sample-logo.svg', page.url()).href : null);
+  assert.equal(geometry.cover, hasCover ? './media/interior.jpg' : undefined);
   assert.equal(geometry.nav, true, 'Navigation is hidden: ' + page.url());
   assert.equal(geometry.description, tier !== 'premium');
-  assert.equal(geometry.photos, tier === 'premium' ? 0 : tier === 'premium-pro' ? 3 : 2);
+  assert.equal(geometry.photos, tier === 'premium' ? 0 : 3);
 }
 
 async function verifyActions(page, hasTouch) {
@@ -148,10 +157,21 @@ async function verifyActions(page, hasTouch) {
 }
 
 try {
+  const dataPattern = /const data = (\{"ok":true,[^\n]+\});/;
   for (const tier of tiers) {
     const stable = await readFile(resolve(output, `estable-${tier}.html`), 'utf8');
-    for (const concept of concepts.slice(1)) {
-      assert.equal(cleanPrototype(await readFile(resolve(output, `${concept}-${tier}.html`), 'utf8')), stable);
+    const stableData = stable.match(dataPattern);
+    const { logo, ...withoutLogo } = JSON.parse(stableData[1]);
+    const variants = concepts.slice(1).map(concept => `${concept}-${tier}`);
+    if (tier !== 'lugar') variants.push(`cinematic-${tier}-sin-logo`);
+    for (const variant of variants) {
+      const clean = cleanPrototype(await readFile(resolve(output, variant + '.html'), 'utf8'));
+      if (tier === 'lugar' || variant.endsWith('-sin-logo')) {
+        assert.deepEqual(JSON.parse(clean.match(dataPattern)[1]), withoutLogo);
+        assert.equal(clean.replace(dataPattern, () => stableData[0]), stable);
+      } else {
+        assert.equal(clean, stable);
+      }
     }
   }
   for (const { name, width, height, hasTouch } of devices) {
@@ -196,6 +216,11 @@ try {
           await verifyActions(page, hasTouch);
         }
       }
+    }
+    for (const plan of ['premium', 'premium-pro']) {
+      await load(page, 'cinematic', plan + '-sin-logo');
+      await verifyLayout(page, plan, true);
+      await page.screenshot({ path: resolve(captures, `${plan}-${name}-cinematic-sin-logo.jpg`), type: 'jpeg', quality: 82 });
     }
     assert.deepEqual(errors, []);
     console.log(`OK ${name} ${width} × ${height}, tres planes y tres versiones`);

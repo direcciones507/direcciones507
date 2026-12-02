@@ -19,9 +19,9 @@ for (const file of ['concept.css', 'concept.js', 'index.html', 'sample-logo.svg'
 }
 
 const variants = [
-  { slug: 'premium', plan: 'Premium', code: 'BUSINESS_PREMIUM', place: false, logo: true, gallery: false },
-  { slug: 'premium-pro', plan: 'Premium Pro', code: 'BUSINESS_PREMIUM_PRO', place: false, logo: true, gallery: true },
-  { slug: 'lugar', plan: 'Lugar', code: 'PLACE', place: true, logo: false, gallery: true },
+  { slug: 'premium', plan: 'Premium', code: 'BUSINESS_PREMIUM', place: false, logo: true, gallery: false, cover: null },
+  { slug: 'premium-pro', plan: 'Premium Pro', code: 'BUSINESS_PREMIUM_PRO', place: false, logo: true, gallery: true, cover: 'interior' },
+  { slug: 'lugar', plan: 'Lugar', code: 'PLACE', place: true, logo: false, gallery: true, cover: 'interior' },
 ] as const;
 
 for (const [index, variant] of variants.entries()) {
@@ -54,23 +54,36 @@ for (const [index, variant] of variants.entries()) {
   const stable = renderNewPublicAddress(fixture);
   writeFileSync(resolve(output, 'estable-' + variant.slug + '.html'), stable);
 
-  const heroDecor = `<div class="concept-scene" aria-hidden="true">${variant.gallery ? '<img src="./media/interior.jpg" alt="" fetchpriority="high">' : ''}
+  const decorate = (concept: string, cover: string | null, hasLogo: boolean) => {
+    const heroDecor = `<div class="concept-scene" aria-hidden="true">${cover ? `<img src="./media/${cover}.jpg" alt="" fetchpriority="high">` : ''}
     <svg class="concept-orbit" viewBox="0 0 620 406" fill="none">
       <ellipse cx="310" cy="203" rx="280" ry="122" transform="rotate(-24 310 203)"/>
       <ellipse class="orbit-trace" cx="310" cy="203" rx="280" ry="122" transform="rotate(-24 310 203)" pathLength="100"/>
     </svg></div>`;
-  const presentation = '<a class="concept-primary" href="#publicNavigationTitle">Cómo llegar</a>';
-  const decorated = stable
-    .replace('</head>', '<link id="microsite-style" rel="stylesheet" href="./concept.css"></head>')
-    .replace('<div class="identity-block">', '<div class="identity-block">' + heroDecor)
-    .replace('<div id="nombre" class="negocio-premium-top-text">—</div>',
-      '<div id="nombre" class="negocio-premium-top-text">—</div>' + presentation)
-    .replace('</body>', '<script id="microsite-presentation" src="./concept.js"></script></body>');
+    const presentation = '<a class="concept-primary" href="#publicNavigationTitle">Cómo llegar</a>';
+    // Adapt only the demo fixture data. CORE's Place fallback and all client scripts stay untouched.
+    const html = hasLogo ? stable : stable.replace(
+      /const data = (\{"ok":true,[^\n]+\});/,
+      (_, json: string) => {
+        const { logo, ...data } = JSON.parse(json);
+        return 'const data = ' + JSON.stringify(data).replaceAll('<', '\\u003c') + ';';
+      },
+    );
+    return html
+      .replace('</head>', '<link id="microsite-style" rel="stylesheet" href="./concept.css"></head>')
+      .replace('<div class="identity-block">', '<div class="identity-block">' + heroDecor)
+      .replace('<div id="nombre" class="negocio-premium-top-text">—</div>',
+        '<div id="nombre" class="negocio-premium-top-text">—</div>' + presentation)
+      .replace('</body>', '<script id="microsite-presentation" src="./concept.js"></script></body>')
+      .replace('<body class="public-card-motion">',
+        `<body class="public-card-motion" data-concept="${concept}" data-demo-plan="${variant.slug}">`);
+  };
 
   for (const concept of ['cinematic', 'editorial']) {
-    const rendered = decorated.replace('<body class="public-card-motion">',
-      `<body class="public-card-motion" data-concept="${concept}" data-demo-plan="${variant.slug}">`);
-    writeFileSync(resolve(output, concept + '-' + variant.slug + '.html'), rendered);
+    writeFileSync(resolve(output, concept + '-' + variant.slug + '.html'), decorate(concept, variant.cover, variant.logo));
+  }
+  if (variant.logo) {
+    writeFileSync(resolve(output, 'cinematic-' + variant.slug + '-sin-logo.html'), decorate('cinematic', null, false));
   }
 }
 

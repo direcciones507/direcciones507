@@ -668,3 +668,14 @@ body.public-card-motion[data-concept] .card .white-sheet .public-lower-layout .p
 .review a { color: var(--pine); text-underline-offset: 4px }
 .review :is(h1,h2) { text-wrap: balance }
 .review :is(.review-videos) { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,320px),1fr)); gap: 24px }
+
+/* A text-led opening needs neither a logo slot nor a substitute photograph. */
+body.public-card-motion[data-concept="cinematic"] .card > .identity-block:not(:has(#logoBox[style*="display: block"], .concept-scene > img)) {
+  align-content: center !important;
+}
+@media (max-width: 680px) {
+  body.public-card-motion[data-concept="cinematic"] .card > .identity-block:not(:has(#logoBox[style*="display: block"], .concept-scene > img)) {
+    min-height: 340px;
+    padding-top: 84px !important;
+  }
+}

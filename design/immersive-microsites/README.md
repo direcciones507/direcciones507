@@ -30,3 +30,7 @@ La galería de CORE exige HTTPS para las imágenes. Las páginas de demo enlazan
 ## Reversión
 
 El índice enlaza las tres páginas estables junto a los seis prototipos. La verificación también retira las adiciones de cada prototipo y compara el resultado byte por byte con su HTML estable. Las adiciones están en este directorio y los archivos generados quedan fuera del checkout.
+
+## Logo y portada
+
+Los prototipos usan como logo únicamente el recurso de muestra registrado como `LOGO` en el fixture. La portada de muestra es un campo independiente, asignado explícitamente en Premium Pro y Lugar. Cuando faltan ambos, Cinematic conserva el nombre, el código y la elipse. La comparación estable mantiene su comportamiento original, incluido el uso de la primera foto como logo en Lugar. Las demos suprimen esa sustitución en sus datos, por lo que esa foto permanece en la galería.

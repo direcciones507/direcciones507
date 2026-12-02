@@ -17,7 +17,7 @@ class Tests(unittest.TestCase):
   self.assertFalse(output["candidates"][0]["publishable"])
   self.assertEqual(output["candidates"][0]["source"],"Overture Maps")
  def test_filters(self):
-  data={"type":"FeatureCollection","features":[f(1),f(1),f(2,name="Residencial A"),f(3,name="Cerrado Bar",kind="bar",status="permanently_closed"),f(4,lon=-81.8),f(5,score=.2)]}
+  data={"type":"FeatureCollection","features":[f(1),f(1),f(2,name="Residencial A"),f(3,name="Cerrado Bar",kind="bar",status="permanently_closed"),f(4,lon=-81.8),f(5,score=.2),f(6,name="Barbería del Centro",kind="beauty_salon")]}
   self.assertEqual(extract(request(REQ),data)["found"],1)
  def test_more_than_100(self):
   req=request({**REQ,"quantity":200})

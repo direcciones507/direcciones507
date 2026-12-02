@@ -61,6 +61,7 @@ async function verifyGallerySize(page) {
     ratio: image.offsetWidth / image.offsetHeight,
     fit: getComputedStyle(image).objectFit,
   }));
+  await active.evaluate(image => Promise.allSettled(image.getAnimations().map(animation => animation.finished)));
   const spacing = await stage.evaluate(gallery => {
     const shell = gallery.parentElement;
     const heading = shell.querySelector('.gallery-heading-row');

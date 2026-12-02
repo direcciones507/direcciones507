@@ -1871,6 +1871,20 @@
 #btnHorario .accordion-icon-left i,.public-lower-layout #btnHorario .accordion-icon-left i{color:#0d9488!important}
 #historicalBusinessStatus{display:block;font-size:11px;font-weight:700;margin-top:4px;color:#64748b}
 #historicalBusinessStatus.is-open{color:#15803d}#historicalBusinessStatus.is-closed{color:#b91c1c}</style>
+<style id="address-qr-poster-style">.address-qr-modal{position:fixed;inset:0;margin:auto;max-width:min(92vw,380px);width:100%;max-height:90vh;overflow:auto;border:1px solid #a8b5c0;border-radius:24px;padding:24px;background:#f8f9fa;color:#10274d;text-align:center;box-shadow:0 30px 90px #10182080}.address-qr-modal::backdrop{background:#101820b3;backdrop-filter:blur(6px)}.address-qr-modal h2{font-size:20px;margin:12px 0}.address-qr-modal p{font-size:13px;margin:8px 0;overflow-wrap:anywhere}.address-qr-modal img{display:block;width:min(65vw,270px);height:auto;max-width:100%;margin:14px auto;background:white;padding:10px;border-radius:16px;image-rendering:pixelated}.address-qr-modal button{cursor:pointer;border:0;font:700 14px system-ui}.address-qr-close{display:block;margin-left:auto;background:#e0e5ed;color:#10274d;border-radius:50%;width:40px;height:40px}.address-qr-print{display:block;width:100%;padding:14px;border-radius:12px;background:#10274d;color:white;margin-top:12px}.address-qr-print:disabled{opacity:.55;cursor:wait}.qr-print-sheet{display:none}.card .white-sheet .double-row-buttons,.card .white-sheet .public-business-info .double-row-buttons,.card .white-sheet .public-lower-layout .double-row-buttons{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:12px!important;align-items:stretch!important}.card .white-sheet .double-row-buttons>#btnQR,.card .white-sheet .double-row-buttons>#btnStats{width:100%!important;min-width:0;min-height:80px;order:0!important;margin:0!important;box-sizing:border-box}.card .white-sheet .double-row-buttons>#qrSection{display:none!important}.card .white-sheet .double-row-buttons>#btnQR .accordion-value,.card .white-sheet .double-row-buttons>#btnStats .accordion-value{white-space:normal;overflow-wrap:anywhere}.card .white-sheet .double-row-buttons>#btnQR .accordion-icon-left i{color:#2563eb!important}@media print{
+ @page{size:letter;margin:0}
+ html,body{width:215.9mm!important;height:279.4mm!important;margin:0!important;padding:0!important;background:white!important}
+ body{display:block!important;min-height:0!important;overflow:visible!important}body>*:not(.qr-print-sheet){display:none!important}
+ .qr-print-sheet{display:flex!important;position:relative;box-sizing:border-box;width:215.9mm;height:279.4mm;padding:17mm 15mm 18mm;flex-direction:column;align-items:center;text-align:center;overflow:hidden;background:linear-gradient(135deg,#eef1f6 0%,#fff 19%,#fff 79%,#edf0f5 100%);color:#10274d!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+ .qr-print-sheet::before,.qr-print-sheet::after{content:"";position:absolute;width:110mm;height:110mm;border:1mm solid #dfe4ed;border-radius:50%;pointer-events:none}
+ .qr-print-sheet::before{top:-75mm;left:-65mm}.qr-print-sheet::after{bottom:-75mm;right:-65mm}
+ .qr-poster-brand{position:absolute;right:15mm;top:12mm;font:700 12pt 'Montserrat','Arial',sans-serif;color:#10274d}
+ .qr-print-sheet h2{margin:39mm 0 10mm!important;font:700 30pt/1.18 'Montserrat','Arial',sans-serif!important;color:#10274d;overflow-wrap:anywhere;max-width:100%}
+ .qr-poster-prompt{font:500 16pt/1.4 'Montserrat','Arial',sans-serif!important;color:#30415c!important;max-width:150mm;margin:0 0 13mm!important}
+ .qr-poster-frame{background:white;border-radius:8mm;padding:8mm;box-shadow:0 3mm 10mm #10274d20}
+ .qr-poster-frame img{display:block;width:110mm!important;height:110mm!important;object-fit:contain;image-rendering:pixelated}
+ .qr-print-sheet footer{margin-top:auto;width:150mm;border-top:.3mm solid #a9b1bd;padding-top:7mm;font:600 11pt 'Montserrat','Arial',sans-serif;color:#10274d}
+}</style>
 </head>
 
 <body>
@@ -2094,7 +2108,7 @@
 (() => {
   const mobile = matchMedia('(max-width: 767px)');
   const sheet = document.querySelector('.white-sheet');
-  const ids = ['.main-nav-grid', '.actions-triple-row', '#redes-container', '.double-row-buttons', '#btnHorario', '#codigoPostalContainer', '#btnRef'];
+  const ids = ['.main-nav-grid', '.actions-triple-row', '#redes-container', '#btnHorario', '#btnRef', '#codigoPostalContainer', '.double-row-buttons'];
   const slots = ids.map(selector => {
     const node = document.querySelector(selector);
     const anchor = document.createComment('responsive presentation slot');
@@ -2151,27 +2165,7 @@ document.addEventListener('DOMContentLoaded',()=>{
   place();
   phone.addEventListener('change',place);
 });
-document.addEventListener('DOMContentLoaded',()=>{
-  const mobile=matchMedia('(min-width:0px)');
-  const postal=document.getElementById('codigoPostalContainer');
-  const qr=document.getElementById('btnQR');
-  if(!postal||!qr)return;
-  const postalSlot=document.createComment('postal slot');
-  const qrSlot=document.createComment('QR slot');
-  postal.before(postalSlot);qr.before(qrSlot);
-  const row=document.createElement('div');row.className='premium-qr-postal-row';
-  const arrange=()=>{
-    if(mobile.matches){
-      qr.closest('.double-row-buttons').before(row);
-      row.append(qr,postal);
-    }else{
-      qrSlot.after(qr);
-      postalSlot.after(postal);
-      row.remove();
-    }
-  };
-  arrange();mobile.addEventListener('change',arrange);
-});
+
 </script>
 <script>
 
@@ -2259,11 +2253,7 @@ document.addEventListener('DOMContentLoaded', function(){
   document.getElementById('btnWhats').addEventListener('click', () => registrarClic('aviso'));
   document.getElementById('btnShare').addEventListener('click', () => registrarClic('share'));
 
-  document.getElementById('btnQR').addEventListener('click', function(){
-    const box = document.getElementById('qrSection');
-    box.style.display = box.style.display === 'block' ? 'none' : 'block';
-    this.classList.toggle('active');
-  });
+
 
   document.getElementById('btnShare').addEventListener('click', async function(){
     if(navigator.share){
@@ -2611,5 +2601,7 @@ document.addEventListener('DOMContentLoaded',()=>{
 });
 </script>
 
-</body>
+<dialog id="addressQrModal" class="address-qr-modal" aria-labelledby="addressQrHeading"><button type="button" class="address-qr-close" aria-label="Cerrar código QR">✕</button><h2 id="addressQrHeading">Tu dirección, a un escaneo</h2><p>Escanea para conocer la ubicación</p><img id="addressQrPreview" alt="Código QR de la dirección"><p id="addressQrUrl"></p><button type="button" class="address-qr-print" disabled>Imprimir cartel QR</button></dialog><section class="qr-print-sheet" id="addressQrPoster" aria-hidden="true"><div class="qr-poster-brand"></div><h2></h2><p class="qr-poster-prompt">Escanea para ver la ubicación de este negocio</p><div class="qr-poster-frame"><img alt="Código QR para imprimir"></div><footer></footer></section><script id="address-qr-poster-script">(()=>{const start=()=>{const trigger=document.getElementById('btnQR'),modal=document.getElementById('addressQrModal'),poster=document.getElementById('addressQrPoster');if(!trigger||!modal||!poster)return;const preview=modal.querySelector('img'),image=poster.querySelector('img'),print=modal.querySelector('.address-qr-print');let current='';
+trigger.addEventListener('click',e=>{if(trigger.hidden||getComputedStyle(trigger).display==='none')return;e.preventDefault();const canonical=document.querySelector('link[rel="canonical"]')?.href;let url;try{url=new URL(canonical||location.href);if(url.protocol!=='https:'||!['direcciones507.com','direcciones.lat'].includes(url.hostname))return;}catch{return;}const brand=url.hostname==='direcciones.lat'?'Direcciones LATAM':'Direcciones507';poster.querySelector('.qr-poster-brand').textContent=brand;poster.querySelector('footer').textContent='www.'+url.hostname;poster.querySelector('h2').textContent=document.getElementById('nombre')?.textContent?.trim()||document.title;modal.querySelector('#addressQrUrl').textContent=url.href;const qr='https://api.qrserver.com/v1/create-qr-code/?size=700x700&data='+encodeURIComponent(url.href);if(current!==qr){current=qr;print.disabled=true;preview.src=qr;image.onload=()=>{print.disabled=false};image.onerror=()=>{print.disabled=true};image.src=qr;if(image.complete&&image.naturalWidth)print.disabled=false;}modal.showModal();},true);
+modal.querySelector('.address-qr-close').addEventListener('click',()=>modal.close());modal.addEventListener('click',e=>{if(e.target===modal)modal.close()});print.addEventListener('click',()=>{if(image.complete&&image.naturalWidth)window.print()});};if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start);else start();})();</script></body>
 </html>

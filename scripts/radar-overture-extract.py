@@ -60,7 +60,7 @@ def category(name, tax):
     if re.search(r"\bresidencial\b|\bresidential\b|\bplaza\b|\bmall\b", name.casefold()):
         return None
     for kind in ("nightclub", "karaoke", "bar", "fonda", "lounge", "restaurant", "cafe", "bakery"):
-        if any(word in haystack for word in KEYWORDS[kind]):
+        if any(re.search(r"(?<![a-z0-9])" + re.escape(word) + r"(?![a-z0-9])", haystack) for word in KEYWORDS[kind]):
             return kind
     return None
 

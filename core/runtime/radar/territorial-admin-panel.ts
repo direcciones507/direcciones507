@@ -1,9 +1,9 @@
 /** Private, authenticated CORE ADMIN review page. No external scripts or automatic publication. */
 export function renderRadarTerritorialAdminPanel(nonce:string):string {
  const key=nonce.replace(/[^a-f0-9]/gi,'');
- return \`<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+ return `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
  <meta name="robots" content="noindex,nofollow"><title>Revisión territorial | Radar ADMIN</title>
- <style nonce="\${key}">
+ <style nonce="${key}">
  :root{color-scheme:dark;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#0b111c;color:#eef3ff}
  *{box-sizing:border-box}body{margin:0;padding:24px;min-height:100vh;background:radial-gradient(ellipse at top left,#162b37,#0b111c 60%)}
  main{max-width:1100px;margin:0 auto}a{color:#88d8fa}h1{margin:5px 0 10px;font-size:clamp(1.5rem,4vw,2.4rem);letter-spacing:-.04em}
@@ -25,7 +25,7 @@ export function renderRadarTerritorialAdminPanel(nonce:string):string {
  <div class="head"><div><div class="eyebrow">Radar · Dirección territorial</div><h1>Negocios pendientes de revisión</h1><p class="muted">Comprueba el negocio y su pin antes de publicarlo. Ningún candidato se publica por una búsqueda automática.</p></div><button id="refresh" type="button">Actualizar lista</button></div>
  <div class="stats"><div class="stat"><strong id="count">...</strong><small>Por revisar</small></div><div class="stat"><strong id="budget">...</strong><small>Búsquedas reservadas este mes / 700</small></div></div>
  <div class="message" role="status" id="status"></div><section id="list" class="grid" aria-label="Candidatos territoriales"></section>
- </main><script nonce="\${key}">
+ </main><script nonce="${key}">
  (function(){
  'use strict';
  const api='/v1/admin/radar',list=document.getElementById('list'),status=document.getElementById('status');
@@ -77,5 +77,5 @@ export function renderRadarTerritorialAdminPanel(nonce:string):string {
  }
  document.getElementById('refresh').onclick=refresh;void refresh();
  })();
- </script></body></html>\`;
+ </script></body></html>`;
 }

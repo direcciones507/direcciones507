@@ -642,7 +642,8 @@ export function renderNewPublicAddress(record:NonNullable<Awaited<ReturnType<typ
   // Presentation only for new public BUSINESS/PLACE cards; legacy and private pages stay unchanged.
   if(!record.extras.historical && (record.type==='BUSINESS'||record.type==='PLACE'))template=continuousGallery(publicCardPresentation(template));
   const card=record.extras.historical?applyHistoricalCardFix(template):template;
-  return ['BUSINESS','PLACE','RESIDENTIAL'].includes(record.type)?applyAddressQrPoster(card,record.extras.historical):card;
+  const withQr=['BUSINESS','PLACE','RESIDENTIAL'].includes(record.type)?applyAddressQrPoster(card,record.extras.historical):card;
+  return record.extras.historical?continuousGallery(withQr):withQr;
 }
 
 /** Route only known country namespaces; no commerce activation implied. */

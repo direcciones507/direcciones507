@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import sharp from 'sharp';
 import { applyHistoricalCardFix } from './historical-card';
 import { applyAddressQrPoster } from './address-qr-poster';
+import { continuousGallery } from './continuous-gallery';
 import { validateRequestDraft } from './request-validation';
 import { PLANES_AUTHORITY } from './scripts/integration-preflight';
 
@@ -68,7 +69,7 @@ export async function verifyMigrationBridge(row:any,http:typeof fetch=fetch) {
   const page=await boundedHistoricalRead(row.request_data.migration.originalUrl,http,512000);
   const actual=page.bytes.toString('utf8');
   // Accept only the two complete deterministic artifacts. Old cutovers remain valid for rollback/republication.
-  const valid=[true,false].some(preview=>[true,false].some(cardFix=>[true,false].some(qrPoster=>snapshotHash(actual)===snapshotHash(renderCommercialBridge(row.legacy_payload,row.id,row.legacy_payload.coreOrigin,preview,cardFix,qrPoster)))));
+  const valid=[true,false].some(preview=>[true,false].some(cardFix=>[true,false].some(qrPoster=>[true,false].some(viewer=>snapshotHash(actual)===snapshotHash(renderCommercialBridge(row.legacy_payload,row.id,row.legacy_payload.coreOrigin,preview,cardFix,qrPoster,viewer))))));
   if(!page.type.includes('text/html')||!actual.includes(expected)||!valid)throw Error('MIGRATION_BRIDGE_NOT_VERIFIED');
 }
 export async function verifyHistoricalCodePresent(code:string,http:typeof fetch=fetch) {
@@ -84,7 +85,7 @@ export async function verifyHistoricalCodePresent(code:string,http:typeof fetch=
  * Until PostgreSQL is ACTIVE (or after rollback), the same public URL uses PLANES.
  * Generating this HTML neither deploys Pages nor modifies PLANES/Excel.
  */
-export function renderCommercialBridge(snapshot:any,id:string,coreOrigin:string,preview=true,cardFix=true,qrPoster=true) {
+export function renderCommercialBridge(snapshot:any,id:string,coreOrigin:string,preview=true,cardFix=true,qrPoster=true,viewer=true) {
   validateHistoricalSnapshot(snapshot);const origin=new URL(coreOrigin);
   if(origin.origin!==new URL(snapshot.coreOrigin).origin||origin.protocol!=='https:'||origin.username||origin.password||origin.port||origin.pathname!=='/'||origin.search||origin.hash)throw Error('INVALID_PUBLIC_ORIGIN');
   let template=readFileSync(new URL('../../ad507.template.html',import.meta.url),'utf8');
@@ -101,7 +102,8 @@ export function renderCommercialBridge(snapshot:any,id:string,coreOrigin:string,
   if(!template.includes(original))throw Error('PUBLIC_TEMPLATE_CHANGED');
   const bridge=migrationMarker(id,snapshotHash(snapshot))+'\n'+template.replace(original,transport);
   const card=cardFix?applyHistoricalCardFix(bridge):bridge;
-  return qrPoster?applyAddressQrPoster(card,true):card;
+  const withQr=qrPoster?applyAddressQrPoster(card,true):card;
+  return viewer?continuousGallery(withQr):withQr;
 }
 
 

@@ -36,8 +36,8 @@ export function validateHistoricalSnapshot(raw:any) {
   // PostgreSQL coordinates have six decimals: reject loss, never silently round history.
   for(const n of [raw.latitude,raw.longitude])if(Math.abs(n*1e6-Math.round(n*1e6))>0.00001)throw Error('INVALID_HISTORICAL_COORDINATES');
   const socials:Record<string,string>={};for(const [key,url]of Object.entries(raw.socials??{})){
-    if(!['instagram','facebook','tiktok'].includes(key)||typeof url!=='string'||url.length>300)throw Error('INVALID_SOCIAL_URL');
-    const s=new URL(url);if(s.protocol!=='https:'||s.username||s.password||s.port||![key+'.com','www.'+key+'.com'].includes(s.hostname))throw Error('INVALID_SOCIAL_URL');socials[key]=url;
+    if(!['instagram','facebook','tiktok','web'].includes(key)||typeof url!=='string'||url.length>300)throw Error('INVALID_SOCIAL_URL');
+    const s=new URL(url);if(s.protocol!=='https:'||s.username||s.password||s.port||(key==='web'?!/^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,63}$/i.test(s.hostname):![key+'.com','www.'+key+'.com'].includes(s.hostname)))throw Error('INVALID_SOCIAL_URL');socials[key]=url;
   }
   return {...data,socials,media:{logos,placePhotos:raw.type==='PLACE'?photos:0,galleryPhotos:raw.type==='PLACE'?0:photos}};
 }
@@ -69,7 +69,7 @@ export async function verifyMigrationBridge(row:any,http:typeof fetch=fetch) {
   const page=await boundedHistoricalRead(row.request_data.migration.originalUrl,http,512000);
   const actual=page.bytes.toString('utf8');
   // Accept only the two complete deterministic artifacts. Old cutovers remain valid for rollback/republication.
-  const valid=[true,false].some(preview=>[true,false].some(cardFix=>[true,false].some(qrPoster=>[true,false].some(viewer=>snapshotHash(actual)===snapshotHash(renderCommercialBridge(row.legacy_payload,row.id,row.legacy_payload.coreOrigin,preview,cardFix,qrPoster,viewer))))));
+  const valid=[true,false].some(preview=>[true,false].some(cardFix=>[true,false].some(qrPoster=>[true,false].some(viewer=>[true,false].some(minimal=>snapshotHash(actual)===snapshotHash(renderCommercialBridge(row.legacy_payload,row.id,row.legacy_payload.coreOrigin,preview,cardFix,qrPoster,viewer,minimal)))))));
   if(!page.type.includes('text/html')||!actual.includes(expected)||!valid)throw Error('MIGRATION_BRIDGE_NOT_VERIFIED');
 }
 export async function verifyHistoricalCodePresent(code:string,http:typeof fetch=fetch) {
@@ -85,7 +85,7 @@ export async function verifyHistoricalCodePresent(code:string,http:typeof fetch=
  * Until PostgreSQL is ACTIVE (or after rollback), the same public URL uses PLANES.
  * Generating this HTML neither deploys Pages nor modifies PLANES/Excel.
  */
-export function renderCommercialBridge(snapshot:any,id:string,coreOrigin:string,preview=true,cardFix=true,qrPoster=true,viewer=true) {
+export function renderCommercialBridge(snapshot:any,id:string,coreOrigin:string,preview=true,cardFix=true,qrPoster=true,viewer=true,minimal=true) {
   validateHistoricalSnapshot(snapshot);const origin=new URL(coreOrigin);
   if(origin.origin!==new URL(snapshot.coreOrigin).origin||origin.protocol!=='https:'||origin.username||origin.password||origin.port||origin.pathname!=='/'||origin.search||origin.hash)throw Error('INVALID_PUBLIC_ORIGIN');
   let template=readFileSync(new URL('../../ad507.template.html',import.meta.url),'utf8');
@@ -103,7 +103,7 @@ export function renderCommercialBridge(snapshot:any,id:string,coreOrigin:string,
   const bridge=migrationMarker(id,snapshotHash(snapshot))+'\n'+template.replace(original,transport);
   const card=cardFix?applyHistoricalCardFix(bridge):bridge;
   const withQr=qrPoster?applyAddressQrPoster(card,true):card;
-  return viewer?continuousGallery(withQr):withQr;
+  return viewer?continuousGallery(withQr,minimal):withQr;
 }
 
 

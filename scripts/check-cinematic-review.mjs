@@ -41,6 +41,8 @@ async function load(page, concept, tier) {
   if (concept !== 'classic') await page.locator('body.cinematic-ready').waitFor();
   const logo = page.locator('#logoNegocio');
   if (await logo.isVisible()) await logo.evaluate(image => image.decode());
+  const cover = page.locator('.concept-scene img');
+  if (await cover.count()) await cover.evaluate(image => image.decode());
   await page.evaluate(() => document.fonts.ready);
 }
 
@@ -122,6 +124,12 @@ async function verifyActions(page, hasTouch) {
   assert.equal(await page.locator('.concept-primary').evaluate(node => node.matches(':focus-visible')), true);
   await page.keyboard.press('Enter');
   assert.equal(new URL(page.url()).hash, '#publicNavigationTitle');
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'share', { configurable: true, value: async data => { window.reviewShared = data; } });
+  });
+  await page.locator('#btnShare').click();
+  assert.equal(await page.evaluate(() => window.reviewShared?.url),
+    await page.locator('link[rel="canonical"]').getAttribute('href'));
   await page.locator('#btnQR').click();
   const qrDialog = page.locator('#addressQrModal[open]');
   await qrDialog.waitFor();
@@ -187,7 +195,10 @@ try {
           assert.deepEqual(await links(page), originalLinks);
           if (gallery) assert.deepEqual(await galleryMetrics(page), originalGallery);
         }
-        await page.evaluate(() => scrollTo(0, 0));
+        await page.evaluate(() => {
+          scrollTo(0, 0);
+          return new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        });
         await page.screenshot({ path: resolve(captures, `${tier}-${name}-${concept}.jpg`), type: 'jpeg', quality: 82 });
         if (concept === 'cinematic' && tier === 'premium-pro' && ['escritorio', 'telefono'].includes(name)) {
           await verifyActions(page, hasTouch);

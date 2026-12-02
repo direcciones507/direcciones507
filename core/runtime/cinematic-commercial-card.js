@@ -8,7 +8,20 @@
   const socials = document.querySelector('.public-social-section');
   const detailSelectors = ['#btnHorario', '.place-qr-reference-pair', '#btnRef', '.premium-qr-postal-row', '.double-row-buttons'];
   const gallery = document.querySelector('#premiumGalleryContainer');
+  const galleryStage = gallery.querySelector('#galeriaFotos');
   let pendingFrame;
+
+  function sizeGallery() {
+    const activePhoto = galleryStage.querySelector('img[tabindex="0"]');
+    if (!activePhoto?.offsetHeight) return;
+    galleryStage.style.setProperty('--cinematic-gallery-height', (activePhoto.offsetHeight + 24) + 'px');
+  }
+
+  galleryStage.addEventListener('load', sizeGallery, true);
+  new MutationObserver(sizeGallery).observe(galleryStage, {
+    childList: true, subtree: true, attributes: true, attributeFilter: ['tabindex']
+  });
+  new ResizeObserver(sizeGallery).observe(galleryStage);
 
   function arrangeSections() {
     navigation.append(document.querySelector('.main-nav-grid'));
@@ -21,6 +34,7 @@
 
   function startPresentation() {
     arrangeSections();
+    sizeGallery();
     document.body.classList.add('cinematic-ready');
   }
 

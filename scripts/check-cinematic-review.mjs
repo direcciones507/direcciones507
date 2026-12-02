@@ -12,7 +12,8 @@ const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PAT
 const tiers = ['premium', 'premium-pro', 'premium-sin-logo', 'premium-pro-sin-logo', 'premium-pro-sin-fotos', 'lugar'];
 const styles = ['classic', 'cinematic'];
 const devices = [
-  { name: 'telefono', width: 390, height: 844, hasTouch: true },
+  { name: 'android', width: 360, height: 800, hasTouch: true },
+  { name: 'iphone', width: 390, height: 844, hasTouch: true },
   { name: 'tableta-vertical', width: 820, height: 1180, hasTouch: true },
   { name: 'tableta-horizontal', width: 1180, height: 820, hasTouch: true },
   { name: 'escritorio', width: 1440, height: 900, hasTouch: false },
@@ -46,16 +47,36 @@ async function load(page, concept, tier) {
   await page.evaluate(() => document.fonts.ready);
 }
 
-async function galleryMetrics(page) {
-  await page.locator('#galeriaFotos').scrollIntoViewIfNeeded();
-  await page.waitForFunction(() => document.querySelector('#premiumGalleryContainer').classList.contains('pcm-visible'));
-  return page.locator('#galeriaFotos').evaluate(stage => {
-    const images = [...stage.querySelectorAll('img')].map(image => {
-      const css = getComputedStyle(image);
-      return [image.offsetWidth, image.offsetHeight, css.objectFit, css.borderRadius, css.transform, css.transition];
-    });
-    return [stage.offsetWidth, stage.offsetHeight, images];
+async function verifyGallerySize(page) {
+  const stage = page.locator('#galeriaFotos');
+  const active = stage.locator('img[tabindex="0"]');
+  await active.evaluate(image => image.decode());
+  await page.waitForFunction(() => {
+    const gallery = document.querySelector('#galeriaFotos');
+    const image = gallery.querySelector('img[tabindex="0"]');
+    return image?.offsetHeight > 0 && Math.abs(gallery.offsetHeight - image.offsetHeight - 24) <= 1;
   });
+  const { naturalRatio, ratio, fit } = await active.evaluate(image => ({
+    naturalRatio: image.naturalWidth / image.naturalHeight,
+    ratio: image.offsetWidth / image.offsetHeight,
+    fit: getComputedStyle(image).objectFit,
+  }));
+  assert.equal(fit, 'contain');
+  assert.ok(Math.abs(ratio / naturalRatio - 1) < 0.025);
+}
+
+async function swipeLeft(page, target) {
+  await target.scrollIntoViewIfNeeded();
+  const rect = await target.boundingBox();
+  const cdp = await page.context().newCDPSession(page);
+  const x = rect.x + rect.width / 2;
+  const y = rect.y + rect.height / 2;
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+  for (const distance of [20, 45, 75, 100]) {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x - distance, y }] });
+  }
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await cdp.detach();
 }
 
 async function links(page) {
@@ -120,6 +141,19 @@ async function verifyLayout(page, tier) {
 }
 
 async function verifyActions(page, hasTouch) {
+  const stage = page.locator('#galeriaFotos');
+  // Vary only the gallery media, leaving the commercial cover fixture intact.
+  await stage.locator('img').evaluateAll(async images => {
+    const dimensions = [[960, 540], [540, 960], [720, 720]];
+    await Promise.all(images.map((image, i) => {
+      const [width, height] = dimensions[i];
+      const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + width +
+        '" height="' + height + '"><rect width="100%" height="100%" fill="#345"/></svg>';
+      image.src = 'data:image/svg+xml,' + encodeURIComponent(svg);
+      return image.decode();
+    }));
+  });
+  await verifyGallerySize(page);
   await page.locator('.concept-primary').focus();
   assert.equal(await page.locator('.concept-primary').evaluate(node => node.matches(':focus-visible')), true);
   await page.keyboard.press('Enter');
@@ -141,31 +175,40 @@ async function verifyActions(page, hasTouch) {
   await qrDialog.getByRole('button', { name: 'Cerrar código QR' }).click();
   await page.getByRole('button', { name: 'Fotografía siguiente', exact: true }).click();
   assert.equal(await page.locator('.premium-gallery-dot[aria-current="true"]').getAttribute('aria-label'), 'Ver fotografía 2');
+  await verifyGallerySize(page);
   if (hasTouch) {
-    const active = page.locator('#galeriaFotos img[tabindex="0"]');
-    await active.scrollIntoViewIfNeeded();
-    const rect = await active.boundingBox();
-    const cdp = await page.context().newCDPSession(page);
-    const x = rect.x + rect.width / 2;
-    const y = rect.y + rect.height / 2;
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
-    for (const distance of [20, 45, 75, 100]) {
-      await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x - distance, y }] });
-    }
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await swipeLeft(page, page.locator('#galeriaFotos img[tabindex="0"]'));
   } else {
     await page.locator('#galeriaFotos img[tabindex="0"]').focus();
     await page.keyboard.press('ArrowRight');
   }
   await page.locator('.premium-gallery-dot[aria-current="true"][aria-label="Ver fotografía 3"]').waitFor();
+  await verifyGallerySize(page);
   const active = page.locator('#galeriaFotos img[tabindex="0"]');
   await active.click();
   const viewer = page.locator('#continuousGallery[open]');
   await viewer.waitFor();
   assert.equal(await viewer.locator('.cg-count').textContent(), '3 / 3');
-  await viewer.getByRole('button', { name: 'Foto siguiente' }).click();
+  const next = viewer.locator('.cg-next');
+  if (hasTouch) {
+    assert.equal(await next.isVisible(), false);
+    await swipeLeft(page, viewer.locator('.cg-image'));
+  } else {
+    await viewer.locator('.cg-stage').hover();
+    await next.click();
+  }
   assert.equal(await viewer.locator('.cg-count').textContent(), '1 / 3');
-  await page.keyboard.press('Escape');
+  if (hasTouch) await viewer.getByRole('button', { name: 'Cerrar visor de fotografías' }).click();
+  else {
+    await page.keyboard.press('ArrowLeft');
+    assert.equal(await viewer.locator('.cg-count').textContent(), '3 / 3');
+    await page.keyboard.press('Escape');
+  }
+  await viewer.waitFor({ state: 'hidden' });
+  await active.click();
+  await viewer.waitFor();
+  assert.equal(await viewer.locator('.cg-image').evaluate(image => getComputedStyle(image).objectFit), 'contain');
+  await viewer.locator('.cg-stage').click({ position: { x: 2, y: 20 } });
   await viewer.waitFor({ state: 'hidden' });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   assert.equal(await page.locator('.orbit-trace').evaluate(el => getComputedStyle(el).animationName), 'none');
@@ -175,7 +218,7 @@ async function verifyActions(page, hasTouch) {
 
 try {
   for (const { name, width, height, hasTouch } of devices) {
-    const context = await browser.newContext({ viewport: { width, height }, hasTouch });
+    const context = await browser.newContext({ viewport: { width, height }, hasTouch, isMobile: hasTouch });
     await installRoutes(context);
     const page = await context.newPage();
     page.setDefaultTimeout(8000);
@@ -183,24 +226,22 @@ try {
     page.on('pageerror', error => errors.push(error.message));
     for (const tier of tiers) {
       let originalLinks;
-      let originalGallery;
       for (const concept of styles) {
         await load(page, concept, tier);
-        const gallery = tier === 'premium-pro' || tier === 'premium-pro-sin-logo';
+        const gallery = ['premium-pro', 'premium-pro-sin-logo', 'lugar'].includes(tier);
         if (concept === 'classic') {
           originalLinks = await links(page);
-          if (gallery) originalGallery = await galleryMetrics(page);
         } else {
           await verifyLayout(page, tier);
           assert.deepEqual(await links(page), originalLinks);
-          if (gallery) assert.deepEqual(await galleryMetrics(page), originalGallery);
+          if (gallery) await verifyGallerySize(page);
         }
         await page.evaluate(() => {
           scrollTo(0, 0);
           return new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
         });
         await page.screenshot({ path: resolve(captures, `${tier}-${name}-${concept}.jpg`), type: 'jpeg', quality: 82 });
-        if (concept === 'cinematic' && tier === 'premium-pro' && ['escritorio', 'telefono'].includes(name)) {
+        if (concept === 'cinematic' && tier === 'premium-pro') {
           await verifyActions(page, hasTouch);
         }
       }

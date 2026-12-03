@@ -11,14 +11,13 @@ export function renderBusinessContent(html: string, content: ReturnType<typeof p
   const offers = content.offers;
   const offersAction = offers.length ? `<a class="${button}" href="#business-offers">Ofertas</a>` : '';
   const actions = `<nav class="business-content-actions" aria-label="Acciones comerciales">${menuAction}${offersAction}</nav>`;
-  const name = '<div id="nombre" class="negocio-premium-top-text">—</div>';
-  html = html.replace(name, () => name + actions);
+  html = html.replace(/<div class="identity-block"[^>]*>[\s\S]*?<div id="nombre"[^>]*>[\s\S]*?<\/div>/, identity => identity + actions);
   if (offers.length) {
     const items = offers.map(offer => `<article><h3>${esc(offer.title)}</h3><p>${esc(offer.description)}</p>
       <a href="${esc(offer.image)}" target="_blank" rel="noopener" data-business-image aria-label="Ampliar imagen de ${esc(offer.title)}">
         <img loading="lazy" decoding="async" src="${esc(offer.image)}" alt="">
       </a></article>`).join('');
-    html = html.replace('<div class="white-sheet">', () => `<div class="white-sheet">
+    html = html.replace(/<div class="white-sheet"[^>]*>/, sheet => `${sheet}
       <section id="business-offers" tabindex="-1" hidden aria-labelledby="business-offers-title">
         <h2 class="public-lower-title" id="business-offers-title">Ofertas</h2>
         <div class="business-offers-grid">${items}</div>

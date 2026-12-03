@@ -1,0 +1,54 @@
+.business-content-editor {
+  color: #17345f;
+  color-scheme: light;
+}
+.business-content-editor [data-fields] {
+  display: grid;
+  gap: 12px;
+}
+.business-content-editor details {
+  background: #f8fbff;
+  color: #17345f;
+  border: 1px solid #a8b9cf;
+  border-radius: 12px;
+  padding: 14px;
+  min-width: 0;
+}
+.business-content-editor summary {
+  font-weight: 750;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.business-content-editor fieldset {
+  border: 0;
+  margin: 12px 0 0;
+  padding: 0;
+  min-width: 0;
+}
+.business-content-editor :is(label, legend) {
+  color: #17345f;
+  font-weight: 700;
+}
+.business-content-editor :is(input, textarea, select) {
+  background: #fff;
+  color: #12213a;
+  border: 1px solid #8298b3;
+  max-width: 100%;
+}
+.business-content-editor input[type="file"]::file-selector-button {
+  color: #17345f;
+  background: #e8eef8;
+  border: 1px solid #8298b3;
+  border-radius: 8px;
+  padding: 8px;
+}
+.business-content-editor :is(input, textarea, select, summary):focus-visible {
+  outline: 3px solid #0b57d0;
+  outline-offset: 2px;
+}
+.business-content-editor :is(input, textarea, select):user-invalid {
+  border-color: #b42318;
+}
+.business-content-editor .muted { color: #475569 }
+.business-content-editor .business-form-error { color: #a11b12 }
+.business-content-editor .business-form-error:empty { display: none }

@@ -116,8 +116,13 @@ async function verifyLayout(page, tier) {
     range.selectNodeContents(text);
     const lettering = range.getBoundingClientRect();
     const hero = text.closest('.identity-block').getBoundingClientRect();
+    const description = document.querySelector('#commercialDescription').getBoundingClientRect();
+    const gallery = document.querySelector('#premiumGalleryContainer').getBoundingClientRect();
+    const wideLayout = matchMedia('(min-width: 900px) and (orientation: landscape)').matches;
     return {
       outside,
+      wideLayout,
+      descriptionBesideGallery: description.right <= gallery.left && description.bottom > gallery.top,
       horizontalScroll: document.documentElement.scrollWidth > innerWidth,
       heroAction: primary.getBoundingClientRect().bottom <= innerHeight,
       nameFits: lettering.top >= hero.top && lettering.bottom <= hero.bottom && lettering.right <= hero.right,
@@ -156,6 +161,9 @@ async function verifyLayout(page, tier) {
   assert.equal(geometry.social, tier !== 'lugar');
   assert.equal(geometry.description, tier.startsWith('premium-pro') || tier === 'lugar');
   assert.equal(geometry.photos, hasCover ? 3 : 0);
+  if (geometry.description && geometry.photos) {
+    assert.equal(geometry.descriptionBesideGallery, geometry.wideLayout && tier !== 'lugar', page.url());
+  }
 }
 
 async function verifyMotion(page, tier, device) {

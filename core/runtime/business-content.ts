@@ -25,7 +25,7 @@ function httpsLink(value: string) {
     const url = new URL(value);
     if (url.protocol === 'https:' && !url.username && !url.password && url.href.length <= 2048) return url.href;
   } catch {}
-  throw Error('INVALID_CONTENT');
+  throw Error('INVALID_LINK');
 }
 
 export function offerExpiry(date: string) {
@@ -58,7 +58,7 @@ async function r2Request(context: Context, address: string, asset: Asset, method
   const response = await (context.fetch ?? fetch)(signed.url, {
     method, headers: signed.headers, redirect: 'error', signal: AbortSignal.timeout(8000),
     ...(method === 'PUT' ? { body: Buffer.from(bytes) } : {}),
-  });
+  }).catch(() => { throw Error('STORAGE_UNAVAILABLE'); });
   if (!response.ok && !(method === 'DELETE' && response.status === 404)) throw Error('STORAGE_UNAVAILABLE');
   return response;
 }
@@ -73,19 +73,21 @@ async function prepare(file: File, allowPdf: boolean) {
   if (!file.size || file.size > MAX_FILE) throw Error('INVALID_FILE');
   const bytes = new Uint8Array(await file.arrayBuffer());
   const id = crypto.randomUUID();
-  if (allowPdf && file.type === 'application/pdf') {
+  const generic = !file.type || file.type === 'application/octet-stream';
+  if (allowPdf && (file.type === 'application/pdf' || generic && /\.pdf$/i.test(file.name))) {
     const pdf = Buffer.from(bytes);
     const trailer = /startxref\s+(\d+)\s+%%EOF\s*$/.exec(pdf.subarray(-2048).toString());
     const xref = Number(trailer?.[1]);
     if (!/^%PDF-(?:1\.[0-7]|2\.0)[\r\n]/.test(pdf.subarray(0, 16).toString()) ||
         !Number.isSafeInteger(xref) || xref < 9 || xref >= pdf.length ||
-        !/^(?:xref\s|\d+\s+\d+\s+obj\b)/.test(pdf.subarray(xref, xref + 64).toString())) throw Error('INVALID_FILE');
+        !/^(?:xref\s|\d+\s+\d+\s+obj\b)/.test(pdf.subarray(xref, xref + 64).toString())) throw Error('INVALID_PDF');
     return { asset: { id, mime: 'application/pdf' } satisfies Asset, bytes };
   }
   try {
-    const normalized = await optimizeRequestImage(bytes, file.type);
+    const mime = generic ? ({ jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp' } as Record<string, string>)[file.name.split('.').pop()!.toLowerCase()] : file.type;
+    const normalized = await optimizeRequestImage(bytes, mime ?? '');
     return { asset: { id, mime: 'image/webp' } satisfies Asset, bytes: new Uint8Array(normalized.bytes) };
-  } catch { throw Error('INVALID_FILE'); }
+  } catch { throw Error('INVALID_IMAGE'); }
 }
 
 const publishedBusiness = `a.source='USER_REQUEST' AND a.address_type='BUSINESS' AND a.status='ACTIVE'
@@ -133,7 +135,15 @@ async function save(req: Request, context: Context, address: string, user: strin
       if (revision !== current.revision) throw Error('CONTENT_CONFLICT');
       const next = { ...current, revision: crypto.randomUUID(), offers: [...current.offers] };
       if (action === 'menu') {
-        const kind = field('kind'), link = field('link');
+        const kind = field('kind'), link = field('link'), mode = field('mode');
+        if (kind !== 'none' && mode) {
+          if (mode === 'link') {
+            if (!link || upload) throw Error('INVALID_LINK');
+          } else if (mode === 'pdf' || mode === 'image') {
+            const mime = mode === 'pdf' ? 'application/pdf' : 'image/webp';
+            if (link || (upload?.asset.mime ?? current.menu?.asset?.mime) !== mime) throw Error(mode === 'pdf' ? 'INVALID_PDF' : 'INVALID_IMAGE');
+          } else throw Error('INVALID_CONTENT');
+        }
         if (kind === 'none' && !upload && !link) next.menu = null;
         else if ((kind === 'menu' || kind === 'catalog') && !(link && upload)) {
           if (link) next.menu = { kind, link: httpsLink(link) };
@@ -227,7 +237,8 @@ export async function handleBusinessContent(req: Request, context: Context & {
   } catch (error) {
     const code = error instanceof Error ? error.message : '';
     const status = ({ CONTENT_NOT_FOUND: 404, CONTENT_CONFLICT: 409, INVALID_CONTENT: 400,
-      INVALID_FILE: 400, INVALID_REQUEST: 400, PAYLOAD_TOO_LARGE: 413 } as Record<string, number>)[code] ?? 503;
-    return respond(status, { error: status === 503 ? 'CONTENT_UNAVAILABLE' : code });
+      INVALID_FILE: 400, INVALID_PDF: 400, INVALID_IMAGE: 400, INVALID_LINK: 400,
+      INVALID_REQUEST: 400, PAYLOAD_TOO_LARGE: 413 } as Record<string, number>)[code] ?? 503;
+    return respond(status, { error: status === 503 && code !== 'STORAGE_UNAVAILABLE' ? 'CONTENT_UNAVAILABLE' : code });
   }
 }

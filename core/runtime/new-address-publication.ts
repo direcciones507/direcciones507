@@ -659,7 +659,11 @@ export function renderNewPublicAddress(record:NonNullable<Awaited<ReturnType<typ
   if (cinematic) {
     // The existing editor moves the selected cover to the front of the published photo list.
     const cover = record.type === 'PLACE' || record.plan?.code === 'BUSINESS_PREMIUM_PRO' ? photos[0] : undefined;
-    return renderBusinessContent(cinematicCommercialCard(withQr, cover), record.businessContent, true);
+    const cinematicCard = cinematicCommercialCard(withQr, cover);
+    const layout = record.type === 'BUSINESS'
+      ? cinematicCard.replace('<div class="white-sheet">', '<div class="white-sheet" data-commercial-layout>')
+      : cinematicCard;
+    return renderBusinessContent(layout, record.businessContent, true);
   }
   return record.extras.historical?continuousGallery(withQr):renderBusinessContent(withQr, record.businessContent, false);
 }

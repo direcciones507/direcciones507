@@ -1750,7 +1750,7 @@ test('courtesy Temporal has separate ADMIN authorization, preserves expiry and n
 test('business content is owned, publishes only active offers and revokes replaced media', async () => {
   const { handleBusinessContent, publicBusinessContent } = await import('../business-content');
   const { createRequestRepository } = await import('../request-repository');
-  const { createNewAddressPublication, newPublicAddress, renderNewPublicAddress } = await import('../new-address-publication');
+  const { createNewAddressPublication, handleNewPublicRoutes, newPublicAddress, renderNewPublicAddress } = await import('../new-address-publication');
   const sharp = (await import('sharp')).default;
   const objects = new Map<string, { body: Uint8Array; mime: string }>();
   const r2 = { accountId: 'a'.repeat(32), bucket: 'direcciones507-media', accessKeyId: 'test', secretAccessKey: 'test', configurationVerified: true as const };
@@ -1792,12 +1792,28 @@ test('business content is owned, publishes only active offers and revokes replac
   expect((await save({ action: 'menu', kind: 'menu' }, new File(['not a PDF'], 'menu.pdf', { type: 'application/pdf' }))).response.status).toBe(400);
   const pdf = '%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n';
   const document = pdf + 'xref\n0 2\n0000000000 65535 f \n0000000009 00000 n \ntrailer\n<< /Size 2 /Root 1 0 R >>\nstartxref\n' + pdf.length + '\n%%EOF\n';
-  const uploaded = await save({ action: 'menu', kind: 'menu' }, new File([document], 'menu.pdf', { type: 'application/pdf' }));
+  const uploaded = await save({ action: 'menu', kind: 'catalog', mode: 'pdf' },
+    new File([document], 'catálogo.pdf', { type: 'application/octet-stream' }));
   expect(uploaded.response.status).toBe(200);
   const pdfUrl = publicBusinessContent({ businessContent: uploaded.value.content }, code!)!.menu!.url;
-  expect((await send(pdfUrl))?.headers.get('content-type')).toBe('application/pdf');
-  expect((await save({ action: 'menu', kind: 'catalog', link: 'https://example.com/a' })).response.status).toBe(200);
+  const pdfResponse = await send(pdfUrl);
+  expect(pdfResponse?.headers.get('content-type')).toBe('application/pdf');
+  expect(await pdfResponse?.text()).toBe(document);
+  const publicPage = async () => (await handleNewPublicRoutes(new Request(origin + '/' + code + '/'),
+    { enabled: true, sql, r2 }))!;
+  const pdfPage = await publicPage();
+  expect(pdfPage.headers.get('cache-control')).toBe('no-store');
+  expect(await pdfPage.text()).toContain('href="' + pdfUrl + '"');
+  expect((await save({ action: 'menu', kind: 'catalog', mode: 'pdf' })).response.status).toBe(200);
+  const imageUpload = await save({ action: 'menu', kind: 'menu', mode: 'image' }, image);
+  expect(imageUpload.response.status).toBe(200);
+  const imageUrl = publicBusinessContent({ businessContent: imageUpload.value.content }, code!)!.menu!.url;
+  expect((await send(imageUrl))?.headers.get('content-type')).toBe('image/webp');
+  expect(await (await publicPage()).text()).toContain('href="' + imageUrl + '" target="_blank" rel="noopener noreferrer" data-business-image>Menú');
+  expect((await save({ action: 'menu', kind: 'catalog', mode: 'link', link: 'https://example.com/a' })).response.status).toBe(200);
   expect((await send(pdfUrl))?.status).toBe(404);
+  expect((await send(imageUrl))?.status).toBe(404);
+  expect(await (await publicPage()).text()).toContain('href="https://example.com/a"');
   expect((await save({ action: 'menu', kind: 'none', revision: '' })).response.status).toBe(409);
   const fields = { action: 'offer', title: '<Oferta>', description: 'Disponible hoy', active: 'true' };
   const expired = await save({ ...fields, expires: '2000-01-01' }, image);

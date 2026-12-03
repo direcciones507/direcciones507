@@ -1,3 +1,4 @@
+import {paidSecurityReviewReason} from './paid-activation-policy';
 import {addressBillingExempt} from './admin-billing-policy';
 import {activateAnnualService,effectiveServicePlan,serviceExpired,annualGraceEndsAt,ANNUAL_POLICY,annualPlans,annualEnd} from './annual-service';
 import {CODE_NAMESPACE_LOCK,personalizedCode,assertCodeAvailable,verifyHistoricalCustomCode,addressPublicUrl,publicCode} from './custom-public-code';
@@ -229,10 +230,10 @@ export function createRequestRepository(sql:Sql, options:{r2:R2Settings|null;fet
           if(row.request_data?.workflow==='SECURITY_REVIEW'&&row.review_decision!=='APPROVED')return {id:row.id,status:row.status,workflow:'SECURITY_REVIEW',code:row.code};
           if(!automaticPaidStateAllowed(row))throw Error('INVALID_PAID_ACTIVATION_STATE');
           await requireConfirmedPayment(session,row,options.paymentEnvironment??'production');
-          const duplicate=await session.unsafe("SELECT id FROM ad507.addresses WHERE id<>$1::uuid AND status='ACTIVE' AND COALESCE(country_code,'PA')=$2 AND lower(trim(name))=lower(trim($3)) AND latitude=$4 AND longitude=$5 LIMIT 1",[row.id,row.country_code??'PA',row.name,row.latitude,row.longitude]);
-          if((duplicate.length||row.request_data?.securityHold===true)&&row.review_decision!=='APPROVED'){
+          const reviewReason=await paidSecurityReviewReason(session,row);
+          if(reviewReason){
             await session.unsafe("UPDATE ad507.addresses SET status='PENDING_REVIEW',request_data=jsonb_set(request_data,'{workflow}','\"SECURITY_REVIEW\"'::jsonb),updated_at=now() WHERE id=$1::uuid",[row.id]);
-            await session.unsafe("INSERT INTO ad507.audit_log(actor_type,action,entity_type,entity_id,metadata) VALUES('SYSTEM','PAID_SECURITY_REVIEW_REQUIRED','ADDRESS',$1,$2::jsonb)",[row.id,session.json({reason:duplicate.length?'DUPLICATE_LOCATION':'SECURITY_HOLD'})]);
+            await session.unsafe("INSERT INTO ad507.audit_log(actor_type,action,entity_type,entity_id,metadata) VALUES('SYSTEM','PAID_SECURITY_REVIEW_REQUIRED','ADDRESS',$1,$2::jsonb)",[row.id,session.json({reason:reviewReason})]);
             return {id:row.id,status:'PENDING_REVIEW',workflow:'SECURITY_REVIEW',code:row.code};
           }
         }else{

@@ -89,8 +89,9 @@ try{
   const homeContext=await browser.newContext({viewport,hasTouch:viewport.width===390}),home=await homeContext.newPage();home.setDefaultTimeout(7000);
   await home.route('**/*',route=>new URL(route.request().url()).pathname==='/'?route.fulfill({status:200,contentType:'text/html',body:fixtures.home507.html}):route.fulfill({status:404,body:''}));
   await home.goto('https://direcciones507.com/');
+  assert.equal(await home.locator('[data-commercial-plan="BUSINESS_PREMIUM"]').isVisible(),false);
   const homePlans={};
-  for(const plan of ['PLACE','TEMPORARY_ADDRESS','BUSINESS_PREMIUM','BUSINESS_PREMIUM_PRO']){
+  for(const plan of ['PLACE','TEMPORARY_ADDRESS','BUSINESS_PREMIUM_PRO']){
    const card=home.locator('[data-commercial-plan="'+plan+'"]');
    await card.locator('.btn-plan-action-trigger').click();
    const expected=plan==='TEMPORARY_ADDRESS'?'https://direcciones.lat/panel/evento/nuevo':'https://direcciones.lat/panel?country=PA&origin=507&selectedPlan='+plan;
@@ -107,6 +108,7 @@ try{
   });
   await latam.goto('https://direcciones.lat/');
   if(await latam.getByRole('button',{name:'Rechazar',exact:true}).isVisible())await latam.getByRole('button',{name:'Rechazar',exact:true}).click();
+  assert.equal(await latam.locator('[data-commercial-plan="BUSINESS_PREMIUM"]').count(),0);
   for(const [plan,expected]of Object.entries(homePlans)){
    const card=latam.locator('[data-commercial-plan="'+plan+'"]');await card.click();
    await latam.locator('#latamPlanDetails').waitFor({state:'visible'});
@@ -243,7 +245,7 @@ try{
     assert.equal(reviewContrast.phone,'rgb(32, 59, 89)');
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),true);
 
-    for(const plan of ['PLACE','RESIDENTIAL','BUSINESS_PREMIUM','BUSINESS_PREMIUM_PRO']){
+    for(const plan of ['PLACE','RESIDENTIAL','BUSINESS_PREMIUM_PRO']){
      await page.goto('https://direcciones.lat/panel?country=PA&origin=507&selectedPlan='+plan);
      const form=page.locator('#requestForm');
      await form.waitFor();
@@ -284,8 +286,9 @@ try{
     await page.getByRole('button',{name:'Cerrar detalle'}).click();
     await page.locator('#toggleNewRequest').click();await page.locator('#business').click();await page.locator('#requestForm').waitFor({state:'visible'});
     assert.equal(await page.locator('#plan option[value=BUSINESS_FREE]').count(),0);
-    assert.deepEqual(await page.locator('#plan option').allTextContents(),['Premium · $29.99 / año','Premium Pro · $49.99 / año']);
-    for(const code of plans.map(p=>p.code).filter(code=>code!=='BUSINESS_FREE')){await page.locator('#plan').selectOption(code);assert.equal(await page.locator('#namedCodeField').isVisible(),code!=='BUSINESS_FREE');}
+    assert.deepEqual(await page.locator('#plan option').allTextContents(),['Premium Pro · $24.99 / año']);
+    assert.equal(await page.locator('#plan').inputValue(),'BUSINESS_PREMIUM_PRO');
+    assert.equal(await page.locator('#namedCodeField').isVisible(),true);
    }else{
     await page.locator('#login').waitFor({state:'visible'});
     assert.equal(await page.locator('#panel').isVisible(),false);
@@ -320,13 +323,13 @@ try{
    if(path==='/v1/user/panel')return route.fulfill({json:{user:{email:'test@example.invalid'},addresses:[],orders:[],plans,actions:{prepareRequest:true,submitRequest:true}}});
    return route.fulfill({status:404,body:''});
   });
-  await page.goto('https://'+host+'/panel?country=PA&selectedPlan=BUSINESS_PREMIUM');
+  await page.goto('https://'+host+'/panel?country=PA&selectedPlan=BUSINESS_PREMIUM_PRO');
   await page.locator('#requestForm').waitFor({state:'visible'});
   if(await page.getByRole('button',{name:'Rechazar',exact:true}).isVisible())await page.getByRole('button',{name:'Rechazar',exact:true}).click();
-  assert.equal(await page.locator('#plan').inputValue(),'BUSINESS_PREMIUM');
-  assert.deepEqual(await page.locator('#plan option').evaluateAll(options=>options.map(o=>o.value)),['BUSINESS_PREMIUM','BUSINESS_PREMIUM_PRO']);
-  await page.locator('#plan').selectOption('BUSINESS_PREMIUM_PRO');
-  // Plan changes are unsaved edits: accept discard confirmation before changing form type.
+  assert.equal(await page.locator('#plan').inputValue(),'BUSINESS_PREMIUM_PRO');
+  assert.deepEqual(await page.locator('#plan option').evaluateAll(options=>options.map(o=>o.value)),['BUSINESS_PREMIUM_PRO']);
+  await page.locator('#name').fill('Borrador');
+  // Form changes are unsaved edits: accept discard confirmation before changing form type.
   page.once('dialog',async dialog=>{assert.match(dialog.message(),/datos sin guardar/);await dialog.accept();});
   await page.locator('#panel-creation-close').click();
   assert.equal(await page.locator('#panel').evaluate(el=>el.classList.contains('panel-creation-focus')),false);
@@ -357,6 +360,7 @@ try{
    const p=new URL(route.request().url()).pathname;
    if(p==='/panel')return route.fulfill({contentType:'text/html',body:fixtures.admin.html});
    if(p==='/panel/evento/nuevo')return route.fulfill({contentType:'text/html',body:fixtures.adminEvent.html});
+   if(p==='/v1/addresses/AD507-N12345678/contact.vcf')return route.fulfill({contentType:'text/vcard',headers:{'content-disposition':'attachment; filename="AD507-N12345678.vcf"'},body:'BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Icon fixture\r\nEND:VCARD\r\n'});
    if(p==='/icons')return route.fulfill({contentType:'text/html',body:fixtures.businessIcons.html});
    if(p==='/v1/user/panel')return route.fulfill({json:{user:{email:'admin@example.invalid'},billingExempt:true,addresses:[],orders:[],plans,actions:{prepareRequest:true,submitRequest:true}}});
    if(p==='/v1/user/temporary-events')return route.fulfill({json:{events:[]}});
@@ -372,6 +376,10 @@ try{
   await page.locator('.temporary-event-cta').click();await page.locator('#temporary-event-draft').waitFor({state:'visible'});
   assert.equal(await page.locator('btn-yappy').count(),0);assert.equal(await page.locator('#event-alias').count(),0);assert.equal(await page.locator('#event-publish').count(),1);
   await page.goto('https://direcciones.lat/icons');
+  const contact=page.locator('.public-lower-layout').getByRole('link',{name:'Guardar contacto vCard'});
+  const downloaded=page.waitForEvent('download');
+  await contact.click();
+  assert.equal((await downloaded).suggestedFilename(),'AD507-N12345678.vcf');
   for(const target of ['#btnHorario .accordion-icon-left i','#btnQR .accordion-icon-left i'])assert.equal(await page.locator(target).evaluate(e=>getComputedStyle(e).color),'rgb(238, 244, 252)');
   assert.deepEqual(errors,[]);await context.close();
  }

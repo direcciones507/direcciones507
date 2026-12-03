@@ -18,5 +18,13 @@ export function isLegacyUnpaidPaidRequest(row:any):boolean{
 export function isPayableClientRequest(row:any):boolean{
  return isAutomaticPaidPlan(row)&&
   ((row.source==='USER_REQUEST'&&row.status==='DRAFT'&&row.request_data?.workflow==='PAYMENT_PENDING')||
+   (row.source==='USER_REQUEST'&&row.request_data?.founderCheckoutReview===true&&row.status==='PENDING_REVIEW'&&row.review_decision==='APPROVED')||
    isLegacyUnpaidPaidRequest(row));
+}
+
+/** Publication and checkout share the same exceptional security checks. */
+export async function paidSecurityReviewReason(sql:any,row:any){
+ if(row.review_decision==='APPROVED')return null;
+ const duplicate=await sql.unsafe("SELECT id FROM ad507.addresses WHERE id<>$1::uuid AND status='ACTIVE' AND COALESCE(country_code,'PA')=$2 AND lower(trim(name))=lower(trim($3)) AND latitude=$4 AND longitude=$5 LIMIT 1",[row.id,row.country_code??'PA',row.name,row.latitude,row.longitude]);
+ return duplicate.length?'DUPLICATE_LOCATION':row.request_data?.securityHold===true?'SECURITY_HOLD':null;
 }

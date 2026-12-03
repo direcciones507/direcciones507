@@ -38,9 +38,12 @@ async function checkFinishing(page, card, address) {
     const logo = card.locator('#logoNegocio');
     if (address.media.some(media => media.type === 'LOGO')) {
       await logo.waitFor();
+      const hasCover = await card.locator('.concept-scene > img').count() > 0;
+      const expected = hasCover ? Math.min(136, Math.max(88, viewport.width * 0.1)) :
+        Math.min(168, Math.max(108, viewport.width * 0.12));
       const width = await logo.evaluate(element =>
         getComputedStyle(element).objectFit === 'contain' ? element.getBoundingClientRect().width : 0);
-      assert.ok(width >= (viewport.width < 500 ? 87 : 92), 'logo at width '+viewport.width);
+      assert.ok(Math.abs(width - expected) < 1, 'logo at width '+viewport.width+' ('+width+'px, expected '+expected+'px)');
     }
     for (const social of address.socials) {
       const id = socialIds[social.platform.toLowerCase()];

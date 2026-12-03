@@ -660,7 +660,7 @@ export function renderNewPublicAddress(record:NonNullable<Awaited<ReturnType<typ
   if(!record.extras.historical && (record.type==='BUSINESS'||record.type==='PLACE'))template=continuousGallery(publicCardPresentation(template));
   if(record.type==='BUSINESS'&&(!record.extras.historical||cinematic&&record.extras.historicalContact)&&configuredPublicCode(record.code)){
     template=template.replace('<div id="btnShare" class="btn-action-triple" style="cursor: pointer;">',
-      '<a id="btnSaveContact" class="btn-action-triple" href="/v1/addresses/'+record.code+'/contact.vcf"><i class="fa-solid fa-address-card" aria-hidden="true"></i><span>Guardar contacto</span><p>vCard</p></a>'+
+      '<a id="btnSaveContact" class="btn-action-triple" href="/v1/addresses/'+record.code+'/contact.vcf"><i class="fa-solid fa-address-card" aria-hidden="true"><svg class="wide-card-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" fill-rule="evenodd" d="M3 3h18a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3H3a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3Zm4 4a3 3 0 1 0 0 6 3 3 0 0 0 0-6Zm-4 10v1h8v-1a4 4 0 0 0-8 0Zm11-9h7v1.5h-7Zm0 4h7v1.5h-7Zm0 4h7v1.5h-7Z"/></svg></i><span>Guardar contacto</span><p>vCard</p></a>'+
       '<div id="btnShare" class="btn-action-triple" style="cursor: pointer;">');
   }
   const card=record.extras.historical?applyHistoricalCardFix(template):template;

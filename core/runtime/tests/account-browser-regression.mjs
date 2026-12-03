@@ -457,6 +457,32 @@ try{
   })){
    assert.equal(await page.locator(selector).evaluate(el=>getComputedStyle(el).color),expected,selector+' at '+viewport.width+'px');
   }
+  // Real glyph geometry, not merely its parent's color: migrated and new cards.
+  for(const fixture of [fixtures.businessIcons,fixtures.historicalBusinessIcons]){
+   await page.unroute('**/*');
+   await page.route('**/*',route=>{
+    const path=new URL(route.request().url()).pathname;
+    if(path==='/icons')return route.fulfill({contentType:'text/html',body:fixture.html});
+    if(path==='/v1/addresses/AD507-N12345678/contact.vcf')return route.fulfill({contentType:'text/vcard',headers:{'content-disposition':'attachment; filename="AD507-N12345678.vcf"'},body:'BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Icon fixture\r\nEND:VCARD\r\n'});
+    return route.fulfill({status:404,body:''});
+   });
+   await page.goto('https://direcciones.lat/icons');
+   const contact=page.locator('#btnSaveContact');
+   const icon=contact.locator('i.fa-address-card');
+   await icon.waitFor({state:'visible'});
+   const svg=icon.locator('svg.wide-card-icon');
+   if(viewport.width>=768){
+    await svg.waitFor({state:'visible'});
+    const glyph=await svg.evaluate(el=>{const rect=el.getBoundingClientRect(),box=el.querySelector('path').getBBox();return {width:rect.width,height:rect.height,pathWidth:box.width,pathHeight:box.height,fill:getComputedStyle(el.querySelector('path')).fill};});
+    assert.ok(glyph.width>0&&glyph.height>0&&glyph.pathWidth>0&&glyph.pathHeight>0,JSON.stringify(glyph));
+    assert.equal(glyph.fill,'rgb(238, 244, 252)');
+   }else{
+    assert.equal(await svg.isVisible(),false,'phone keeps the original address-card font glyph');
+   }
+   const download=page.waitForEvent('download');
+   await contact.click();
+   assert.equal((await download).suggestedFilename(),'AD507-N12345678.vcf');
+  }
   await context.close();
  }
  console.log('PASS: generated JavaScript, 9 account browser scenarios + 3 visual Yappy fixtures, mobile/tablet/desktop, 200/401/503, contrast, detail, plans and Google return context; terminal Yappy retries and preserved Lugar on both production hosts');

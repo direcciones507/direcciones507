@@ -43,6 +43,11 @@
     cancelAnimationFrame(pendingFrame);
     pendingFrame = requestAnimationFrame(startPresentation);
   }
+  if (document.body.hasAttribute('data-historical-card')) {
+    // Start the historical presentation before unrelated images and fonts finish.
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', queuePresentation, {once:true});
+    else queuePresentation();
+  }
   if (document.readyState === 'complete') queuePresentation();
   else window.addEventListener('load', queuePresentation, { once: true });
   window.addEventListener('resize', queuePresentation, { passive: true });

@@ -755,6 +755,14 @@ test('individual commercial staging, verified cutover and rollback preserve orig
       const frameHtml=await rendered!.text();
       expect(frameHtml).toContain('data-concept="cinematic"');
       expect(frameHtml).toContain('ad507-historical-card-ready:'+code);
+      const contactUrl=origin+'/v1/addresses/'+code+'/contact.vcf';
+      const vcard=await handleNewPublicRoutes(new Request(contactUrl),ogContext);
+      expect(vcard?.status).toBe(plan==='PLACE'?404:200);
+      if(plan!=='PLACE'){
+        expect(frameHtml).toContain('id="btnSaveContact"');
+        expect(vcard?.headers.get('content-disposition')).toBe('attachment; filename="'+code+'.vcf"');
+        expect(await vcard?.text()).toContain('URL:'+s.publicUrl);
+      }
       expect(frameHtml).toContain('encodeURIComponent("'+s.publicUrl+'")');
       expect((await handleNewPublicRoutes(new Request(frameUrl.replace(snapshotHash(s),'0'.repeat(64))),ogContext))?.status).toBe(404);
       const og=await handleNewPublicRoutes(new Request(ogUrl),ogContext);expect(og?.status).toBe(200);expect(og?.headers.get('content-type')).toBe('image/jpeg');expect((await sharp(Buffer.from(await og!.arrayBuffer())).metadata()).format).toBe('jpeg');

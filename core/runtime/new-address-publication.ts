@@ -96,16 +96,18 @@ export async function newPublicAddress(sql:Sql,code:string,origin:string,match?:
   if(!publication||annualServiceDisconnected(publication.request_data))return null;
   const internalCode=publication.code;
   const record=await getPublicAddressByCode(sql as any,internalCode);if(!record)return null;
-  const rows=await sql.unsafe("SELECT a.id::text,a.request_data,a.country_code,a.address_type FROM ad507.addresses a WHERE a.code=$1 AND a.source='USER_REQUEST' AND a.publication_receipt IS NOT NULL",[record.code]);
+  const rows=await sql.unsafe("SELECT a.id::text,a.request_data,a.country_code,a.address_type,a.review_decision FROM ad507.addresses a WHERE a.code=$1 AND a.source='USER_REQUEST' AND a.publication_receipt IS NOT NULL",[record.code]);
   if(!rows.length)return null;
   if(!rows[0].request_data?.migration)assertCountryPublication(rows[0].country_code??rows[0].request_data?.countryCode??'PA',rows[0].address_type,rows[0].request_data?.plan);
   const media=await sql.unsafe("SELECT id::text,media_type,url FROM ad507.address_media WHERE address_id=$1::uuid AND upload_status='READY' ORDER BY position,id",[rows[0].id]);
   const mediaOrigin=new URL(proposedCountryUrl(rows[0].request_data?.countryCode??'PA',record.code)).origin;
   const urls=media.filter((m:any)=>!rows[0].request_data?.annualService||rows[0].request_data?.migration||['PLACE','BUSINESS_PREMIUM_PRO'].includes(record.plan?.code??record.type)||m.media_type==='LOGO').map((m:any)=>({type:m.media_type,url:m.url??mediaOrigin+'/v1/addresses/'+record.code+'/media/'+m.id}));
   const historical=rows[0].request_data?.migration;if(historical)record.socials=await sql.unsafe('SELECT platform,url FROM ad507.address_socials WHERE address_id=$1::uuid ORDER BY platform',[rows[0].id]);
+  const historicalContact=record.type==='BUSINESS'&&rows[0].review_decision==='APPROVED'&&
+    rows[0].request_data?.origin==='HISTORICAL_IMPORT'&&Array.isArray(historical?.photoProof);
   const ad=rows[0].request_data?.adService,adPhoto=ad?.mediaId?media.find((m:any)=>m.id===ad.mediaId):null;
   const advertising=record.type==='PLACE'&&!historical&&ad?.status==='APPROVED'&&Date.parse(ad.endsAt)>Date.now()&&adPhoto?{title:ad.title,text:ad.text,link:ad.link,imageUrl:adPhoto.url??mediaOrigin+'/v1/addresses/'+record.code+'/media/'+adPhoto.id}:null;
-  return {...record,advertising,businessContent:record.type==='BUSINESS'&&!historical?publicBusinessContent(rows[0].request_data,record.code):undefined,...(!['PLACE'].includes(record.type)&&record.plan?.code!=='BUSINESS_PREMIUM_PRO'?{description:null,commercialDescription:null}:{}),url:addressPublicUrl({...rows[0],code:record.code,source:'USER_REQUEST'}),media:urls,publication:await getPublicationMetadataByCode(sql as any,internalCode),extras:{publicCode:publicCode({...rows[0],code:record.code,source:'USER_REQUEST'}),historical:!!historical,countryCode:rows[0].request_data?.countryCode??'PA',postalCode:record.plan?.code==='BUSINESS_FREE'?null:rows[0].request_data?.postalCode??null,territory:rows[0].request_data?.territory??null}};
+  return {...record,advertising,businessContent:record.type==='BUSINESS'&&!historical?publicBusinessContent(rows[0].request_data,record.code):undefined,...(!['PLACE'].includes(record.type)&&record.plan?.code!=='BUSINESS_PREMIUM_PRO'?{description:null,commercialDescription:null}:{}),url:addressPublicUrl({...rows[0],code:record.code,source:'USER_REQUEST'}),media:urls,publication:await getPublicationMetadataByCode(sql as any,internalCode),extras:{publicCode:publicCode({...rows[0],code:record.code,source:'USER_REQUEST'}),historical:!!historical,...(historical?{historicalContact}:{}),countryCode:rows[0].request_data?.countryCode??'PA',postalCode:record.plan?.code==='BUSINESS_FREE'?null:rows[0].request_data?.postalCode??null,territory:rows[0].request_data?.territory??null}};
 }
 /** Build a location label using only the territory explicitly supplied by the owner. */
 function coreSeoLocation(territory:any,country:string){
@@ -656,7 +658,7 @@ export function renderNewPublicAddress(record:NonNullable<Awaited<ReturnType<typ
   template=template.replace('</body>','<script>'+cookieConsentSource+'</script><script>'+publicAnalyticsScript(record.code)+'</script></body>');
   // Keep the existing presentation for new commercial cards, including classic mode.
   if(!record.extras.historical && (record.type==='BUSINESS'||record.type==='PLACE'))template=continuousGallery(publicCardPresentation(template));
-  if(record.type==='BUSINESS'&&!record.extras.historical&&configuredPublicCode(record.code)){
+  if(record.type==='BUSINESS'&&(!record.extras.historical||cinematic&&record.extras.historicalContact)&&configuredPublicCode(record.code)){
     template=template.replace('<div id="btnShare" class="btn-action-triple" style="cursor: pointer;">',
       '<a id="btnSaveContact" class="btn-action-triple" href="/v1/addresses/'+record.code+'/contact.vcf"><i class="fa-solid fa-address-card" aria-hidden="true"></i><span>Guardar contacto</span><p>vCard</p></a>'+
       '<div id="btnShare" class="btn-action-triple" style="cursor: pointer;">');
@@ -667,7 +669,7 @@ export function renderNewPublicAddress(record:NonNullable<Awaited<ReturnType<typ
     // The existing editor moves the selected cover to the front of the published photo list.
     const cover = record.type === 'PLACE' || record.plan?.code === 'BUSINESS_PREMIUM_PRO' ? photos[0] : undefined;
     const visualCard = migratedCommercial ? continuousGallery(publicCardPresentation(withQr)) : withQr;
-    const cinematicCard = cinematicCommercialCard(visualCard, cover);
+    const cinematicCard = cinematicCommercialCard(visualCard, cover, migratedCommercial);
     const layout = record.type === 'BUSINESS'
       ? cinematicCard.replace('<div class="white-sheet">', '<div class="white-sheet" data-commercial-layout>')
       : cinematicCard;
@@ -724,7 +726,7 @@ export async function handleNewPublicRoutes(req:Request,context:{enabled:boolean
       const headers={'cache-control':'no-store','x-content-type-options':'nosniff'};
       try {
         const record=await newPublicAddress(sql,contact[1],url.origin);
-        if(!record||record.type!=='BUSINESS'||record.extras.historical)return new Response(null,{status:404,headers});
+        if(!record||record.type!=='BUSINESS'||(record.extras.historical&&!record.extras.historicalContact))return new Response(null,{status:404,headers});
         return new Response(req.method==='HEAD'?null:businessVCard(record),{headers:{...headers,
           'content-type':'text/vcard; charset=utf-8','content-disposition':'attachment; filename="'+record.code+'.vcf"'}});
       } catch {return new Response(null,{status:503,headers});}

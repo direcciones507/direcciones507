@@ -1,0 +1,11 @@
+<style>
+html[data-historical-card-loading]{background:#0c192c}
+html[data-historical-card-loading] body{opacity:0!important;pointer-events:none}
+html[data-historical-card-loading]::after{content:"Cargando dirección…";position:fixed;inset:0;display:grid;place-items:center;color:#d7e5f7;font:500 1rem system-ui,sans-serif}
+</style>
+<script id="historical-card-loading">
+if(location.origin==='https://direcciones507.com'){
+  document.documentElement.setAttribute('data-historical-card-loading','');
+  setTimeout(()=>document.documentElement.removeAttribute('data-historical-card-loading'),8000);
+}
+</script>

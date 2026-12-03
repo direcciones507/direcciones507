@@ -581,7 +581,7 @@ body.public-card-motion[data-concept] .card .white-sheet .public-lower-layout .p
 }
 body.public-card-motion[data-concept] .card .white-sheet .public-lower-layout .public-social-section #redes-container { width: auto !important }
 @media (min-width: 768px) {
-  body.public-card-motion[data-concept] .card .public-social-section #redes-container > :not(#btnWeb) { display: none !important }
+  body.public-card-motion[data-concept]:where(:not([data-historical-card])) .card .public-social-section #redes-container > :not(#btnWeb) { display: none !important }
 }
 
 /* A text-led opening needs neither a logo slot nor a substitute photograph. */
@@ -717,4 +717,19 @@ body[data-concept="cinematic"] #continuousGallery .cg-nav {
   body.public-card-motion[data-concept] .card .white-sheet .public-lower-layout #btnInstagram :is(i,.tablet-social-glyph) { color: #e879f9 !important }
   body.public-card-motion[data-concept] .card .white-sheet .public-lower-layout #btnFacebook :is(i,.tablet-social-glyph) { color: #60a5fa !important }
   body.public-card-motion[data-concept] .card .white-sheet .public-lower-layout #btnTikTok :is(i,.tablet-social-glyph) { color: #ffffff !important }
+}
+
+/* Give the registered logo more space on migrated cards, within the existing hero. */
+body.public-card-motion[data-concept][data-historical-card] .card .identity-block #logoNegocio {
+  width: clamp(88px, 10vw, 136px) !important;
+  height: clamp(88px, 10vw, 136px) !important;
+  object-fit: contain !important;
+}
+body.public-card-motion[data-concept][data-historical-card] .card > .identity-block:has(#logoBox[style*="display: block"]):not(:has(.concept-scene > img)) {
+  min-height: clamp(320px, 48svh, 520px);
+  padding-block: clamp(40px, 6vw, 84px) !important;
+}
+body.public-card-motion[data-concept][data-historical-card] .card .identity-block:not(:has(.concept-scene > img)) #logoNegocio {
+  width: clamp(108px, 12vw, 168px) !important;
+  height: clamp(108px, 12vw, 168px) !important;
 }

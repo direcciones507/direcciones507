@@ -31,9 +31,10 @@ test('migrated commercial cards preserve historical controls and support a visua
   for(const [type,plan] of [['BUSINESS','BUSINESS_PREMIUM_PRO'],['BUSINESS','BUSINESS_FREE'],['PLACE','PLACE']]){
    const record = fixture(type,plan,true);
    record.url = 'https://direcciones507.com/ad507-0012/';
+   record.extras.historicalContact = type==='BUSINESS';
    delete process.env.AD507_HISTORICAL_CARD_STYLE;
    const cinematic = renderNewPublicAddress(record);
-   expect(cinematic).toContain('<body class="public-card-motion" data-concept="cinematic">');
+   expect(cinematic).toContain('<body class="public-card-motion" data-concept="cinematic" data-historical-card>');
    process.env.AD507_HISTORICAL_CARD_STYLE = 'classic';
    const classic = renderNewPublicAddress(record);
    expect(classic).not.toContain('new-public-card-motion');
@@ -41,7 +42,7 @@ test('migrated commercial cards preserve historical controls and support a visua
    for(const html of [classic,cinematic]){
     expect(html).toContain('id="historical-card-fix"');
     expect(html).toContain('encodeURIComponent("'+record.url+'")');
-    expect(html).not.toContain('id="btnSaveContact"');
+    expect(html.includes('id="btnSaveContact"')).toBe(html===cinematic&&type==='BUSINESS');
     expect(html).toContain('"descripcionComercial":'+(plan==='BUSINESS_FREE'?'null':'"Descripción propia"'));
    }
    expect(renderNewPublicAddress(newBusiness)).toBe(newBusinessHtml);

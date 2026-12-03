@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict');
+const { readFile } = require('node:fs/promises');
 const { chromium } = require('playwright');
 const { PNG } = require('pngjs');
 const decodeQr = require('jsqr');
@@ -17,10 +18,48 @@ async function checkQr(card, request, original) {
   const src = new URL(await qr.getAttribute('src'));
   assert.equal(src.origin, 'https://api.qrserver.com');
   assert.equal(src.searchParams.get('data'), original);
+  if (phase !== 'preflight') return;
   const response = await request.get(src.href);
   assert.equal(response.status(), 200);
   const png = PNG.sync.read(await response.body());
   assert.equal(decodeQr(new Uint8ClampedArray(png.data), png.width, png.height)?.data, original);
+}
+
+const socialIds = {instagram:'btnInstagram',facebook:'btnFacebook',tiktok:'btnTikTok',web:'btnWeb'};
+const viewports = [
+  {width:1440,height:900}, {width:1024,height:768}, {width:768,height:1024},
+  {width:412,height:840}, {width:390,height:844},
+];
+
+async function checkFinishing(page, card, address) {
+  await card.locator('body.cinematic-ready[data-historical-card]').waitFor();
+  for (const viewport of viewports) {
+    await page.setViewportSize(viewport);
+    const logo = card.locator('#logoNegocio');
+    if (address.media.some(media => media.type === 'LOGO')) {
+      await logo.waitFor();
+      const width = await logo.evaluate(element =>
+        getComputedStyle(element).objectFit === 'contain' ? element.getBoundingClientRect().width : 0);
+      assert.ok(width >= (viewport.width < 500 ? 87 : 92), 'logo at width '+viewport.width);
+    }
+    for (const social of address.socials) {
+      const id = socialIds[social.platform.toLowerCase()];
+      assert.ok(id, 'registered social platform is supported');
+      const link = card.locator('#'+id);
+      await link.waitFor();
+      assert.equal(new URL(await link.getAttribute('href')).href, new URL(social.url).href);
+    }
+    assert.equal(await card.locator('#btnSaveContact').isVisible(), address.type === 'BUSINESS');
+  }
+  if (address.type === 'BUSINESS') {
+    const download = page.waitForEvent('download');
+    await card.locator('#btnSaveContact').click();
+    const file = await download;
+    assert.equal(file.suggestedFilename(), address.code+'.vcf');
+    const content = await readFile(await file.path(), 'utf8');
+    assert.match(content, /^BEGIN:VCARD\r?\nVERSION:3\.0/);
+    assert.ok(content.includes('URL:'+address.url));
+  }
 }
 
 async function verify(page, code) {
@@ -46,7 +85,25 @@ async function verify(page, code) {
     assert.match(frame.headers()['content-security-policy'], /frame-ancestors https:\/\/direcciones507\.com;/);
     await page.locator('body.cinematic-ready[data-concept="cinematic"]').waitFor();
     await checkQr(page, page.request, original);
+    await checkFinishing(page, page, address);
   } else {
+    if (phase === 'pages') {
+      await page.addInitScript(() => {
+        if (window.top !== window) return;
+        window.legacyCardPainted = false;
+        function sample() {
+          const card = document.querySelector('body > .card');
+          if (card && getComputedStyle(document.body).opacity !== '0' &&
+              card.getBoundingClientRect().height > 0) window.legacyCardPainted = true;
+          if (!document.querySelector('body > iframe[style*="visibility: visible"]')) requestAnimationFrame(sample);
+        }
+        requestAnimationFrame(sample);
+      });
+      await page.route(endpoint, async route => {
+        await new Promise(resolve => setTimeout(resolve, 450));
+        await route.continue();
+      });
+    }
     const navigation = await page.goto(original, { waitUntil: 'domcontentloaded' });
     assert.equal(navigation.status(), 200);
     if (phase === 'pages') {
@@ -55,12 +112,25 @@ async function verify(page, code) {
       const frame = page.frameLocator(selector);
       await frame.locator('body.cinematic-ready[data-concept="cinematic"]').waitFor();
       await checkQr(frame, page.request, original);
+      await checkFinishing(page, frame, address);
+      assert.equal(await page.evaluate(() => window.legacyCardPainted), false, 'legacy card painted while loading');
+      if (code === codes[0]) {
+        await page.unroute(endpoint);
+        await page.route(endpoint, route => route.fulfill({status:503}));
+        await page.reload({waitUntil:'domcontentloaded'});
+        await page.waitForFunction(() => {
+          const card = document.querySelector('body > .card');
+          return card && getComputedStyle(document.body).opacity === '1' &&
+            !document.documentElement.hasAttribute('data-historical-card-loading');
+        });
+        assert.equal(page.url(), original);
+      }
     } else {
       await checkQr(page, page.request, original);
     }
     assert.equal(page.url(), original);
   }
-  console.log(code + ' | ' + phase + ' | ' + original + ' | QR decodificado');
+  console.log(code + ' | ' + phase + ' | ' + original + ' | comprobado');
 }
 
 async function main() {

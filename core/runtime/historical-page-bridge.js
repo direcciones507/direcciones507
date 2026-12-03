@@ -7,6 +7,11 @@
     .find(Boolean);
   if (!page || !marker) return;
 
+  const root = document.documentElement;
+  const loading = 'data-historical-card-loading';
+  const guarded = document.getElementById('historical-card-loading') !== null;
+  if (guarded && !root.hasAttribute(loading)) return;
+
   const origin = new URL(document.currentScript.src).origin;
   const code = page[1].toUpperCase();
   const frame = document.createElement('iframe');
@@ -19,17 +24,26 @@
   function receive(event) {
     if (event.origin !== origin || event.source !== frame.contentWindow ||
         event.data !== 'ad507-historical-card-ready:' + code) return;
+    if (guarded && !root.hasAttribute(loading)) {
+      fallback();
+      return;
+    }
     clearTimeout(timeout);
     window.removeEventListener('message', receive);
     document.body.replaceChildren(frame);
     document.body.style.overflow = 'hidden';
     frame.style.visibility = 'visible';
+    root.removeAttribute(loading);
   }
 
-  const timeout = setTimeout(() => {
+  function fallback() {
+    clearTimeout(timeout);
     window.removeEventListener('message', receive);
     frame.remove();
-  }, 8000);
+    root.removeAttribute(loading);
+  }
+
+  const timeout = setTimeout(fallback, 8000);
   window.addEventListener('message', receive);
   document.body.append(frame);
 })();

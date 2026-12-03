@@ -75,8 +75,11 @@ async function prepare(file: File, allowPdf: boolean) {
   const id = crypto.randomUUID();
   if (allowPdf && file.type === 'application/pdf') {
     const pdf = Buffer.from(bytes);
+    const trailer = /startxref\s+(\d+)\s+%%EOF\s*$/.exec(pdf.subarray(-2048).toString());
+    const xref = Number(trailer?.[1]);
     if (!/^%PDF-(?:1\.[0-7]|2\.0)[\r\n]/.test(pdf.subarray(0, 16).toString()) ||
-        !/startxref\s+\d+\s+%%EOF\s*$/.test(pdf.subarray(-2048).toString())) throw Error('INVALID_FILE');
+        !Number.isSafeInteger(xref) || xref < 9 || xref >= pdf.length ||
+        !/^(?:xref\s|\d+\s+\d+\s+obj\b)/.test(pdf.subarray(xref, xref + 64).toString())) throw Error('INVALID_FILE');
     return { asset: { id, mime: 'application/pdf' } satisfies Asset, bytes };
   }
   try {
@@ -215,9 +218,12 @@ export async function handleBusinessContent(req: Request, context: Context & {
     }
     if (req.method === 'HEAD') await response.body?.cancel();
     const body = req.method === 'HEAD' ? null : await readRequestBody(response, MAX_FILE);
+    const pdf = asset.mime === 'application/pdf';
     return new Response(body, { headers: { ...headers, 'content-type': asset.mime,
-      'content-disposition': asset.mime === 'application/pdf' ? 'inline; filename="documento.pdf"' : 'inline',
-      'content-security-policy': "default-src 'none'; sandbox", 'referrer-policy': 'no-referrer' } });
+      'content-disposition': pdf ? 'inline; filename="documento.pdf"' : 'inline',
+      // Chromium's native PDF viewer requires access to the same-origin PDF object.
+      'content-security-policy': pdf ? "default-src 'none'; object-src 'self'; frame-ancestors 'none'" : "default-src 'none'; sandbox",
+      'referrer-policy': 'no-referrer' } });
   } catch (error) {
     const code = error instanceof Error ? error.message : '';
     const status = ({ CONTENT_NOT_FOUND: 404, CONTENT_CONFLICT: 409, INVALID_CONTENT: 400,

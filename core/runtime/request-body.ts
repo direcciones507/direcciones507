@@ -1,4 +1,4 @@
-export async function readRequestBody(req:Request,limit:number) {
+export async function readRequestBody(req:Pick<Request, 'body'>,limit:number) {
   const reader=req.body?.getReader();if(!reader)throw Error('INVALID_REQUEST');
   const chunks:Uint8Array[]=[];let length=0;
   let expired=false;

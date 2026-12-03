@@ -24,6 +24,7 @@ import {adminAddressPage} from './admin-address-pagination';
 import {sharedCommercialRoot} from './commercial-entry';
 import { adminCreationHtml } from './user-panel';
 import { createNewAddressPublication, handleNewPublicRoutes } from './new-address-publication';
+import { handleBusinessContent } from './business-content';
 import postgres from 'postgres';
 import { createGeneralAuth } from './general-auth';
 import { createRadarIntegration, normalizeRadarRequest } from './radar/integration';
@@ -164,6 +165,8 @@ startLegacyCore(withCoreSecurityHeaders(async req => {
   const paymentResponse=await handlePaymentRoutes(req,{enabled:yappyEnabled,auth,repository:paymentRepository,provider:paymentProvider});
   if(paymentResponse)return paymentResponse;
   if(req.method==='GET'&&url.pathname==='/admin/create')return new Response(adminCreationHtml(),{headers:{'content-type':'text/html; charset=utf-8','cache-control':'no-store','x-robots-tag':'noindex'}});
+  const businessContent = await handleBusinessContent(req, { enabled: commercialWorkflowEnabled, sql, auth, r2: requestR2 });
+  if (businessContent) return businessContent;
   const publicResponse=await handleNewPublicRoutes(req,{enabled:commercialWorkflowEnabled,sql,r2:requestR2});if(publicResponse)return publicResponse;
   const requestResponse = await handleRequestRoutes(req, { enabled: commercialWorkflowEnabled, sql, auth, repository: requestRepository, r2: requestR2 });
   if (requestResponse) return requestResponse;

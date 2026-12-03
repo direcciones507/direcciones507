@@ -26,6 +26,7 @@ export function renderPanelAddressCard(a: Record<string, any>): string {
     (a.code?'<button type="button" class="copy-code secondary" data-copy-code="'+esc(a.displayCode||a.code)+'" aria-label="Copiar código de '+esc(a.name)+'">Copiar código</button>':'')+
     (url?'<a class="button address-open" href="'+esc(url)+'" target="_blank" rel="noopener">Abrir dirección digital <span aria-hidden="true">↗</span></a>':'')+
     (detail&&a.status==='ACTIVE'&&a.addressType!=='RESIDENTIAL'?'<button type="button" class="secondary" data-edit-address="'+esc(a.id)+'">Editar</button>':'')+
+    (detail&&a.addressType==='BUSINESS'&&a.workflow==='PUBLISHED'&&a.canArchive===true&&url?'<button type="button" class="secondary" data-business-editor="'+esc(a.id)+'">Menú, catálogo y ofertas</button>':'')+
     (detail?'<div class="address-request-pair">'+
       '<button type="button" class="secondary address-detail" data-request-detail="'+esc(a.id)+'" aria-label="Ver detalles de solicitud">Ver detalles</button>'+
       (a.canArchive===true?'<button type="button" class="secondary address-remove" data-archive-request="'+esc(a.id)+'" aria-label="Eliminar '+(a.status==='ACTIVE'?'dirección':'solicitud')+' de '+esc(a.name)+'">Eliminar '+(a.status==='ACTIVE'?'dirección':'solicitud')+'</button>':'')+

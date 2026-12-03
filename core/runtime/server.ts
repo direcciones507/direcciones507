@@ -1,3 +1,4 @@
+import {handleLocationPickerAsset} from './location-picker';
 import {runOptInDatabaseSecurityAudit} from './scripts/postgres-security-audit';
 import {withCoreSecurityHeaders} from './security-headers';
 import {sendRadarAnnualReminders} from './radar/annual-reminders';
@@ -91,6 +92,7 @@ const adminHtml = `<!doctype html><html lang="es"><head><meta charset="utf-8"><m
 
 startLegacyCore(withCoreSecurityHeaders(async req => {
   req=normalizeRadarRequest(req,process.env);
+  const locationPickerAsset=handleLocationPickerAsset(req);if(locationPickerAsset)return locationPickerAsset;
   const radarResponse = await radarHandler(req); if (radarResponse) return radarResponse;
   const radarAdminResponse=await coreRadarAdmin(req);if(radarAdminResponse)return radarAdminResponse;
   const openGraphImage=handleLatamOpenGraphImage(req);if(openGraphImage)return openGraphImage;

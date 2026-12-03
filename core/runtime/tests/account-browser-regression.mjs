@@ -1,5 +1,5 @@
 // Isolated real-browser regression. All account and request data below is synthetic.
-import {readFileSync} from 'node:fs';
+import {mkdirSync,readFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import assert from 'node:assert/strict';
 import {Script} from 'node:vm';
@@ -13,6 +13,9 @@ const browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_PATH
 const id='11111111-1111-4111-8111-111111111111';
 const plans=['BUSINESS_FREE','BUSINESS_PREMIUM','BUSINESS_PREMIUM_PRO'].map(code=>({code,name:code}));
 let passed=0;
+const screenshotDir=process.env.ACCOUNT_REVIEW_SCREENSHOTS;
+if(screenshotDir)mkdirSync(screenshotDir,{recursive:true});
+
 try{
  // Shared card + real Radar UI; every HTTP request is isolated and no real account is used.
  for(const registrationKind of ['user','owner']){
@@ -83,7 +86,7 @@ try{
  }
 
  for(const viewport of [{width:390,height:844},{width:820,height:1180},{width:1440,height:1000}]){
-  const homeContext=await browser.newContext({viewport}),home=await homeContext.newPage();home.setDefaultTimeout(7000);
+  const homeContext=await browser.newContext({viewport,hasTouch:viewport.width===390}),home=await homeContext.newPage();home.setDefaultTimeout(7000);
   await home.route('**/*',route=>new URL(route.request().url()).pathname==='/'?route.fulfill({status:200,contentType:'text/html',body:fixtures.home507.html}):route.fulfill({status:404,body:''}));
   await home.goto('https://direcciones507.com/');
   const homePlans={};
@@ -115,6 +118,35 @@ try{
    assert.equal(await latam.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
    assert.equal(await latam.locator('#latamPlanDetails').evaluate(c=>c.scrollWidth<=c.clientWidth+1),true);
    await latam.locator('#latamPlanDetailsBack').click();
+  }
+  for(const [entry,dialogPage] of [['latam',latam],['507',home]]){
+   if(entry==='507'){
+    await home.route('https://direcciones.lat/**',route=>{
+     const path=new URL(route.request().url()).pathname;
+     if(path==='/')return route.fulfill({contentType:'text/html',body:fixtures.commercial.html});
+     if(path==='/v1/user/panel')return route.fulfill({status:401,json:{error:'UNAUTHENTICATED'}});
+     if(path==='/auth/google/login')return route.fulfill({contentType:'text/html',body:'<p>Google simulado</p>'});
+     return route.fulfill({status:404,body:''});
+    });
+    if(await home.locator('#headerMenuToggle').isVisible())await home.locator('#headerMenuToggle').click();
+    await home.locator('.btn-nav-login').click();
+    assert.equal(new URL(home.url()).searchParams.get('origin'),'507');
+   }else{
+    await latam.route('https://direcciones.lat/auth/google/login?*',route=>route.fulfill({contentType:'text/html',body:'<p>Google simulado</p>'}));
+    const login=latam.locator('.latam-account a.latam-outline[data-latam-session="guest"]');
+    if(!await login.isVisible())await latam.locator('.latam-menu > summary').click();
+    await login.click();
+   }
+   const dialog=dialogPage.locator('#latamAccess');
+   await dialog.waitFor();
+   const google=dialog.locator('#latamGoogleAccess');
+   assert.equal(await dialog.evaluate(el=>el.querySelector('form button')===document.activeElement),true);
+   const bounds=await dialog.evaluate(el=>['h2','#latamAccessCountry','#latamGoogleAccess','#latamAccessEmail'].map(selector=>el.querySelector(selector).getBoundingClientRect().top));
+   assert.deepEqual(bounds,[...bounds].sort((a,b)=>a-b));
+   if(screenshotDir&&viewport.width===390)await dialog.screenshot({path:screenshotDir+'/ingreso-'+entry+'.png'});
+   if(viewport.width===390)await google.tap();
+   else await google.click();
+   await dialogPage.waitForURL(url=>url.pathname==='/auth/google/login'&&url.searchParams.get('country')==='PA');
   }
   await homeContext.close();
   // Checkout is rendered without provider activity or real payment. Keep the
@@ -210,6 +242,33 @@ try{
     assert.equal(reviewContrast.ref,'rgb(24, 50, 77)');
     assert.equal(reviewContrast.phone,'rgb(32, 59, 89)');
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),true);
+
+    for(const plan of ['PLACE','RESIDENTIAL','BUSINESS_PREMIUM','BUSINESS_PREMIUM_PRO']){
+     await page.goto('https://direcciones.lat/panel?country=PA&origin=507&selectedPlan='+plan);
+     const form=page.locator('#requestForm');
+     await form.waitFor();
+     if(plan.startsWith('BUSINESS_'))assert.equal(await page.locator('#plan').inputValue(),plan);
+     else assert.equal(await page.locator('#formTitle').textContent(),plan==='PLACE'?'Preparar datos del lugar':'Preparar Dirección LATAM Residencial');
+     const buttons=await form.locator('.form-actions > button').evaluateAll(elements=>elements.map(el=>{
+      const {x,width,height,y}=el.getBoundingClientRect();
+      return {id:el.id,type:el.type,label:el.textContent,secondary:el.classList.contains('secondary'),x,width,height,y};
+     }));
+     assert.match(buttons[0].label,/^Revisar datos/);
+     assert.equal(buttons[0].type,'submit');
+     assert.equal(buttons[1].id,'cancel');
+     assert.equal(buttons[1].secondary,true);
+     assert.equal(buttons[2].id,'send');
+     assert.ok(buttons.every(button=>Math.abs(button.height-buttons[0].height)<1&&button.height>=47.5));
+     if(viewport.width<700){
+      const formBounds=await form.boundingBox();
+      assert.ok(buttons.every(button=>Math.abs(button.width-formBounds.width)<1&&Math.abs(button.x-formBounds.x)<1));
+      for(let index=1;index<buttons.length;index++){
+       const previous=buttons[index-1];
+       assert.ok(Math.abs(buttons[index].y-previous.y-previous.height-12)<1);
+      }
+     }
+     if(screenshotDir)await form.screenshot({path:screenshotDir+'/'+plan.toLowerCase()+'-'+viewport.width+'.png'});
+    }
 
     // A selected plan opens the focused creation view. Close it before inspecting an existing request.
     if(await page.locator('#panel').evaluate(el=>el.classList.contains('panel-creation-focus'))){

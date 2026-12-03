@@ -108,16 +108,16 @@ body.latam-account-panel #requestForm input[type=file]{
  max-width:100%;min-width:0;white-space:normal;overflow-wrap:anywhere;
 }
 body.latam-account-panel #requestForm .form-actions{
- display:flex;flex-wrap:wrap;align-items:stretch;gap:12px;
+ display:flex;flex-wrap:wrap;align-items:stretch!important;gap:12px!important;margin-top:12px!important;
 }
-body.latam-account-panel #requestForm .form-actions>button{flex:1 1 190px;min-width:0}
+body.latam-account-panel #requestForm .form-actions>button{flex:1 1 0;min-width:0!important;min-height:48px!important}
 @media(max-width:700px){
  body.latam-account-panel #requestForm .field-grid,
  body.latam-account-panel #requestForm .field-grid .field-grid{
   grid-template-columns:minmax(0,1fr);gap:14px;
  }
  body.latam-account-panel #requestForm .form-actions{flex-direction:column}
- body.latam-account-panel #requestForm .form-actions>button{flex:auto;width:100%}
+ body.latam-account-panel #requestForm .form-actions>button{flex:auto;width:100%!important}
 }
 
 /* Final visual review: keep the customer home actions above long address lists. */

@@ -5,10 +5,22 @@
 
   document.addEventListener('click', async event => {
     const opener = event.target.closest('[data-business-editor]');
-    if (!opener || editor?.dataset.saving === 'true') return;
-    editor?.remove();
+    if (!opener || editor?.dataset.saving === 'true' || document.querySelector('#requestDetail [data-address-saving="true"]')) return;
+    if (editor?.isConnected && editor.dataset.addressId === opener.dataset.businessEditor) {
+      editor.remove();
+      editor = null;
+      opener.setAttribute('aria-expanded', 'false');
+      opener.focus();
+      return;
+    }
+    if (editor?.isConnected) editor.querySelector('[data-close]')?.click();
+    const detail = document.getElementById('requestDetail');
+    if (detail && !detail.classList.contains('hidden')) detail.querySelector(':scope > button')?.click();
+    opener.closest('.address-card')?.querySelector('[data-address-save-status]')?.remove();
+    opener.setAttribute('aria-expanded', 'true');
     const section = document.createElement('section');
     editor = section;
+    section.dataset.addressId = opener.dataset.businessEditor;
     section.className = 'card business-content-editor';
     section.setAttribute('aria-labelledby', 'business-editor-title');
     section.innerHTML = `
@@ -18,7 +30,12 @@
     parent.after(section);
     section.querySelector('h2').focus();
     const close = section.querySelector('[data-close]');
-    close.onclick = () => { section.remove(); opener.focus(); };
+    const dismiss = () => {
+      section.remove();
+      if (editor === section) editor = null;
+      opener.setAttribute('aria-expanded', 'false');
+    };
+    close.onclick = () => { dismiss(); opener.focus(); };
     const status = section.querySelector('[role="status"]');
     const fields = section.querySelector('[data-fields]');
     const url = '/v1/user/business-content/' + opener.dataset.businessEditor;
@@ -165,13 +182,26 @@
           status.textContent = '';
           return;
         }
-        render(action);
-        status.textContent = action === 'menu' && state.menu && previousKind !== state.menu.kind
+        const message = action === 'menu' && state.menu && previousKind !== state.menu.kind
           ? (state.menu.kind === 'menu' ? 'Menú publicado correctamente.' : 'Catálogo publicado correctamente.')
-          : action === 'offer' && !body.get('id') ? 'Oferta publicada correctamente.'
+          : action === 'offer' ? (body.get('id') ? 'Oferta guardada correctamente.' : 'Oferta publicada correctamente.')
           : 'Cambios guardados correctamente.';
-        status.setAttribute('tabindex', '-1');
-        status.focus();
+        const card = document.querySelector('[data-request="' + section.dataset.addressId + '"]');
+        const notice = document.createElement('p');
+        notice.dataset.addressSaveStatus = 'true';
+        notice.setAttribute('role', 'status');
+        notice.tabIndex = -1;
+        notice.textContent = message;
+        dismiss();
+        if (card) {
+          card.querySelector('[data-address-save-status]')?.remove();
+          card.querySelector('.address-actions').after(notice);
+          notice.focus({ preventScroll: true });
+          card.scrollIntoView({ block: 'nearest' });
+        } else {
+          const panelMessage = document.getElementById('message');
+          if (panelMessage) panelMessage.textContent = message;
+        }
       } catch (error) {
         if (formError) {
           status.textContent = '';

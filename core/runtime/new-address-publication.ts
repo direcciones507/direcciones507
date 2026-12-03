@@ -1,3 +1,4 @@
+import {businessVCard} from './business-vcard';
 import {addressBillingExempt} from './admin-billing-policy';
 import {annualServiceDisconnected,effectiveServicePlan} from './annual-service';
 import {disconnectedAddressResponse} from './disconnected-address';
@@ -646,6 +647,11 @@ export function renderNewPublicAddress(record:NonNullable<Awaited<ReturnType<typ
   template=template.replace('</body>','<script>'+cookieConsentSource+'</script><script>'+publicAnalyticsScript(record.code)+'</script></body>');
   // Presentation only for new public BUSINESS/PLACE cards; legacy and private pages stay unchanged.
   if(!record.extras.historical && (record.type==='BUSINESS'||record.type==='PLACE'))template=continuousGallery(publicCardPresentation(template));
+  if(record.type==='BUSINESS'&&!record.extras.historical&&configuredPublicCode(record.code)){
+    template=template.replace('<div id="btnShare" class="btn-action-triple" style="cursor: pointer;">',
+      '<a id="btnSaveContact" class="btn-action-triple" href="/v1/addresses/'+record.code+'/contact.vcf" download><i class="fa-solid fa-address-card" aria-hidden="true"></i><span>Guardar contacto</span><p>vCard</p></a>'+
+      '<div id="btnShare" class="btn-action-triple" style="cursor: pointer;">');
+  }
   const card=record.extras.historical?applyHistoricalCardFix(template):template;
   const withQr=['BUSINESS','PLACE','RESIDENTIAL'].includes(record.type)?applyAddressQrPoster(card,record.extras.historical):card;
   if (cinematic) {
@@ -665,6 +671,16 @@ function configuredPublicCode(code:string):boolean {
 export async function handleNewPublicRoutes(req:Request,context:{enabled:boolean;sql:Sql;r2:R2Settings|null;fetch?:typeof fetch}):Promise<Response|null>{
   const {sql}=context;const url=new URL(req.url);
   if(context.enabled&&(req.method==='GET'||req.method==='HEAD')){
+    const contact = url.pathname.match(/^\/v1\/addresses\/(AD[0-9]{2,3}-[A-Z0-9_-]+)\/contact\.vcf$/);
+    if(contact&&configuredPublicCode(contact[1])){
+      const headers={'cache-control':'no-store','x-content-type-options':'nosniff'};
+      try {
+        const record=await newPublicAddress(sql,contact[1],url.origin);
+        if(!record||record.type!=='BUSINESS'||record.extras.historical)return new Response(null,{status:404,headers});
+        return new Response(req.method==='HEAD'?null:businessVCard(record),{headers:{...headers,
+          'content-type':'text/vcard; charset=utf-8','content-disposition':'attachment; filename="'+record.code+'.vcf"'}});
+      } catch {return new Response(null,{status:503,headers});}
+    }
     const publicMatch=url.pathname.match(/^\/([A-Za-z0-9][A-Za-z0-9_-]{0,89})\/?$/);
     const apiMatch=url.pathname.match(/^\/v1\/addresses\/(AD[0-9]{2,3}-[A-Z0-9_-]+)$/);
     if(publicMatch&&!configuredPublicCode(publicMatch[1].toUpperCase())){try{personalizedCode('BUSINESS_PREMIUM_PRO',publicMatch[1]);}catch{return null;}}

@@ -1,3 +1,4 @@
+import { FOUNDERS_OFFER, FOUNDERS_SECOND_DUE_DAYS, LEGACY_SECOND_DUE_DAYS } from './commercial-policy';
 /** Terms are attached only to new, server-created payment intents. No backfill. */
 export const ANNUAL_POLICY='annual-manual-20261113';
 export const annualPlans=['RESIDENTIAL','BUSINESS_PREMIUM','BUSINESS_PREMIUM_PRO'];
@@ -35,7 +36,8 @@ export async function activateAnnualService(tx:any,addressId:string,environment:
  if(!row||row.source!=='USER_REQUEST'||row.request_data?.migration||s?.policy!==ANNUAL_POLICY||s.startsAt||!annualPlans.includes(s.plan))return;
  const paid=await tx.unsafe("SELECT id FROM ad507.orders WHERE id=$1::uuid AND address_id=$2::uuid AND payment_environment=$3 AND payment_plan=$4 AND status='PAID' AND confirmed_at IS NOT NULL",[s.orderId,addressId,environment,s.plan]);
  if(!paid.length)throw Error('PAYMENT_CONFIRMATION_REQUIRED');
- const startsAt=new Date().toISOString(),terms={...s,startsAt,endsAt:annualEnd(startsAt),lastPaidOrderId:s.orderId,...(s.mode==='INSTALLMENTS'?{secondDueAt:new Date(Date.parse(startsAt)+30*86400000).toISOString()}:{} )};
+ const dueDays=s.plan==='BUSINESS_PREMIUM_PRO'&&s.offer===FOUNDERS_OFFER?FOUNDERS_SECOND_DUE_DAYS:LEGACY_SECOND_DUE_DAYS;
+ const startsAt=new Date().toISOString(),terms={...s,startsAt,endsAt:annualEnd(startsAt),lastPaidOrderId:s.orderId,...(s.mode==='INSTALLMENTS'?{secondDueAt:new Date(Date.parse(startsAt)+dueDays*86400000).toISOString()}:{} )};
  await tx.unsafe("UPDATE ad507.addresses SET request_data=jsonb_set(request_data,'{annualService}',$2::jsonb) WHERE id=$1::uuid",[addressId,tx.json(terms)]);
  await tx.unsafe("INSERT INTO ad507.audit_log(actor_type,action,entity_type,entity_id,metadata) VALUES('SYSTEM','ANNUAL_SERVICE_ACTIVATED','ADDRESS',$1,$2::jsonb)",[addressId,tx.json(terms)]);
 }

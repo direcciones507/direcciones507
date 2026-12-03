@@ -17,9 +17,9 @@ test('expiry gates new contracts only, preserving all prior and historical right
 
 test('approved purchase modes use exact integer cents, yearly service and explicit installment totals',async()=>{
  const {commercialQuote:q}=await import('../commercial-policy');
- expect(q('BUSINESS_PREMIUM','ANNUAL').amountCents).toBe(2999);expect(q('BUSINESS_PREMIUM_PRO','ANNUAL').amountCents).toBe(4999);
+ expect(q('BUSINESS_PREMIUM','ANNUAL').amountCents).toBe(2999);expect(q('BUSINESS_PREMIUM_PRO','ANNUAL').amountCents).toBe(2499);
  expect(q('BUSINESS_PREMIUM','INSTALLMENTS')).toMatchObject({amountCents:1650,totalCents:3300,durationMonths:12,installments:2});
- expect(q('BUSINESS_PREMIUM_PRO','SECOND_INSTALLMENT')).toMatchObject({amountCents:2750,totalCents:5500,durationMonths:12,installments:2});
+ expect(q('BUSINESS_PREMIUM_PRO','SECOND_INSTALLMENT')).toMatchObject({amountCents:1500,totalCents:3000,secondDueDays:15,durationMonths:12,installments:2});
  expect(q('PLACE','PLACE_AD_30')).toMatchObject({amountCents:1499,durationDays:30});expect(q('PLACE','PLACE_AD_365')).toMatchObject({amountCents:16189,durationDays:365});
  expect(()=>q('RESIDENTIAL','INSTALLMENTS')).toThrow();expect(()=>q('BUSINESS_PREMIUM','PLACE_AD_365')).toThrow();expect(()=>q('BUSINESS_FREE','ANNUAL')).toThrow();
  const {effectiveServicePlan:p}=await import('../annual-service');

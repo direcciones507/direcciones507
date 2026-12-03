@@ -1,7 +1,7 @@
 Términos y Condiciones de Uso
 Direcciones 507/LATAM
 
-Versión 1.4-20261127 · Vigencia: a partir de su publicación autorizada
+Versión 1.5-20261203 · Vigencia: a partir de su publicación autorizada
 
 1. Quiénes somos y qué regulan estos términos
 Direcciones507 es una plataforma digital que opera desde Panamá y que permite crear direcciones digitales con códigos
@@ -106,7 +106,7 @@ no cumple estas reglas.
 8.5. Si el lugar es administrado por una comunidad, institución o persona determinada, la solicitud debe ser presentada
 por quien tenga autorización para ello, y no debe incluir datos personales de terceros sin su consentimiento.
 9. Revisión administrativa, rechazo, suspensión y retiro
-9.1. Residencial, Premium y Premium Pro se activan automáticamente tras pago verificado y controles de seguridad, sin aprobación administrativa rutinaria. No se publican antes del pago verificado. Los riesgos detectados pueden quedar en revisión excepcional justificada. Negocio Gratis y Lugar Gratis requieren envío expreso y aprobación administrativa, con plazo de revisión de hasta 48 horas desde el envío. Los borradores no enviados son privados y no ingresan a la bandeja ADMIN. Podemos revisar contenidos antes o después de su publicación por motivos de seguridad o cumplimiento.
+9.1. Premium queda reservado a contrataciones existentes. Residencial, Premium y Premium Pro se activan automáticamente tras pago verificado y controles de seguridad, sin aprobación administrativa rutinaria. No se publican antes del pago verificado. Los riesgos detectados pueden quedar en revisión excepcional justificada. Negocio Gratis y Lugar Gratis requieren envío expreso y aprobación administrativa, con plazo de revisión de hasta 48 horas desde el envío. Los borradores no enviados son privados y no ingresan a la bandeja ADMIN. Podemos revisar contenidos antes o después de su publicación por motivos de seguridad o cumplimiento.
 
 9.2. Podemos rechazar, suspender, ocultar o eliminar una dirección, negocio, lugar, fotografía o cuenta cuando: (a)
 incumpla estos términos o la ley; (b) existan indicios de información falsa, suplantación o fraude; (c) exista una denuncia

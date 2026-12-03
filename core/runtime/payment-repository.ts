@@ -1,12 +1,12 @@
 import {createAdvertisingRepository,confirmPlaceAdvertising} from './place-advertising';
-import {commercialQuote} from './commercial-policy';
+import {commercialQuote,FOUNDERS_OFFER,matchesStoredQuote} from './commercial-policy';
 import {ANNUAL_POLICY,annualPlans,applyAnnualRenewal,applyCommercialRefund} from './annual-service';
 import { assertCountryCommerce } from './country-configuration';
 import type { createPayPalSandboxProvider } from './paypal-provider';
 import type { Sql } from 'postgres';
 import { createHash, randomBytes } from 'node:crypto';
 import { acceptedOrderAmounts,validStoredOrderAmount,paymentAmount, verifyYappyIPN, validateYappyConfiguration, type YappyConfiguration } from './payment-policy';
-import {isPayableClientRequest} from './paid-activation-policy';
+import {isPayableClientRequest,paidSecurityReviewReason} from './paid-activation-policy';
 
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 // Shared orders and audit ledger. PayPal hooks are backend-only sandbox preparation;
@@ -26,7 +26,7 @@ export function createPaymentRepository(sql:Sql,config:YappyConfiguration|{provi
     if(!options.commercialEnabled)return validStoredOrderAmount(row.payment_plan,row.amount_cents);
     const terms=await tx.unsafe('SELECT quote FROM ad507.commercial_payment_terms WHERE order_id=$1::uuid',[row.id]);
     if(!terms.length)return validStoredOrderAmount(row.payment_plan,row.amount_cents);
-    const q=terms[0].quote;try{return q.plan===row.payment_plan&&row.amount_cents===commercialQuote(q.plan,q.mode).amountCents&&Object.entries(commercialQuote(q.plan,q.mode)).every(([key,value])=>q[key]===value)}catch{return false}
+    return matchesStoredQuote(row.payment_plan,row.amount_cents,terms[0].quote);
   };
   // Only a signed terminal IPN can release a Yappy attempt. Browser errors and
   // elapsed time alone never prove that the provider cannot still charge.
@@ -62,7 +62,7 @@ export function createPaymentRepository(sql:Sql,config:YappyConfiguration|{provi
         const rows=await tx.unsafe("INSERT INTO ad507.orders(user_id,address_id,amount_cents,provider,payment_plan,payment_environment,provider_order_id,operation_key) VALUES($1::uuid,$2::uuid,$3,'PAYPAL',$4,'test',$5,$6) RETURNING *",[userId,addressId,amount,plan,randomBytes(7).toString('hex'),operation]);
         if(options.commercialEnabled){
           await tx.unsafe("INSERT INTO ad507.commercial_payment_terms(order_id,address_id,payment_environment,purpose,cycle,quote) VALUES($1::uuid,$2::uuid,'test','INITIAL',$2::text,$3::jsonb)",[rows[0].id,addressId,tx.json(q)]);
-          await tx.unsafe("UPDATE ad507.addresses SET request_data=jsonb_set(request_data,'{annualService}',$2::jsonb) WHERE id=$1::uuid",[addressId,tx.json({policy:ANNUAL_POLICY,plan,mode,fullyPaid:mode==='ANNUAL',orderId:rows[0].id,startsAt:null,endsAt:null})]);
+          await tx.unsafe("UPDATE ad507.addresses SET request_data=jsonb_set(request_data,'{annualService}',$2::jsonb) WHERE id=$1::uuid",[addressId,tx.json({policy:ANNUAL_POLICY,plan,mode,fullyPaid:mode==='ANNUAL',orderId:rows[0].id,startsAt:null,endsAt:null,...(q.offer?{offer:q.offer}:{})})]);
         }
         await tx.unsafe("INSERT INTO ad507.audit_log(actor_user_id,actor_type,action,entity_type,entity_id) VALUES($1::uuid,'USER','PAYMENT_PREPARED','ORDER',$2)",[userId,rows[0].id]);
         return {required:true,order:rows[0]};
@@ -123,11 +123,16 @@ export function createPaymentRepository(sql:Sql,config:YappyConfiguration|{provi
     async quote(userId:string,addressId:string,mode='ANNUAL') {
       requireYappy();
       return sql.begin(async tx=>{
-        const row=await own(tx,userId,addressId);if(!isPayableClientRequest(row))throw Error('INVALID_PAYMENT_REQUEST');
+        const row=await own(tx,userId,addressId);
+        if(row.request_data?.founderCheckoutReview===true&&row.status==='PENDING_REVIEW'&&!row.review_decision)throw Error('PAYMENT_SECURITY_REVIEW_REQUIRED');
+        if(!isPayableClientRequest(row))throw Error('INVALID_PAYMENT_REQUEST');
         const plan=row.request_data.plan,q=commercialQuote(plan,mode);
         const orders=await tx.unsafe("SELECT * FROM ad507.orders WHERE address_id=$1::uuid AND user_id=$2::uuid AND provider='YAPPY' AND payment_environment=$3 ORDER BY created_at DESC LIMIT 1",[addressId,userId,config.environment]);
+        if(plan==='BUSINESS_PREMIUM'&&config.environment==='production'&&!orders.length)throw Error('PAYMENT_PRODUCT_NOT_AVAILABLE');
         const saved=orders.length&&options.commercialEnabled?await tx.unsafe('SELECT quote FROM ad507.commercial_payment_terms WHERE order_id=$1::uuid',[orders[0].id]):[];
-        return {...(saved[0]?.quote??q),addressId,code:row.code,modalitiesEnabled:!!options.commercialEnabled,paymentAvailable:plan!=='RESIDENTIAL',amountCents:orders.length&&await validOrder(tx,orders[0])?orders[0].amount_cents:q.amountCents,orderId:orders[0]?.id??null};
+        const legacy=orders.length&&!saved.length&&plan==='BUSINESS_PREMIUM_PRO'&&orders[0].amount_cents!==paymentAmount(plan);
+        const quote=saved[0]?.quote??(legacy?{...commercialQuote(plan,'ANNUAL',true),totalCents:orders[0].amount_cents}:q);
+        return {...quote,addressId,code:row.code,modalitiesEnabled:!!options.commercialEnabled,paymentAvailable:plan!=='RESIDENTIAL',amountCents:orders.length&&await validOrder(tx,orders[0])?orders[0].amount_cents:q.amountCents,orderId:orders[0]?.id??null};
       });
     },
     // Backend adapter hook only; never expose this method directly to a client.
@@ -140,7 +145,7 @@ export function createPaymentRepository(sql:Sql,config:YappyConfiguration|{provi
     async prepare(userId:string,addressId:string,key:string,mode='ANNUAL') {
       requireYappy();
       if(!/^[A-Za-z0-9_-]{16,128}$/.test(key))throw Error('INVALID_IDEMPOTENCY_KEY');
-      return sql.begin(async tx=>{
+      const result=await sql.begin(async tx=>{
         const row=await own(tx,userId,addressId);
         if(!isPayableClientRequest(row))throw Error('INVALID_PAYMENT_REQUEST');
         if(!options.commercialEnabled&&mode!=='ANNUAL')throw Error('PAYMENT_MODALITY_NOT_ENABLED');
@@ -160,21 +165,35 @@ export function createPaymentRepository(sql:Sql,config:YappyConfiguration|{provi
           const retried=await tx.unsafe("UPDATE ad507.orders SET status='PENDING',provider_order_id=$2,provider_reference=NULL,operation_key=$3,confirmed_at=NULL,updated_at=now() WHERE id=$1::uuid RETURNING *",[prior.id,next,operation]);
           return {required:true,order:retried[0]};
         }
+        if(plan==='BUSINESS_PREMIUM'&&config.environment==='production')throw Error('PAYMENT_PRODUCT_NOT_AVAILABLE');
+        if(q.offer===FOUNDERS_OFFER){
+          const reason=await paidSecurityReviewReason(tx,row);
+          if(reason){
+            await tx.unsafe("UPDATE ad507.addresses SET status='PENDING_REVIEW',request_data=request_data||$2::jsonb,updated_at=now() WHERE id=$1::uuid",
+              [addressId,tx.json({workflow:'SECURITY_REVIEW',founderCheckoutReview:true})]);
+            await tx.unsafe("INSERT INTO ad507.audit_log(actor_type,action,entity_type,entity_id,metadata) VALUES('SYSTEM','PAID_SECURITY_REVIEW_REQUIRED','ADDRESS',$1,$2::jsonb)",[addressId,tx.json({reason})]);
+            return null;
+          }
+        }
         const id=randomBytes(7).toString('hex');
         const orders=await tx.unsafe("INSERT INTO ad507.orders(user_id,address_id,amount_cents,provider,payment_plan,payment_environment,provider_order_id,operation_key) VALUES($1::uuid,$2::uuid,$3,'YAPPY',$4,$5,$6,$7) RETURNING *",[userId,addressId,amount,plan,config.environment,id,operation]);
         if(options.commercialEnabled)await tx.unsafe("INSERT INTO ad507.commercial_payment_terms(order_id,address_id,payment_environment,purpose,cycle,quote) VALUES($1::uuid,$2::uuid,$3,'INITIAL',$2::text,$4::jsonb)",[orders[0].id,addressId,config.environment,tx.json(q)]);
         if(options.commercialEnabled&&annualPlans.includes(plan)&&!row.request_data?.migration){
-          await tx.unsafe("UPDATE ad507.addresses SET request_data=jsonb_set(request_data,'{annualService}',$2::jsonb) WHERE id=$1::uuid",[addressId,tx.json({policy:ANNUAL_POLICY,plan,mode,fullyPaid:mode==='ANNUAL',orderId:orders[0].id,startsAt:null,endsAt:null})]);
+          await tx.unsafe("UPDATE ad507.addresses SET request_data=jsonb_set(request_data,'{annualService}',$2::jsonb) WHERE id=$1::uuid",[addressId,tx.json({policy:ANNUAL_POLICY,plan,mode,fullyPaid:mode==='ANNUAL',orderId:orders[0].id,startsAt:null,endsAt:null,...(q.offer?{offer:q.offer}:{})})]);
         }
         await tx.unsafe("INSERT INTO ad507.audit_log(actor_user_id,actor_type,action,entity_type,entity_id) VALUES($1::uuid,'USER','PAYMENT_PREPARED','ORDER',$2)",[userId,orders[0].id]);
         return {required:true,order:orders[0]};
       });
+      if(!result)throw Error('PAYMENT_SECURITY_REVIEW_REQUIRED');
+      return result;
     },
     async quoteSecond(userId:string,addressId:string){
       requireCommercial();if(!options.commercialEnabled)throw Error('PAYMENT_MODALITY_NOT_ENABLED');
       return sql.begin(async tx=>{const row=await own(tx,userId,addressId),s=row.request_data?.annualService;
         if(row.status!=='ACTIVE'||row.request_data?.migration||s?.policy!==ANNUAL_POLICY||s.mode!=='INSTALLMENTS'||s.fullyPaid||!s.startsAt||Date.parse(s.endsAt)<=Date.now())throw Error('INVALID_PAYMENT_REQUEST');
-        return {...commercialQuote(s.plan,'SECOND_INSTALLMENT'),addressId,orderId:s.pendingSecondOrderId??null,endsAt:s.endsAt,secondDueAt:s.secondDueAt};
+        const q=commercialQuote(s.plan,'SECOND_INSTALLMENT',s.offer!==FOUNDERS_OFFER);
+        const [order]=s.pendingSecondOrderId?await tx.unsafe("SELECT amount_cents FROM ad507.orders WHERE id=$1::uuid AND address_id=$2::uuid AND payment_environment=$3",[s.pendingSecondOrderId,addressId,config.environment]):[];
+        return {...q,amountCents:order?.amount_cents??q.amountCents,addressId,orderId:s.pendingSecondOrderId??null,endsAt:s.endsAt,secondDueAt:s.secondDueAt};
       });
     },
     async prepareSecond(userId:string,addressId:string,key:string){
@@ -182,7 +201,7 @@ export function createPaymentRepository(sql:Sql,config:YappyConfiguration|{provi
       return sql.begin(async tx=>{const row=await own(tx,userId,addressId),s=row.request_data?.annualService;
         if(row.status!=='ACTIVE'||row.request_data?.migration||s?.policy!==ANNUAL_POLICY||s.mode!=='INSTALLMENTS'||s.fullyPaid||!s.startsAt||Date.parse(s.endsAt)<=Date.now())throw Error('INVALID_PAYMENT_REQUEST');
         if(s.pendingSecondOrderId){const rows=await tx.unsafe('SELECT * FROM ad507.orders WHERE id=$1::uuid',[s.pendingSecondOrderId]);return {required:true,order:rows[0]};}
-        const q=commercialQuote(s.plan,'SECOND_INSTALLMENT'),operation=createHash('sha256').update('second:'+config.environment+':'+addressId+':'+s.orderId).digest('hex');
+        const q=commercialQuote(s.plan,'SECOND_INSTALLMENT',s.offer!==FOUNDERS_OFFER),operation=createHash('sha256').update('second:'+config.environment+':'+addressId+':'+s.orderId).digest('hex');
         const rows=await tx.unsafe("INSERT INTO ad507.orders(user_id,address_id,amount_cents,provider,payment_plan,payment_environment,provider_order_id,operation_key) VALUES($1::uuid,$2::uuid,$3,$8,$4,$5,$6,$7) RETURNING *",[userId,addressId,q.amountCents,s.plan,config.environment,randomBytes(7).toString('hex'),operation,paypal?'PAYPAL':'YAPPY']);
         await tx.unsafe("INSERT INTO ad507.commercial_payment_terms(order_id,address_id,payment_environment,purpose,cycle,quote) VALUES($1::uuid,$2::uuid,$3,'INSTALLMENT',$4,$5::jsonb)",[rows[0].id,addressId,config.environment,s.orderId,tx.json(q)]);
         await tx.unsafe("UPDATE ad507.addresses SET request_data=jsonb_set(request_data,'{annualService}',$2::jsonb) WHERE id=$1::uuid",[addressId,tx.json({...s,pendingSecondOrderId:rows[0].id})]);
@@ -274,7 +293,7 @@ export async function requireConfirmedPayment(tx:any,row:any,environment:'test'|
   const paid=await tx.unsafe("SELECT id FROM ad507.orders WHERE address_id=$1::uuid AND payment_environment=$2 AND payment_plan=$3 AND amount_cents=ANY($4::integer[]) AND currency='USD' AND status='PAID' AND confirmed_at IS NOT NULL LIMIT 1",[row.id,environment,plan,acceptedOrderAmounts(plan)]);
   if(!paid.length){
     if(row.request_data?.annualService?.policy!==ANNUAL_POLICY)throw Error('PAYMENT_CONFIRMATION_REQUIRED');
-    const installments=await tx.unsafe("SELECT o.id,t.quote FROM ad507.orders o JOIN ad507.commercial_payment_terms t ON t.order_id=o.id WHERE o.address_id=$1::uuid AND o.payment_environment=$2 AND o.payment_plan=$3 AND o.status='PAID' AND o.confirmed_at IS NOT NULL AND o.currency='USD' AND t.purpose='INITIAL' AND t.quote->>'mode'='INSTALLMENTS' AND o.amount_cents=(t.quote->>'amountCents')::integer",[row.id,environment,plan]);
-    if(!installments.some((i:any)=>Object.entries(commercialQuote(plan,'INSTALLMENTS')).every(([k,v])=>i.quote[k]===v)))throw Error('PAYMENT_CONFIRMATION_REQUIRED');
+    const installments=await tx.unsafe("SELECT o.id,o.amount_cents,t.quote FROM ad507.orders o JOIN ad507.commercial_payment_terms t ON t.order_id=o.id WHERE o.address_id=$1::uuid AND o.payment_environment=$2 AND o.payment_plan=$3 AND o.status='PAID' AND o.confirmed_at IS NOT NULL AND o.currency='USD' AND t.purpose='INITIAL' AND t.quote->>'mode'='INSTALLMENTS' AND o.amount_cents=(t.quote->>'amountCents')::integer",[row.id,environment,plan]);
+    if(!installments.some((i:any)=>matchesStoredQuote(plan,i.amount_cents,i.quote)))throw Error('PAYMENT_CONFIRMATION_REQUIRED');
   }
 }

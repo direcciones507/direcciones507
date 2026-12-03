@@ -806,7 +806,7 @@ test('payment preparation reuses orders: immutable amount, ownership, late IPN a
     expect(await repo.quote(clientId,address)).toMatchObject({plan:'BUSINESS_PREMIUM',amountCents:2999,orderId:null,currency:'USD'});
     await expect(repo.quote(adminId,address)).rejects.toThrow('PAYMENT_NOT_FOUND');
     // All three paid plans must quote correctly for real saved, unpublished drafts.
-    for(const [plan,amount] of [['RESIDENTIAL',1499],['BUSINESS_PREMIUM',2999],['BUSINESS_PREMIUM_PRO',4999]] as const){
+    for(const [plan,amount] of [['RESIDENTIAL',1499],['BUSINESS_PREMIUM',2999],['BUSINESS_PREMIUM_PRO',2499]] as const){
       const type=plan==='RESIDENTIAL'?'RESIDENTIAL':'BUSINESS';
       const draft=await db.unsafe("INSERT INTO ad507.addresses(code,address_type,status,name,source,request_key_hash,request_data) VALUES(NULL,$1,'DRAFT','Unpaid Yappy quote fixture','USER_REQUEST',$2,$3::jsonb) RETURNING id",[type,crypto.randomUUID(),db.json({plan,workflow:'PAYMENT_PENDING'})]);
       await db.unsafe('INSERT INTO ad507.address_ownership(address_id,user_id) VALUES($1::uuid,$2::uuid)',[draft[0].id,clientId]);
@@ -1511,19 +1511,37 @@ test('installments: authentic partial activation, due date, second-order dedupli
  const png=await(await import('sharp')).default({create:{width:12,height:12,channels:3,background:'blue'}}).png().toBuffer();
  const config={environment:'test' as const,merchantId:'installments',domain:origin,ipnUrl:origin+'/ipn',secret:Buffer.from('installment-fixture.secret').toString('base64')};
  const repo=createPaymentRepository(sql,config,{commercialEnabled:true,onVerifiedPayment:id=>requests.activatePaid(id)});
- for(const plan of ['BUSINESS_PREMIUM','BUSINESS_PREMIUM_PRO']){
-  const request=await requests.submit(owner,'installment-'+plan+stamp,{type:'BUSINESS',plan,name:plan+stamp,reference:'Synthetic only',latitude:8.41+(plan==='BUSINESS_PREMIUM'?0:.01),longitude:-80.1},[{role:'logo',mime:'image/png',bytes:png}]);
-  const initial=await repo.prepare(owner,request.id,'installment-first-'+stamp,'INSTALLMENTS');expect(initial.order.amount_cents).toBe(plan==='BUSINESS_PREMIUM'?1650:2750);
+ const {commercialQuote}=await import('../commercial-policy');
+ for(const [plan,legacy] of [['BUSINESS_PREMIUM',false],['BUSINESS_PREMIUM_PRO',false],['BUSINESS_PREMIUM_PRO',true]] as const){
+  const request=await requests.submit(owner,'installment-'+plan+legacy+stamp,{type:'BUSINESS',plan,name:plan+legacy+stamp,reference:'Synthetic only',latitude:8.41+(plan==='BUSINESS_PREMIUM'?0:.01),longitude:-80.1},[{role:'logo',mime:'image/png',bytes:png}]);
+  if(plan==='BUSINESS_PREMIUM_PRO'&&!legacy){
+    await sql.unsafe("UPDATE ad507.addresses SET request_data=request_data||'{\"securityHold\":true}'::jsonb WHERE id=$1::uuid",[request.id]);
+    await expect(repo.prepare(owner,request.id,'review-before-payment-'+stamp,'INSTALLMENTS')).rejects.toThrow('PAYMENT_SECURITY_REVIEW_REQUIRED');
+    expect((await sql.unsafe('SELECT id FROM ad507.orders WHERE address_id=$1::uuid',[request.id]))).toHaveLength(0);
+    await expect(repo.quote(owner,request.id)).rejects.toThrow('PAYMENT_SECURITY_REVIEW_REQUIRED');
+    await requests.review(adminId,request.id,'APPROVED');
+  }
+  const initial=await repo.prepare(owner,request.id,'installment-first-'+stamp,'INSTALLMENTS');
+  const amount=plan==='BUSINESS_PREMIUM'?1650:legacy?2750:1500;
+  if(legacy){
+    await sql.unsafe('UPDATE ad507.orders SET amount_cents=$2 WHERE id=$1::uuid',[initial.order.id,amount]);
+    await sql.unsafe('UPDATE ad507.commercial_payment_terms SET quote=$2::jsonb WHERE order_id=$1::uuid',[initial.order.id,sql.json(commercialQuote(plan,'INSTALLMENTS',true))]);
+    await sql.unsafe("UPDATE ad507.addresses SET request_data=request_data#-'{annualService,offer}' WHERE id=$1::uuid",[request.id]);
+    initial.order.amount_cents=amount;
+  }
+  expect(initial.order.amount_cents).toBe(amount);
+  expect((await repo.quote(owner,request.id,'ANNUAL')).amountCents).toBe(amount);
   const proof=(order:any,status='E')=>new URLSearchParams({orderId:order.provider_order_id,status,domain:origin,hash:createHmac('sha256','installment-fixture').update(order.provider_order_id+status+origin).digest('hex')});
-  await repo.registerProviderOrder(initial.order.id,'installment-first-'+plan+stamp);
+  await repo.registerProviderOrder(initial.order.id,'installment-first-'+plan+legacy+stamp);
   await sql.unsafe('UPDATE ad507.orders SET amount_cents=$2 WHERE id=$1::uuid',[initial.order.id,initial.order.amount_cents+1]);
   await expect(repo.confirm(proof(initial.order))).rejects.toThrow('PAYMENT_AMOUNT_CHANGED');
   await sql.unsafe('UPDATE ad507.orders SET amount_cents=$2 WHERE id=$1::uuid',[initial.order.id,initial.order.amount_cents]);
   await repo.confirm(proof(initial.order));
-  const first=await requests.read(owner,request.id);expect(first.status).toBe('ACTIVE');const service=(first as any).extras.annualService;expect(service.fullyPaid).toBe(false);expect(Date.parse(service.secondDueAt)-Date.parse(service.startsAt)).toBe(30*86400000);
+  const first=await requests.read(owner,request.id);expect(first.status).toBe('ACTIVE');const service=(first as any).extras.annualService;expect(service.fullyPaid).toBe(false);expect(Date.parse(service.secondDueAt)-Date.parse(service.startsAt)).toBe((plan==='BUSINESS_PREMIUM'||legacy?30:15)*86400000);
+  expect((await repo.quoteSecond(owner,request.id)).amountCents).toBe(amount);
   const second=await repo.prepareSecond(owner,request.id,'installment-second-'+stamp);expect(second.order.amount_cents).toBe(initial.order.amount_cents);
   const other=await repo.prepareSecond(owner,request.id,'another-second-'+stamp);expect(other.order.id).toBe(second.order.id);
-  await repo.registerProviderOrder(second.order.id,'installment-second-'+plan+stamp);await repo.confirm(proof(second.order));await repo.confirm(proof(second.order));
+  await repo.registerProviderOrder(second.order.id,'installment-second-'+plan+legacy+stamp);await repo.confirm(proof(second.order));await repo.confirm(proof(second.order));
   const after=(await requests.read(owner,request.id) as any).extras.annualService;expect(after.fullyPaid).toBe(true);expect(after.endsAt).toBe(service.endsAt);
   expect((await sql.unsafe("SELECT count(*)::int AS n FROM ad507.orders WHERE address_id=$1::uuid",[request.id]))[0].n).toBe(2);
  }
@@ -1559,15 +1577,15 @@ test('PayPal remains sandbox-only and can consume the same installment and renew
  await sql.unsafe("INSERT INTO ad507.addresses(id,address_type,status,name,source,request_key_hash,request_data,country_code,plan_id) VALUES($1::uuid,'BUSINESS','PENDING_REVIEW','PayPal commercial fixture','USER_REQUEST',$2,$3::jsonb,'PA',$4::uuid)",[id,stamp,sql.json({countryCode:'PA',plan:'BUSINESS_PREMIUM_PRO'}),plan]);
  await sql.unsafe('INSERT INTO ad507.address_ownership(address_id,user_id) VALUES($1::uuid,$2::uuid)',[id,clientId]);
  const repo=createPaymentRepository(sql,{provider:'PAYPAL',environment:'test'},{commercialEnabled:true});let count=0,refunded=false;const provider={createOrder:async()=>({providerOrderId:'PAYPALCOMMERCIAL'+(++count)}),confirmedCapture:async()=>({status:refunded?'REFUNDED':'PAID',captureId:'CAPTURECOMMERCIAL'+count})} as any;
- const initial=await repo.preparePayPal(clientId,id,'paypal-commercial-'+stamp,'INSTALLMENTS');expect(initial.order.amount_cents).toBe(2750);expect(initial.order.provider).toBe('PAYPAL');
+ const initial=await repo.preparePayPal(clientId,id,'paypal-commercial-'+stamp,'INSTALLMENTS');expect(initial.order.amount_cents).toBe(1500);expect(initial.order.provider).toBe('PAYPAL');
  await repo.initializePayPal(clientId,initial.order.id,provider);await repo.confirmPayPal(clientId,initial.order.id,provider);
  await sql.unsafe("UPDATE ad507.addresses SET status='ACTIVE',publication_receipt='synthetic',code=$2 WHERE id=$1::uuid",[id,'AD507-N'+String(80000000+Math.floor(Math.random()*10000000))]);
  await sql.begin(tx=>activateAnnualService(tx,id,'test'));
  const original=(await sql.unsafe('SELECT request_data FROM ad507.addresses WHERE id=$1::uuid',[id]))[0].request_data.annualService;
- const second=await repo.prepareSecond(clientId,id,'paypal-second-'+stamp);expect(second.order.provider).toBe('PAYPAL');expect(second.order.amount_cents).toBe(2750);
+ const second=await repo.prepareSecond(clientId,id,'paypal-second-'+stamp);expect(second.order.provider).toBe('PAYPAL');expect(second.order.amount_cents).toBe(1500);
  await repo.initializePayPal(clientId,second.order.id,provider);await repo.confirmPayPal(clientId,second.order.id,provider);
  expect((await sql.unsafe('SELECT request_data FROM ad507.addresses WHERE id=$1::uuid',[id]))[0].request_data.annualService.fullyPaid).toBe(true);
- const renew=await repo.prepareRenewal(clientId,id,'paypal-renewal-'+stamp);expect(renew.order.provider).toBe('PAYPAL');expect(renew.order.amount_cents).toBe(4999);
+ const renew=await repo.prepareRenewal(clientId,id,'paypal-renewal-'+stamp);expect(renew.order.provider).toBe('PAYPAL');expect(renew.order.amount_cents).toBe(2499);
  await repo.initializePayPal(clientId,renew.order.id,provider);await repo.confirmPayPal(clientId,renew.order.id,provider);await repo.confirmPayPal(clientId,renew.order.id,provider);
  const updated=(await sql.unsafe('SELECT request_data FROM ad507.addresses WHERE id=$1::uuid',[id]))[0].request_data.annualService;expect(Date.parse(updated.endsAt)).toBeGreaterThan(Date.parse(original.endsAt));expect(count).toBe(3);
  refunded=true;await repo.confirmPayPal(clientId,renew.order.id,provider);
@@ -1589,9 +1607,19 @@ test('real Core publisher activates a confirmed Premium Pro without ADMIN and le
  const code='AD507-N'+String(80000000+Math.floor(Math.random()*10000000));await sql.unsafe('UPDATE ad507.addresses SET code=$2 WHERE id=$1::uuid',[request.id,code]);
  expect(await newPublicAddress(sql,code,origin)).toBeNull();await expect(requests.activatePaid(request.id)).rejects.toThrow('PAYMENT_CONFIRMATION_REQUIRED');
  const config={environment:'test' as const,merchantId:'real-pro',domain:origin,ipnUrl:origin+'/ipn',secret:Buffer.from('real-pro-fixture.secret').toString('base64')},payments=createPaymentRepository(sql,config,{commercialEnabled:true,onVerifiedPayment:id=>requests.activatePaid(id)});
- const intent=await payments.prepare(owner,request.id,'real-pro-payment-'+stamp);expect(intent.order.amount_cents).toBe(4999);await payments.registerProviderOrder(intent.order.id,'real-pro-reference-'+stamp);
+ const intent=await payments.prepare(owner,request.id,'real-pro-payment-'+stamp);expect(intent.order.amount_cents).toBe(2499);await payments.registerProviderOrder(intent.order.id,'real-pro-reference-'+stamp);
  const proof=new URLSearchParams({orderId:intent.order.provider_order_id,status:'E',domain:origin,hash:createHmac('sha256','real-pro-fixture').update(intent.order.provider_order_id+'E'+origin).digest('hex')});
  await payments.confirm(proof);await payments.confirm(proof);const active=await requests.read(owner,request.id) as any;expect(active.status).toBe('ACTIVE');expect(active.review).toBeNull();expect(active.extras.annualService.startsAt).toBeTruthy();expect((await newPublicAddress(sql,code,origin))?.plan?.code).toBe('BUSINESS_PREMIUM_PRO');
+ const {handleNewPublicRoutes,renderNewPublicAddress}=await import('../new-address-publication');
+ const publicAddress=(await newPublicAddress(sql,code,origin))!;
+ const html=renderNewPublicAddress(publicAddress);
+ expect(html.indexOf('id="btnSaveContact"')).toBeGreaterThan(html.indexOf('class="actions-triple-row"'));
+ for(const host of ['https://direcciones507.com','https://direcciones.lat']){
+  const response=await handleNewPublicRoutes(new Request(host+'/v1/addresses/'+code+'/contact.vcf'),{enabled:true,sql,r2:null});
+  expect(response?.headers.get('content-type')).toBe('text/vcard; charset=utf-8');
+  expect(await response?.text()).toContain('BEGIN:VCARD\r\nVERSION:3.0\r\n');
+ }
+
 });
 
 

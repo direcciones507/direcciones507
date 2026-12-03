@@ -2,7 +2,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 
 // Server-owned prices. Reconcile against the commercial authority before launch.
 export const PAYMENT_PRICES = Object.freeze({ RESIDENTIAL:1499, BUSINESS_FREE:0,
-  BUSINESS_PREMIUM:2999, BUSINESS_PREMIUM_PRO:4999, RENEWAL:1499, CORPORATE_PRO:4999 });
+  BUSINESS_PREMIUM:2999, BUSINESS_PREMIUM_PRO:2499, RENEWAL:1499, CORPORATE_PRO:4999 });
 export type PaymentPlan = keyof typeof PAYMENT_PRICES;
 export function paymentAmount(plan: string): number {
   if (!Object.hasOwn(PAYMENT_PRICES, plan)) throw Error('INVALID_PAYMENT_PLAN');
@@ -50,7 +50,7 @@ export function verifyYappyIPN(query:URLSearchParams,config:YappyConfiguration):
 
 // Previous Core orders retain their original server-approved quote.
 export function acceptedOrderAmounts(plan:string):number[]{
- const current=paymentAmount(plan);const previous:Record<string,number[]>={RESIDENTIAL:[1299],BUSINESS_PREMIUM:[1999],BUSINESS_PREMIUM_PRO:[3999]};
+ const current=paymentAmount(plan);const previous:Record<string,number[]>={RESIDENTIAL:[1299],BUSINESS_PREMIUM:[1999],BUSINESS_PREMIUM_PRO:[3999,4999]};
  return [...new Set([current,...(previous[plan]??[])])];
 }
 export function validStoredOrderAmount(plan:string,amount:number){return Number.isSafeInteger(amount)&&acceptedOrderAmounts(plan).includes(amount);}

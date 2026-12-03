@@ -66,7 +66,7 @@ test('uncertain certification attempt cannot be retried, even with reconciliatio
 });
 test('certification restricted to the authorized request; commercial prices and history preserved',async()=>{
  await assert.rejects(createPagaditoSandboxOrderBridge({} as any).quote(crypto.randomUUID(),crypto.randomUUID(),'CERTIFICATION_1'),/PAYMENT_NOT_FOUND/);
- assert.equal(PAYMENT_PRICES.RESIDENTIAL,1499);assert.equal(PAYMENT_PRICES.BUSINESS_PREMIUM,2999);assert.equal(PAYMENT_PRICES.BUSINESS_PREMIUM_PRO,4999);
+ assert.equal(PAYMENT_PRICES.RESIDENTIAL,1499);assert.equal(PAYMENT_PRICES.BUSINESS_PREMIUM,2999);assert.equal(PAYMENT_PRICES.BUSINESS_PREMIUM_PRO,2499);
  assert.deepEqual(acceptedOrderAmounts('BUSINESS_PREMIUM'),[2999,1999]);
  const html=pagaditoSandboxPage('bcd3213d-1b3a-4072-9570-e83c97480fa4');
  for(const [mode,amount] of Object.entries(CERTIFICATION_AMOUNTS)){assert.ok(html.includes('value="'+mode+'"'));assert.ok(html.includes((amount/100).toFixed(2)));}

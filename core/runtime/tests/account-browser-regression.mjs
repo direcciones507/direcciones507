@@ -432,5 +432,32 @@ try{
   for(const target of ['#btnHorario .accordion-icon-left i','#btnQR .accordion-icon-left i'])assert.equal(await page.locator(target).evaluate(e=>getComputedStyle(e).color),'rgb(238, 244, 252)');
   assert.deepEqual(errors,[]);await context.close();
  }
+ // Icon color parity: use the same rendered commercial card at every breakpoint.
+ for(const viewport of [{width:390,height:844},{width:820,height:1180},{width:1180,height:820},{width:1440,height:1000}]){
+  const context=await browser.newContext({viewport}),page=await context.newPage();
+  await page.route('**/*',route=>new URL(route.request().url()).pathname==='/icons'?route.fulfill({contentType:'text/html',body:fixtures.businessIcons.html}):route.fulfill({status:404,body:''}));
+  await page.goto('https://direcciones.lat/icons');
+  for(const [selector,expected] of Object.entries({
+   '#btnGoogleSecundario i':'rgb(180, 83, 9)',
+   '#btnCall i':'rgb(21, 128, 61)',
+   '#btnShare i':'rgb(124, 58, 237)',
+   '#btnSaveContact i':'rgb(238, 244, 252)',
+   '#btnRef .accordion-icon-left i':'rgb(190, 18, 60)',
+   '#codigoPostalContainer .accordion-icon-left i':'rgb(15, 118, 110)',
+   '#btnHorario .accordion-icon-left i':'rgb(238, 244, 252)',
+   '#btnQR .accordion-icon-left i':'rgb(238, 244, 252)',
+   '#btnInstagram i':'rgb(232, 121, 249)',
+   '#btnInstagram .tablet-social-glyph':'rgb(232, 121, 249)',
+   '#btnFacebook i':'rgb(96, 165, 250)',
+   '#btnTikTok i':'rgb(255, 255, 255)',
+   '#btnTikTok .tablet-social-glyph':'rgb(255, 255, 255)',
+   '#btnGoogle .cinematic-nav-icon':'rgb(255, 145, 139)',
+   '#btnWaze .cinematic-nav-icon':'rgb(121, 228, 255)',
+   '#btnWhats .cinematic-nav-icon':'rgb(97, 237, 170)'
+  })){
+   assert.equal(await page.locator(selector).evaluate(el=>getComputedStyle(el).color),expected,selector+' at '+viewport.width+'px');
+  }
+  await context.close();
+ }
  console.log('PASS: generated JavaScript, 9 account browser scenarios + 3 visual Yappy fixtures, mobile/tablet/desktop, 200/401/503, contrast, detail, plans and Google return context; terminal Yappy retries and preserved Lugar on both production hosts');
 }finally{await browser.close();}

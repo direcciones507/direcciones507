@@ -111,6 +111,9 @@ body.latam-account-panel #requestForm .form-actions{
  display:flex;flex-wrap:wrap;align-items:stretch!important;gap:12px!important;margin-top:12px!important;
 }
 body.latam-account-panel #requestForm .form-actions>button{flex:1 1 0;min-width:0!important;min-height:48px!important}
+@media(hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference){
+ body.latam-account-panel #requestForm .form-actions>button:not(:disabled):hover{transform:translateY(-4px)!important}
+}
 @media(max-width:700px){
  body.latam-account-panel #requestForm .field-grid,
  body.latam-account-panel #requestForm .field-grid .field-grid{

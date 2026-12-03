@@ -34,10 +34,11 @@ export function createAddressEditing(sql:Sql,options:{r2:R2Settings|null;fetch?:
       return sql.unsafe(`SELECT id::text,action,actor_type AS "actorType",created_at AS "createdAt",before_json AS before,after_json AS after FROM ad507.audit_log WHERE entity_type='ADDRESS' AND entity_id=$1 AND action IN ('ADDRESS_EDITED','LOCATION_REQUESTED','LOCATION_APPROVED','LOCATION_REJECTED') ORDER BY id DESC LIMIT 100`,[id]);
     },
     async edit(actorId:string,id:string,raw:any,files:RequestFile[],admin:boolean) {
-      if(!raw||typeof raw!=='object'||Array.isArray(raw)||Object.keys(raw).some(k=>!['version','namedCode','name','reference','description','commercialDescription','phone','landlinePhone','hours','instagram','facebook','tiktok','latitude','longitude','retainMedia','newCover'].includes(k)))throw Error('INVALID_REQUEST');
+      if(!raw||typeof raw!=='object'||Array.isArray(raw)||Object.keys(raw).some(k=>!['version','namedCode','name','reference','description','commercialDescription','phone','landlinePhone','hours','instagram','facebook','tiktok','web','latitude','longitude','retainMedia','newCover'].includes(k)))throw Error('INVALID_REQUEST');
       const row=await access(sql,actorId,id,admin);
       if(raw.version!==row.version)throw Error('EDIT_CONFLICT');
       const before=await snapshot(sql,row),plan=row.request_data.plan,historical=!!row.request_data.migration;
+      if(!historical&&raw.web!==undefined)throw Error('CAPABILITY_VIOLATION');
       if(historical){
         if(raw.namedCode!==undefined)throw Error('CAPABILITY_VIOLATION');
         await historicalIntegrity(sql,row);
@@ -57,7 +58,7 @@ export function createAddressEditing(sql:Sql,options:{r2:R2Settings|null;fetch?:
         name:raw.name??row.name,reference:raw.reference??row.reference,description:allowsDescription?(raw.description??row.description??''):'',
         commercialDescription:allowsCommercialDescription?(raw.commercialDescription??row.commercial_description??''):'',
         phone:raw.phone===undefined?row.phone:raw.phone,landlinePhone:raw.landlinePhone===undefined?row.landline_phone:typeof raw.landlinePhone==='string'&&!raw.landlinePhone.trim()?null:raw.landlinePhone,hours:raw.hours??row.hours??'',
-        instagram:raw.instagram??oldSocials.instagram??'',facebook:raw.facebook??oldSocials.facebook??'',tiktok:raw.tiktok??oldSocials.tiktok??'',
+        instagram:raw.instagram??oldSocials.instagram??'',facebook:raw.facebook??oldSocials.facebook??'',tiktok:raw.tiktok??oldSocials.tiktok??'',web:raw.web??oldSocials.web??'',
         latitude:Number(row.latitude),longitude:Number(row.longitude),media:{logos:count('LOGO'),placePhotos:row.address_type==='PLACE'?count('IMAGE'):0,galleryPhotos:row.address_type==='PLACE'?0:count('IMAGE')}};
       let data;
       if(historical){
@@ -65,7 +66,7 @@ export function createAddressEditing(sql:Sql,options:{r2:R2Settings|null;fetch?:
         const originalPhotos=row.legacy_payload.media.filter((m:any)=>m.type==='IMAGE').length;
         const maxPhotos=Math.max(originalPhotos,row.address_type==='PLACE'?4:plan==='BUSINESS_PREMIUM_PRO'?5:0);
         if(candidate.media.logos!==(row.address_type==='PLACE'?0:1)||count('IMAGE')>maxPhotos||row.address_type==='PLACE'&&count('IMAGE')<1)throw Error('INVALID_MEDIA');
-        const socials=Object.fromEntries(['instagram','facebook','tiktok'].filter(key=>(candidate as any)[key]).map(key=>[key,(candidate as any)[key]]));
+        const socials=Object.fromEntries(['instagram','facebook','tiktok','web'].filter(key=>(candidate as any)[key]).map(key=>[key,(candidate as any)[key]]));
         if(!['BUSINESS_PREMIUM','BUSINESS_PREMIUM_PRO'].includes(plan)&&Object.keys(socials).some(key=>!row.legacy_payload.socials?.[key]))throw Error('CAPABILITY_VIOLATION');
         data={...validateHistoricalSnapshot({...row.legacy_payload,...candidate,media:row.legacy_payload.media,socials}),media:candidate.media};
       }else data=validateRequestDraft(candidate);

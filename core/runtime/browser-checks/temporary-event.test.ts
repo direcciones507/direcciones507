@@ -41,10 +41,10 @@ test('Android and desktop: save, recover, upload, private preview, tap-to-advanc
   for(const expected of ['2 / 3','3 / 3','1 / 3','2 / 3']){await page.clock.runFor(3000);expect(await page.locator('.photo-counter').textContent()).toBe(expected);}
   await page.locator('.photo-next').tap();expect(await page.locator('#continuousGallery').isVisible()).toBe(true);
   expect(await page.locator('.cg-count').textContent()).toBe('2 / 3');
-  expect(await page.locator('.cg-prev').isVisible()).toBe(true);expect(await page.locator('.cg-next').isVisible()).toBe(true);
+  expect(await page.locator('.cg-prev').isVisible()).toBe(false);expect(await page.locator('.cg-next').isVisible()).toBe(false);expect(await page.locator('.cg-close').isVisible()).toBe(false);
   await page.keyboard.press('ArrowRight');expect(await page.locator('.cg-count').textContent()).toBe('3 / 3');
   await page.clock.runFor(10000);expect(await page.locator('.photo-counter').textContent()).toBe('2 / 3');
-  await page.getByRole('button',{name:'Cerrar visor de fotografías'}).tap();expect(await page.locator('#continuousGallery').isVisible()).toBe(false);
+  await page.locator('.cg-top').tap();expect(await page.locator('#continuousGallery').isVisible()).toBe(false);
   await page.clock.runFor(3000);expect(await page.locator('.photo-counter').textContent()).toBe('3 / 3');
   await page.clock.runFor(3000);expect(await page.locator('.photo-counter').textContent()).toBe('1 / 3');
   const draftUrl=server.url+'panel/evento/nuevo?draft='+(await sql.unsafe('SELECT id FROM ad507.temporary_events'))[0].id;
@@ -83,10 +83,7 @@ test('continuous viewer opens the selected photo, navigates without closing and 
    await page.locator('#galeriaFotos img').nth(1).click();
    expect(await page.locator('.cg-count').textContent()).toBe('2 / 3');
    expect(await page.locator('.cg-image').getAttribute('src')).toBe(photo(2));
-   expect(await page.locator('.cg-prev').isVisible()).toBe(true);expect(await page.locator('.cg-next').isVisible()).toBe(true);await page.locator('.cg-next').click();expect(await page.locator('.cg-count').textContent()).toBe('3 / 3');await page.locator('.cg-prev').click();expect(await page.locator('.cg-count').textContent()).toBe('2 / 3');
-   expect(await page.getByRole('button',{name:'Cerrar visor de fotografías'}).textContent()).toBe('');
-   const closeBox=await page.locator('.cg-close').boundingBox();expect(closeBox!.width).toBeCloseTo(48,1);expect(closeBox!.height).toBeCloseTo(44,1);
-   expect(await page.locator('.cg-close').evaluate(el=>getComputedStyle(el).borderRadius)).toBe('999px');
+   expect(await page.locator('.cg-prev').isVisible()).toBe(false);expect(await page.locator('.cg-next').isVisible()).toBe(false);expect(await page.locator('.cg-close').isVisible()).toBe(false);
    await page.keyboard.press('ArrowRight');
    expect(await page.locator('.cg-count').textContent()).toBe('3 / 3');expect(await page.locator('#continuousGallery').isVisible()).toBe(true);
    await page.keyboard.press('ArrowLeft');await page.keyboard.press('ArrowLeft');expect(await page.locator('.cg-count').textContent()).toBe('1 / 3');
@@ -106,7 +103,16 @@ test('continuous viewer opens the selected photo, navigates without closing and 
    expect(await page.locator('#continuousGallery').isVisible()).toBe(false);
    expect(await page.evaluate(()=>document.documentElement.style.overflow)).toBe('');
    await page.setContent(html([4]));await page.locator('#galeriaFotos img').click();expect(await page.locator('.cg-count').textContent()).toBe('1 / 1');expect(await page.locator('.cg-prev').isVisible()).toBe(false);expect(await page.locator('.cg-next').isVisible()).toBe(false);expect(await page.locator('.cg-image').getAttribute('src')).toBe(photo(4));
-   await page.getByRole('button',{name:'Cerrar visor de fotografías'}).click();await page.close();
+   await page.locator('.cg-top').click();expect(await page.locator('#continuousGallery').isVisible()).toBe(false);await page.close();
   }
  }finally{await browser.close();}
 },45000);
+
+// Landscape tablets only: social links follow navigation. Portrait and mouse desktop retain original ordering.
+test('tablet landscape social order does not change portrait or mouse desktop',async()=>{
+ const browser=await chromium.launch({executablePath:process.env.AD507_CHROMIUM_PATH,headless:true,args:['--no-sandbox']});
+ try{for(const [width,height,touch,expected] of [[1024,768,true,true],[768,1024,true,false],[1280,800,false,false]] as const){
+ const page=await browser.newPage({viewport:{width,height},hasTouch:touch,isMobile:touch});
+ await page.setContent(continuousGallery('<html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body><div class="card"><div class="white-sheet"><div class="public-lower-layout"><div class="public-lower-left"><div class="actions-triple-row">Acciones</div><section class="public-social-section">Redes</section><section class="public-navigation-section">Navegación</section></div></div></div></div></body></html>'));
+ const lower=await page.locator('.public-social-section').boundingBox(),nav=await page.locator('.public-navigation-section').boundingBox();expect(lower!.y>nav!.y).toBe(expected);await page.close();}}finally{await browser.close();}
+},20000);

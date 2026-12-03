@@ -757,9 +757,9 @@ test('individual commercial staging, verified cutover and rollback preserve orig
       expect(detail.canEdit).toBe(true);expect((await repo.read(clientId,created.id)).canEdit).toBe(false);
       await expect(editor.edit(clientId,created.id,{version:detail.version,name:'Unauthorized edit'},[],false)).rejects.toThrow('FORBIDDEN');
       await expect(editor.edit(adminId,created.id,{version:detail.version,namedCode:'new-code'},[],true)).rejects.toThrow('CAPABILITY_VIOLATION');
-      const updated=await editor.edit(adminId,created.id,{version:detail.version,name:'Edited commercial '+i,hours:'8:00 AM - 6:00 PM',...(plan==='PLACE'||plan==='BUSINESS_FREE'?{}:{landlinePhone:''})},[],true);
+      const updated=await editor.edit(adminId,created.id,{version:detail.version,name:'Edited commercial '+i,hours:'8:00 AM - 6:00 PM',...(plan==='PLACE'||plan==='BUSINESS_FREE'?{}:{landlinePhone:'',web:'https://example.com/'})},[],true);
       expect(updated.code).toBe(code);expect(updated.publicUrl).toBe(s.publicUrl);
-      const edited=await newPublicAddress(db,code,origin);expect(edited?.name).toBe('Edited commercial '+i);expect(edited?.media.map(m=>m.url)).toEqual(s.media.map(m=>m.url));
+      const edited=await newPublicAddress(db,code,origin);expect(edited?.name).toBe('Edited commercial '+i);if(['BUSINESS_PREMIUM','BUSINESS_PREMIUM_PRO'].includes(plan))expect(edited?.socials).toContainEqual({platform:'web',url:'https://example.com/'});expect(edited?.media.map(m=>m.url)).toEqual(s.media.map(m=>m.url));
       expect((await editor.history(adminId,created.id,true)).some((item:any)=>item.action==='ADDRESS_EDITED')).toBe(true);
       await expect(editor.edit(adminId,created.id,{version:detail.version,name:'Stale'},[],true)).rejects.toThrow('EDIT_CONFLICT');
       await expect(repo.rollbackHistorical(clientId,created.id)).rejects.toThrow('FORBIDDEN');listed=false;await expect(repo.rollbackHistorical(adminId,created.id)).rejects.toThrow('HISTORICAL_RESTORE_REQUIRED');expect((await repo.read(adminId,created.id)).status).toBe('ACTIVE');listed=true;

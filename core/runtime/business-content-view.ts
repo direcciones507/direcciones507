@@ -27,15 +27,11 @@ export function renderBusinessContent(html: string, content: ReturnType<typeof p
     .business-content-actions{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.75rem}
     .business-content-actions a{margin:0;min-width:0}
     .business-content-actions a[href="#business-offers"]{
-      background:#b91c1c!important;color:#fff!important;border-color:#ef4444!important;
-      animation:business-offer-pulse 1800ms ease-in-out 500ms both!important;
-      transition:background-color 180ms ease,box-shadow 180ms ease;
+      animation:business-offer-pulse 1800ms ease-in-out 500ms!important;
     }
-    .business-content-actions a[href="#business-offers"]:hover,
-    .business-content-actions a[href="#business-offers"][aria-expanded="true"]{background:#991b1b!important;box-shadow:0 0 0 3px #ef444433}
     @keyframes business-offer-pulse{
       0%,40%,80%,100%{scale:1;box-shadow:0 0 0 0 #ef444400}
-      20%,60%{scale:1.055;box-shadow:0 0 0 7px #ef444433}
+      20%,60%{scale:1.055;box-shadow:0 0 0 7px #ef444455;background-color:#b91c1c;color:#fff}
     }
     @keyframes business-offer-reveal{from{opacity:0;translate:0 -8px}to{opacity:1;translate:0 0}}
     #business-offers:not([hidden]){animation:business-offer-reveal 260ms ease-out both}

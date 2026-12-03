@@ -932,8 +932,9 @@ dialog#plan507Details #plan507Close{background:#e7e0d4!important;color:#182944!i
 :is(#mainGlobalHeroView,#commercialWelcome) :is(.plan-pricing-card,.latam-plan-card)[data-commercial-plan] :is(.plan-507-icon,.latam-plan-icon){background:#14284B!important;color:#F5F1E8!important;border-radius:15px!important}
 :is(#mainGlobalHeroView,#commercialWelcome) :is(.plan-pricing-card,.latam-plan-card)[data-commercial-plan] :is(.plan-507-tag,.latam-plan-label){background:#F5F1E8!important;color:#1D3866!important}
 :is(#mainGlobalHeroView,#commercialWelcome) :is(.plan-pricing-card,.latam-plan-card)[data-commercial-plan] :is(.btn-plan-action-trigger,.latam-plan-action>span){background:var(--commercial-button)!important;color:var(--commercial-button-ink)!important;border-radius:14px!important;min-height:42px!important;padding:11px 16px!important;font-size:14px!important;font-weight:850!important}
-:is(#mainGlobalHeroView .planes-grid-layout,#commercialWelcome .latam-plan-grid){grid-template-columns:repeat(4,minmax(0,1fr))!important}
+:is(#mainGlobalHeroView .planes-grid-layout,#commercialWelcome .latam-plan-grid){grid-template-columns:repeat(3,minmax(0,1fr))!important}
 @media(max-width:960px){:is(#mainGlobalHeroView .planes-grid-layout,#commercialWelcome .latam-plan-grid){grid-template-columns:repeat(2,minmax(0,1fr))!important}}
+@media(min-width:761px) and (max-width:960px) and (min-height:600px) and (orientation:landscape){:is(#mainGlobalHeroView .planes-grid-layout,#commercialWelcome .latam-plan-grid){grid-template-columns:repeat(3,minmax(0,1fr))!important}}
 @media(max-width:560px){:is(#mainGlobalHeroView .planes-grid-layout,#commercialWelcome .latam-plan-grid){grid-template-columns:1fr!important}}
 </style>
 </head>

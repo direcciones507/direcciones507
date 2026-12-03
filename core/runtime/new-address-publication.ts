@@ -25,6 +25,10 @@ import sharp from 'sharp';
 import { boundedHistoricalRead } from './commercial-migration';
 import { applyHistoricalCardFix } from './historical-card';
 import { applyAddressQrPoster } from './address-qr-poster';
+import historicalPageLoader from './historical-page-bridge.js' with {type:'text'};
+
+const historicalPagesOrigin = 'https://direcciones507.com';
+const historicalCinematicEnabled = () => process.env.AD507_HISTORICAL_CARD_STYLE !== 'classic';
 
 /** No counter: new reservations derive a stable eight-digit numeric identifier from their UUID, outside the historical numeric sequence.
  * Release still requires confirmation that this namespace is exclusive across all historical channels.
@@ -131,8 +135,11 @@ function commercialJsonLd(record:any,description:string,image:string){
     ...(record.socials?.length?{sameAs:record.socials.map((x:any)=>x.url).filter((u:string)=>/^https:\/\//.test(u))}:{})};
 }
 export function renderNewPublicAddress(record:NonNullable<Awaited<ReturnType<typeof newPublicAddress>>>) {
-  const cinematic = process.env.AD507_COMMERCIAL_CARD_STYLE !== 'classic' && !record.extras.historical &&
-    (record.type === 'PLACE' || (record.type === 'BUSINESS' && ['BUSINESS_PREMIUM', 'BUSINESS_PREMIUM_PRO'].includes(record.plan?.code ?? '')));
+  const paidBusiness = record.type === 'BUSINESS' && ['BUSINESS_PREMIUM', 'BUSINESS_PREMIUM_PRO'].includes(record.plan?.code ?? '');
+  const migratedCommercial = record.extras.historical && (record.type === 'BUSINESS' || record.type === 'PLACE');
+  const cinematic = process.env.AD507_COMMERCIAL_CARD_STYLE !== 'classic' &&
+    (record.type === 'PLACE' || paidBusiness || migratedCommercial) &&
+    (!migratedCommercial || historicalCinematicEnabled());
   const photos = record.media.filter(media => media.type === 'IMAGE').map(media => media.url);
   const registeredLogo = record.media.find(media => media.type === 'LOGO')?.url;
   const social=Object.fromEntries(record.socials.map(s=>[s.platform.toLowerCase(),s.url]));
@@ -647,7 +654,7 @@ export function renderNewPublicAddress(record:NonNullable<Awaited<ReturnType<typ
   template=template.replace("if(window.location.protocol === 'file:') return;","return; // New records do not write historical counters.");
   template=template.replace("document.getElementById('btnStats').addEventListener('click', async function(){","document.getElementById('btnStats').hidden=true; document.getElementById('btnStats').addEventListener('click', async function(){return;");
   template=template.replace('</body>','<script>'+cookieConsentSource+'</script><script>'+publicAnalyticsScript(record.code)+'</script></body>');
-  // Presentation only for new public BUSINESS/PLACE cards; legacy and private pages stay unchanged.
+  // Keep the existing presentation for new commercial cards, including classic mode.
   if(!record.extras.historical && (record.type==='BUSINESS'||record.type==='PLACE'))template=continuousGallery(publicCardPresentation(template));
   if(record.type==='BUSINESS'&&!record.extras.historical&&configuredPublicCode(record.code)){
     template=template.replace('<div id="btnShare" class="btn-action-triple" style="cursor: pointer;">',
@@ -659,7 +666,8 @@ export function renderNewPublicAddress(record:NonNullable<Awaited<ReturnType<typ
   if (cinematic) {
     // The existing editor moves the selected cover to the front of the published photo list.
     const cover = record.type === 'PLACE' || record.plan?.code === 'BUSINESS_PREMIUM_PRO' ? photos[0] : undefined;
-    const cinematicCard = cinematicCommercialCard(withQr, cover);
+    const visualCard = migratedCommercial ? continuousGallery(publicCardPresentation(withQr)) : withQr;
+    const cinematicCard = cinematicCommercialCard(visualCard, cover);
     const layout = record.type === 'BUSINESS'
       ? cinematicCard.replace('<div class="white-sheet">', '<div class="white-sheet" data-commercial-layout>')
       : cinematicCard;
@@ -677,6 +685,40 @@ function configuredPublicCode(code:string):boolean {
 export async function handleNewPublicRoutes(req:Request,context:{enabled:boolean;sql:Sql;r2:R2Settings|null;fetch?:typeof fetch}):Promise<Response|null>{
   const {sql}=context;const url=new URL(req.url);
   if(context.enabled&&(req.method==='GET'||req.method==='HEAD')){
+    if(url.pathname==='/v1/historical-card-loader.js'){
+      return new Response(req.method==='HEAD'?null:historicalPageLoader,{headers:{
+        'content-type':'text/javascript; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff',
+      }});
+    }
+    const historicalFrame=url.pathname.match(/^\/v1\/historical-card\/([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})\/([a-f0-9]{64})\/(AD507-[A-Z0-9_-]+)$/);
+    if(historicalFrame){
+      const [,id,hash,code]=historicalFrame;
+      const headers={'cache-control':'no-store','x-robots-tag':'noindex, nofollow',
+        'content-security-policy':"frame-ancestors "+historicalPagesOrigin+"; object-src 'none'; base-uri 'none'"};
+      if(!historicalCinematicEnabled()||process.env.AD507_COMMERCIAL_CARD_STYLE==='classic')return new Response(null,{status:404,headers});
+      try {
+        const originalUrl=historicalPagesOrigin+'/'+code.toLowerCase()+'/';
+        const [match]=await sql.unsafe(`SELECT code,status,publication_receipt,request_data
+          FROM ad507.addresses WHERE id=$1::uuid AND code=$2 AND source='USER_REQUEST'
+          AND address_type IN ('BUSINESS','PLACE') AND status='ACTIVE' AND review_decision='APPROVED'
+          AND publication_receipt IS NOT NULL AND request_data->>'origin'='HISTORICAL_IMPORT'
+          AND request_data->'migration'->>'snapshotHash'=$3
+          AND request_data->'migration'->>'originalUrl'=$4
+          AND jsonb_typeof(request_data->'migration'->'photoProof')='array'`,[id,code,hash,originalUrl]);
+        const record=match?await newPublicAddress(sql,code,url.origin,match):null;
+        if(!record?.extras.historical||record.url!==originalUrl)return new Response(null,{status:404,headers});
+        const ready=`<script>
+          new MutationObserver((_,observer)=>{
+            if(!document.body.classList.contains('cinematic-ready')) return;
+            observer.disconnect();
+            parent.postMessage(${JSON.stringify('ad507-historical-card-ready:'+code)},${JSON.stringify(historicalPagesOrigin)});
+          }).observe(document.body,{attributes:true,attributeFilter:['class']});
+        </script>`;
+        return new Response(req.method==='HEAD'?null:renderNewPublicAddress(record).replace('</body>',ready+'</body>'),{
+          headers:{...headers,'content-type':'text/html; charset=utf-8'},
+        });
+      }catch{return new Response(null,{status:503,headers});}
+    }
     const contact = url.pathname.match(/^\/v1\/addresses\/(AD[0-9]{2,3}-[A-Z0-9_-]+)\/contact\.vcf$/);
     if(contact&&configuredPublicCode(contact[1])){
       const headers={'cache-control':'no-store','x-content-type-options':'nosniff'};

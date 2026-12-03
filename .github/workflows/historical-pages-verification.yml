@@ -1,0 +1,31 @@
+name: Verify historical addresses in production
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - .github/workflows/historical-pages-verification.yml
+      - .github/scripts/verify-historical-pages.cjs
+  workflow_dispatch:
+    inputs:
+      phase:
+        description: Production verification stage
+        required: true
+        type: choice
+        options: [preflight, core, pages]
+permissions:
+  contents: read
+jobs:
+  public-addresses:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install browser verification dependencies
+        run: npm install --no-audit --no-fund --prefix "${RUNNER_TEMP}/historical-pages" playwright@1.57.0 jsqr@1.4.0 pngjs@7.0.0
+      - name: Check real addresses and QR destinations
+        env:
+          NODE_PATH: ${{ runner.temp }}/historical-pages/node_modules
+          VERIFICATION_PHASE: ${{ inputs.phase || 'preflight' }}
+        run: node .github/scripts/verify-historical-pages.cjs

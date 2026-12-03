@@ -719,7 +719,7 @@ test('ADMIN five products reuse quotas and concurrent distinct reservations have
 
 test('individual commercial staging, verified cutover and rollback preserve original codes and legacy snapshots',async()=>{
   const {createRequestRepository}=await import('../request-repository');const {createNewAddressPublication,newPublicAddress,handleNewPublicRoutes}=await import('../new-address-publication');
-  const {renderCommercialBridge}=await import('../commercial-migration');const {historicalHoursSource}=await import('../historical-card');const {runInNewContext}=await import('node:vm');
+  const {renderCommercialBridge,snapshotHash}=await import('../commercial-migration');const {historicalHoursSource}=await import('../historical-card');const {runInNewContext}=await import('node:vm');
   const state=(hours:string,day:number,minute:number)=>runInNewContext('('+historicalHoursSource+')(hours,day,minute)',{hours,day,minute});
   expect(state('Martes-Domingo 3:00 pm-2:00 am',1,22*60)).toEqual({open:true,close:120});
   expect(state('Martes-Domingo 3:00 pm-2:00 am',0,60)).toEqual({open:true,close:120});
@@ -744,8 +744,19 @@ test('individual commercial staging, verified cutover and rollback preserve orig
       const modernBridge=renderCommercialBridge(s,created.id,origin),ogUrl=origin+'/v1/addresses/'+code+'/og-image';
       expect(modernBridge).toContain('property="og:image" content="'+ogUrl+'"');expect(modernBridge).toContain('name="twitter:image" content="'+ogUrl+'"');expect(modernBridge).not.toContain('{{OG_IMAGE}}');expect(modernBridge).toContain('id="historical-card-fix"');expect(modernBridge).toContain('id="codigoPostalContainer" hidden');expect(modernBridge).toContain('historicalHoursState');expect(modernBridge).toContain('btnStats');expect(modernBridge).toContain('id="addressQrPoster"');expect(modernBridge).toContain('id="continuousGallery"');expect(modernBridge).toContain('Foto anterior');expect(modernBridge).toContain('Foto siguiente');expect(modernBridge).toContain('Imprimir cartel QR');expect(modernBridge).toContain('@page{size:letter;margin:0}');expect(modernBridge).toContain("'#btnHorario', '#btnRef', '#codigoPostalContainer', '.double-row-buttons'");expect(modernBridge).not.toContain("const mobile=matchMedia('(min-width:0px)');");
       const ogContext={enabled:true,sql:db,r2:null,fetch:http};
+      const frameUrl=origin+'/v1/historical-card/'+created.id+'/'+snapshotHash(s)+'/'+code;
+      const frame=()=>handleNewPublicRoutes(new Request(frameUrl),ogContext);
+      expect((await frame())?.status).toBe(404);
       expect((await handleNewPublicRoutes(new Request(ogUrl),ogContext))?.status).toBe(404);
-      bridges.set(s.publicUrl,i===0?renderCommercialBridge(s,created.id,origin,false,false,false,false):modernBridge);const published=await Promise.all([repo.publish(adminId,created.id),repo.publish(adminId,created.id)]);expect(published.every(p=>p.code===code&&p.status==='ACTIVE')).toBe(true);expect((await repo.read(adminId,created.id)).publicUrl).toBe(s.publicUrl);
+      bridges.set(s.publicUrl,i===0?renderCommercialBridge(s,created.id,origin,false,false,false,false,false):modernBridge);const published=await Promise.all([repo.publish(adminId,created.id),repo.publish(adminId,created.id)]);expect(published.every(p=>p.code===code&&p.status==='ACTIVE')).toBe(true);expect((await repo.read(adminId,created.id)).publicUrl).toBe(s.publicUrl);
+      const rendered=await frame();
+      expect(rendered?.status).toBe(200);
+      expect(rendered?.headers.get('content-security-policy')).toContain('frame-ancestors https://direcciones507.com;');
+      const frameHtml=await rendered!.text();
+      expect(frameHtml).toContain('data-concept="cinematic"');
+      expect(frameHtml).toContain('ad507-historical-card-ready:'+code);
+      expect(frameHtml).toContain('encodeURIComponent("'+s.publicUrl+'")');
+      expect((await handleNewPublicRoutes(new Request(frameUrl.replace(snapshotHash(s),'0'.repeat(64))),ogContext))?.status).toBe(404);
       const og=await handleNewPublicRoutes(new Request(ogUrl),ogContext);expect(og?.status).toBe(200);expect(og?.headers.get('content-type')).toBe('image/jpeg');expect((await sharp(Buffer.from(await og!.arrayBuffer())).metadata()).format).toBe('jpeg');
       const pub=await newPublicAddress(db,code,origin);expect(pub?.url).toBe(s.publicUrl);expect(pub?.media.map(m=>m.url)).toEqual(s.media.map(m=>m.url));expect(JSON.stringify(pub)).not.toContain('private-original');
       if(plan!=='PLACE')expect(pub?.socials).toEqual([{platform:'instagram',url:'https://instagram.com/original'}]);
@@ -764,6 +775,7 @@ test('individual commercial staging, verified cutover and rollback preserve orig
       await expect(editor.edit(adminId,created.id,{version:detail.version,name:'Stale'},[],true)).rejects.toThrow('EDIT_CONFLICT');
       await expect(repo.rollbackHistorical(clientId,created.id)).rejects.toThrow('FORBIDDEN');listed=false;await expect(repo.rollbackHistorical(adminId,created.id)).rejects.toThrow('HISTORICAL_RESTORE_REQUIRED');expect((await repo.read(adminId,created.id)).status).toBe('ACTIVE');listed=true;
       expect((await repo.rollbackHistorical(adminId,created.id)).status).toBe('SUSPENDED');expect(await newPublicAddress(db,code,origin)).toBeNull();expect((await repo.read(adminId,created.id)).publicUrl).toBeNull();expect((await repo.rollbackHistorical(adminId,created.id)).status).toBe('SUSPENDED');
+      expect((await frame())?.status).toBe(404);
       changed=true;await expect(repo.publish(adminId,created.id)).rejects.toThrow('HISTORICAL_MEDIA_UNVERIFIED');changed=false;expect((await repo.publish(adminId,created.id)).code).toBe(code);expect((await newPublicAddress(db,code,origin))?.name).toBe('Edited commercial '+i);
       const final=(await db.unsafe('SELECT legacy_payload,code FROM ad507.addresses WHERE id=$1::uuid',[created.id]))[0];expect(final.legacy_payload).toEqual(s);expect(final.code).toBe(code);
       expect((await db.unsafe("SELECT id FROM ad507.audit_log WHERE entity_id=$1 AND action='HISTORICAL_PUBLICATION_ROLLED_BACK'",[created.id])).length).toBe(1);

@@ -64,12 +64,13 @@ export async function verifyHistoricalPhotos(snapshot:any,http:typeof fetch=fetc
   }return proof;
 }
 export function migrationMarker(id:string,hash:string){if(!/^[a-f0-9-]{36}$/.test(id)||!/^[a-f0-9]{64}$/.test(hash))throw Error('INVALID_REQUEST');return `<!-- AD507-CUTOVER:${id}:${hash} -->`;}
+const bridgeLoader=(origin:string)=>`<script defer src="${new URL(origin).origin}/v1/historical-card-loader.js"></script>\n`;
 export async function verifyMigrationBridge(row:any,http:typeof fetch=fetch) {
   const expected=migrationMarker(row.id,row.request_data.migration.snapshotHash);
   const page=await boundedHistoricalRead(row.request_data.migration.originalUrl,http,512000);
-  const actual=page.bytes.toString('utf8');
-  // Accept only the two complete deterministic artifacts. Old cutovers remain valid for rollback/republication.
-  const valid=[true,false].some(preview=>[true,false].some(cardFix=>[true,false].some(qrPoster=>[true,false].some(viewer=>snapshotHash(actual)===snapshotHash(renderCommercialBridge(row.legacy_payload,row.id,row.legacy_payload.coreOrigin,preview,cardFix,qrPoster,viewer))))));
+  const actual=page.bytes.toString('utf8').replace('<head>\n'+bridgeLoader(row.legacy_payload.coreOrigin),'<head>\n');
+  // Verify the whole deterministic artifact after removing only the exact optional loader.
+  const valid=[true,false].some(preview=>[true,false].some(cardFix=>[true,false].some(qrPoster=>[true,false].some(viewer=>snapshotHash(actual)===snapshotHash(renderCommercialBridge(row.legacy_payload,row.id,row.legacy_payload.coreOrigin,preview,cardFix,qrPoster,viewer,false))))));
   if(!page.type.includes('text/html')||!actual.includes(expected)||!valid)throw Error('MIGRATION_BRIDGE_NOT_VERIFIED');
 }
 export async function verifyHistoricalCodePresent(code:string,http:typeof fetch=fetch) {
@@ -85,10 +86,11 @@ export async function verifyHistoricalCodePresent(code:string,http:typeof fetch=
  * Until PostgreSQL is ACTIVE (or after rollback), the same public URL uses PLANES.
  * Generating this HTML neither deploys Pages nor modifies PLANES/Excel.
  */
-export function renderCommercialBridge(snapshot:any,id:string,coreOrigin:string,preview=true,cardFix=true,qrPoster=true,viewer=true) {
+export function renderCommercialBridge(snapshot:any,id:string,coreOrigin:string,preview=true,cardFix=true,qrPoster=true,viewer=true,loadCore=true) {
   validateHistoricalSnapshot(snapshot);const origin=new URL(coreOrigin);
   if(origin.origin!==new URL(snapshot.coreOrigin).origin||origin.protocol!=='https:'||origin.username||origin.password||origin.port||origin.pathname!=='/'||origin.search||origin.hash)throw Error('INVALID_PUBLIC_ORIGIN');
   let template=readFileSync(new URL('../../ad507.template.html',import.meta.url),'utf8');
+  if(loadCore)template=template.replace('<head>\n','<head>\n'+bridgeLoader(origin.origin));
   const esc=(v:string)=>v.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
   template=template.replaceAll('{{TITLE}}',esc(snapshot.name)).replaceAll('{{DESC}}',esc(snapshot.description||snapshot.reference)).replaceAll('{{CANONICAL}}',esc(snapshot.publicUrl));
   if(preview){

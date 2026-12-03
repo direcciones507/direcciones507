@@ -17,9 +17,38 @@ for(const [type,plan] of [['BUSINESS','BUSINESS_PREMIUM_PRO'],['BUSINESS','BUSIN
  for(const id of ['btnGoogle','btnWaze','btnUber','btnWhats','btnQR','qrImg'])expect(html.match(new RegExp('id="'+id+'"','g'))?.length).toBe(1);
  for(const s of html.matchAll(/<script(?![^>]*ld\+json)[^>]*>([\s\S]*?)<\/script>/g))expect(()=>new Function(s[1])).not.toThrow();
 });
-test('historical and Residential render paths receive no new styling or motion',()=>{
- for(const record of [fixture('BUSINESS','BUSINESS_PREMIUM_PRO',true),fixture('PLACE','PLACE',true),fixture('RESIDENTIAL','RESIDENTIAL')]){
+test('residential cards receive no commercial styling or motion',()=>{
+ for(const record of [fixture('RESIDENTIAL','RESIDENTIAL'),fixture('RESIDENTIAL','RESIDENTIAL',true)]){
   const html=renderNewPublicAddress(record);expect(html).not.toContain('new-public-card-motion');expect(html).not.toContain('<body class="public-card-motion">');
+ }
+});
+
+test('migrated commercial cards preserve historical controls and support a visual-only rollback',()=>{
+ const previous = process.env.AD507_HISTORICAL_CARD_STYLE;
+ try {
+  const newBusiness = fixture();
+  const newBusinessHtml = renderNewPublicAddress(newBusiness);
+  for(const [type,plan] of [['BUSINESS','BUSINESS_PREMIUM_PRO'],['BUSINESS','BUSINESS_FREE'],['PLACE','PLACE']]){
+   const record = fixture(type,plan,true);
+   record.url = 'https://direcciones507.com/ad507-0012/';
+   delete process.env.AD507_HISTORICAL_CARD_STYLE;
+   const cinematic = renderNewPublicAddress(record);
+   expect(cinematic).toContain('<body class="public-card-motion" data-concept="cinematic">');
+   process.env.AD507_HISTORICAL_CARD_STYLE = 'classic';
+   const classic = renderNewPublicAddress(record);
+   expect(classic).not.toContain('new-public-card-motion');
+   expect(classic).not.toContain('id="cinematic-commercial-card"');
+   for(const html of [classic,cinematic]){
+    expect(html).toContain('id="historical-card-fix"');
+    expect(html).toContain('encodeURIComponent("'+record.url+'")');
+    expect(html).not.toContain('id="btnSaveContact"');
+    expect(html).toContain('"descripcionComercial":'+(plan==='BUSINESS_FREE'?'null':'"Descripción propia"'));
+   }
+   expect(renderNewPublicAddress(newBusiness)).toBe(newBusinessHtml);
+  }
+ } finally {
+  if(previous===undefined) delete process.env.AD507_HISTORICAL_CARD_STYLE;
+  else process.env.AD507_HISTORICAL_CARD_STYLE = previous;
  }
 });
 

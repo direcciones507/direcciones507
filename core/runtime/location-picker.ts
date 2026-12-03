@@ -1,9 +1,9 @@
-import leafletCss from './radar/ui/vendor/leaflet.css' with {type:'text'};
+import {readFileSync} from 'node:fs';
 import leafletJs from './radar/ui/vendor/leaflet.js' with {type:'text'};
-import pickerScript from './location-picker.js' with {type:'text'};
+import pickerScript from './location-picker-client.js' with {type:'text'};
 
 export const locationPickerScript = pickerScript;
-export const locationPickerStyles = leafletCss + `
+export const locationPickerStyles = readFileSync(new URL('./radar/ui/vendor/leaflet.css',import.meta.url),'utf8') + `
 .location-picker{grid-column:1/-1;display:grid;min-width:0;gap:10px;color:#203b5c}
 .location-picker .event-map{height:310px;border:1px solid #b9c9de;border-radius:16px;overflow:hidden;background:#eaf2fb;z-index:0;touch-action:pan-y}
 .location-picker .event-map.leaflet-touch-drag:not(.leaflet-touch-zoom){touch-action:pan-y}

@@ -668,3 +668,38 @@ body[data-concept="cinematic"] #continuousGallery .cg-nav {
 @media (hover: none), (pointer: coarse) {
   body[data-concept="cinematic"] #continuousGallery .cg-nav { display: none; }
 }
+
+
+/* Pair the existing sections only when both are present and the viewport is wide. */
+@media (min-width: 900px) and (orientation: landscape) {
+  body.public-card-motion[data-concept] .card > .white-sheet[data-commercial-layout]:has(
+    > #commercialDescription.is-visible):has(> #premiumGalleryContainer img) {
+    display: grid !important;
+    grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr);
+    align-items: center;
+  }
+  .white-sheet[data-commercial-layout] > * { grid-column: 1 / -1 }
+  body.public-card-motion[data-concept] .card .white-sheet[data-commercial-layout]:has(> #premiumGalleryContainer img) > #commercialDescription.is-visible {
+    grid-column: 1;
+    grid-row: 1;
+    justify-self: end;
+    width: calc(100% - var(--gutter) - 12px) !important;
+    margin: 0 !important;
+    padding: 20px 0 !important;
+    border-bottom: 0 !important;
+  }
+  body.public-card-motion[data-concept] .card .white-sheet[data-commercial-layout]:has(> #premiumGalleryContainer img) > #commercialDescription.is-visible .commercial-description-text {
+    max-width: 44ch;
+    margin: 0;
+    font-size: clamp(1.125rem, 1.55vw, 1.55rem) !important;
+    overflow-wrap: anywhere;
+  }
+  body.public-card-motion[data-concept] .card .white-sheet[data-commercial-layout]:has(> #commercialDescription.is-visible) > #premiumGalleryContainer:has(img) {
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: start;
+    width: calc(100% - var(--gutter) - 12px) !important;
+    max-width: none !important;
+    margin: 18px 0 0 12px !important;
+  }
+}

@@ -9,7 +9,7 @@
     editor?.remove();
     const section = document.createElement('section');
     editor = section;
-    section.className = 'card';
+    section.className = 'card business-content-editor';
     section.setAttribute('aria-labelledby', 'business-editor-title');
     section.innerHTML = `
       <h2 id="business-editor-title" tabindex="-1">Contenido comercial</h2>
@@ -25,11 +25,28 @@
     const esc = value => String(value ?? '').replace(/[&<>"']/g, c =>
       ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const images = 'image/jpeg,image/png,image/webp';
+    const publicUrl = opener.closest('.address-card')?.querySelector('.address-open')?.href;
+    const modeLabel = { pdf: 'PDF', image: 'Imagen', link: 'Enlace externo HTTPS' };
+    const modeOf = menu => menu?.link ? 'link' : menu?.asset?.mime === 'application/pdf' ? 'pdf' : 'image';
+    const errors = {
+      INVALID_LINK: 'Introduce un enlace HTTPS válido, sin usuario ni contraseña.',
+      INVALID_PDF: 'El archivo no es un PDF válido. Selecciona otro PDF.',
+      INVALID_IMAGE: 'Selecciona una imagen válida en JPG, PNG o WebP.',
+      INVALID_FILE: 'Revisa el archivo. El tamaño máximo es de 8 MB.',
+      PAYLOAD_TOO_LARGE: 'El archivo supera el máximo de 8 MB.',
+      INVALID_CONTENT: 'Revisa los campos de este formulario.',
+      STORAGE_UNAVAILABLE: 'El almacenamiento de archivos no está disponible. Inténtalo nuevamente.',
+      CONTENT_NOT_FOUND: 'La dirección ya no está disponible para publicar contenido.',
+    };
     let state;
 
-    function render() {
+    function render(action) {
       const { menu, offers } = state;
-      const offerForm = (offer, i) => `<form data-action="offer" class="section-card">
+      const offerStatus = offer => !offer.active ? 'Desactivada' :
+        offer.expires && Date.parse(offer.expires + 'T23:59:59.999-05:00') < Date.now() ? 'Vencida' : 'Activa';
+      const offerForm = (offer, i) => `<details class="section-card">
+        <summary>${offer ? esc(offer.title) + ' · ' + offerStatus(offer) + (offer.expires ? ' · Hasta ' + esc(offer.expires) : '') : 'Nueva oferta'}</summary>
+        <form data-action="offer">
         <fieldset>
           <legend>${offer ? esc(offer.title) : 'Nueva oferta'}</legend>
           <input type="hidden" name="id" value="${esc(offer?.id)}">
@@ -50,63 +67,116 @@
             ${offer ? '<button type="button" class="secondary" data-delete>Eliminar oferta</button>' : ''}
           </div>
         </fieldset>
-      </form>`;
-      fields.innerHTML = `
-        <section><h3>Menú o catálogo</h3>
+      <p class="business-form-error" role="alert"></p>
+        </form></details>`;
+      const menuForm = (kind, label) => {
+        const published = menu?.kind === kind;
+        const mode = published ? modeOf(menu) : 'pdf';
+        return `<details>
+          <summary>${label}${published ? ' · Publicado · ' + modeLabel[mode] : ''}</summary>
           <form data-action="menu">
             <fieldset>
-              <label for="business-content-kind">Contenido</label>
-              <select id="business-content-kind" name="kind">
-                <option value="none">Ninguno</option>
-                <option value="menu" ${menu?.kind === 'menu' ? 'selected' : ''}>Menú</option>
-                <option value="catalog" ${menu?.kind === 'catalog' ? 'selected' : ''}>Catálogo</option>
-              </select>
-              <label for="business-content-link">Enlace externo HTTPS</label>
-              <input id="business-content-link" name="link" type="url" value="${esc(menu?.link)}" maxlength="2048">
-              <label for="business-content-file">PDF o imagen · máximo 8 MB</label>
-              <input id="business-content-file" name="file" type="file" accept="${images},application/pdf">
-              ${menu?.asset ? '<p class="muted">Archivo publicado. Se conserva si dejas los dos campos vacíos.</p>' : ''}
-              <button type="submit">Guardar contenido</button>
+              <input type="hidden" name="kind" value="${kind}">
+              ${published && publicUrl ? '<p><a href="' + esc(publicUrl) + '" target="_blank" rel="noopener">Ver ficha pública</a></p>' : ''}
+              ${menu && !published ? '<p>Esta publicación reemplazará el contenido actual.</p>' : ''}
+              <div data-content-source>
+                <label for="business-content-source-${kind}">Modalidad</label>
+                <select id="business-content-source-${kind}" name="mode">
+                  <option value="pdf" ${mode === 'pdf' ? 'selected' : ''}>Cargar PDF</option>
+                  <option value="image" ${mode === 'image' ? 'selected' : ''}>Cargar imagen</option>
+                  <option value="link" ${mode === 'link' ? 'selected' : ''}>Utilizar enlace externo HTTPS</option>
+                </select>
+              </div>
+              <div data-link-field>
+                <label for="business-content-link-${kind}">Enlace externo HTTPS</label>
+                <input id="business-content-link-${kind}" name="link" type="url" value="${published ? esc(menu.link) : ''}" maxlength="2048">
+              </div>
+              <div data-file-field>
+                <label for="business-content-file-${kind}"></label>
+                <input id="business-content-file-${kind}" name="file" type="file">
+                <p class="muted" data-keep-file hidden>Deja el campo vacío para conservar el archivo publicado.</p>
+              </div>
+              <div class="form-actions">
+                <button type="submit">${published ? 'Guardar cambios' : 'Publicar ' + label.toLowerCase()}</button>
+                ${published ? '<button type="button" class="secondary" data-unpublish>Retirar publicación</button>' : ''}
+              </div>
             </fieldset>
+            <p class="business-form-error" role="alert"></p>
           </form>
-        </section>
-        <section><h3>Ofertas</h3>
+        </details>`;
+      };
+      if (!action || action === 'menu') fields.querySelector('[data-menu-section]').innerHTML =
+        menuForm('menu', 'Menú') + menuForm('catalog', 'Catálogo');
+      if (!action || action !== 'menu') fields.querySelector('[data-offers-section]').innerHTML = `
+        <details><summary>Ofertas${offers.length ? ' · ' + offers.length + (offers.length === 1 ? ' guardada' : ' guardadas') : ''}</summary>
           ${offers.map((offer, index) => offerForm(offer, index)).join('')}
           ${offers.length < 10 ? offerForm(null, 'new') : '<p class="muted">Puedes guardar hasta 10 ofertas.</p>'}
-        </section>`;
-      const menuForm = fields.querySelector('[data-action="menu"]');
-      const kind = menuForm.elements.kind;
-      const link = menuForm.elements.link;
-      const file = menuForm.elements.file;
-      const toggleMenu = () => { link.disabled = file.disabled = kind.value === 'none'; };
-      kind.onchange = toggleMenu;
-      file.onchange = () => { if (file.files.length) link.value = ''; };
-      link.oninput = () => { if (link.value) file.value = ''; };
-      toggleMenu();
+        </details>`;
+      if (action && action !== 'menu') {
+        fields.querySelector('[data-offers-section] > details').open = true;
+        return;
+      }
+      for (const form of fields.querySelectorAll('[data-action="menu"]')) {
+        const { kind, link, file, mode: source } = form.elements;
+        const toggleMenu = () => {
+          const useLink = source.value === 'link';
+          const keepFile = !useLink && menu?.kind === kind.value && menu.asset && source.value === modeOf(menu);
+          form.querySelector('[data-link-field]').hidden = link.disabled = !useLink;
+          form.querySelector('[data-file-field]').hidden = file.disabled = useLink;
+          form.querySelector('[data-keep-file]').hidden = !keepFile;
+          form.querySelector('[data-file-field] label').textContent =
+            (source.value === 'pdf' ? 'Archivo PDF' : 'Imagen JPG, PNG o WebP') + ' · máximo 8 MB';
+          file.accept = source.value === 'pdf' ? '.pdf,application/pdf' : images;
+          link.required = useLink;
+          file.required = !useLink && !keepFile;
+        };
+        source.onchange = () => { file.value = ''; toggleMenu(); };
+        toggleMenu();
+      }
     }
 
-    async function run(body) {
+    async function run(body, form) {
       if (section.dataset.saving === 'true') return;
       section.dataset.saving = 'true';
+      const formError = form?.querySelector('[role="alert"]');
+      if (formError) formError.textContent = '';
       close.disabled = true;
       fields.querySelectorAll('fieldset').forEach(field => { field.disabled = true; });
       status.textContent = body ? 'Guardando…' : 'Cargando contenido…';
       try {
-        const response = await fetch(url, body ? { method: 'POST', body } : undefined);
-        if (response.status === 409) {
-          status.textContent = 'El contenido cambió en otra sesión. Cierra y vuelve a abrir la sección.';
+        const response = await fetch(url, body ? { method: 'POST', body } : { cache: 'no-store' });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) {
+          const message = response.status === 409
+            ? 'El contenido cambió en otra sesión. Abre de nuevo la sección antes de guardar.'
+            : errors[result.error] || (response.status === 401
+              ? 'Tu sesión expiró. Vuelve a iniciar sesión.'
+              : response.status === 403 ? 'No se pudo comprobar tu permiso para editar esta dirección.'
+              : 'No se pudo completar la operación. Inténtalo nuevamente.');
+          throw Error(message);
+        }
+        if (!result.content) throw Error('El servidor no devolvió el contenido comercial. Inténtalo nuevamente.');
+        const action = body?.get('action');
+        const previousKind = state?.menu?.kind;
+        state = result.content;
+        if (!body) {
+          fields.innerHTML = '<section data-menu-section></section><section data-offers-section></section>';
+          render();
+          status.textContent = '';
           return;
         }
-        if (!response.ok) throw Error(String(response.status));
-        state = (await response.json()).content;
-        render();
-        status.textContent = body ? 'Contenido guardado.' : '';
-        if (body) status.setAttribute('tabindex', '-1');
-        if (body) status.focus();
+        render(action);
+        status.textContent = action === 'menu' && state.menu && previousKind !== state.menu.kind
+          ? (state.menu.kind === 'menu' ? 'Menú publicado correctamente.' : 'Catálogo publicado correctamente.')
+          : action === 'offer' && !body.get('id') ? 'Oferta publicada correctamente.'
+          : 'Cambios guardados correctamente.';
+        status.setAttribute('tabindex', '-1');
+        status.focus();
       } catch (error) {
-        status.textContent = ['400', '413'].includes(error.message)
-          ? 'Revisa los datos. Usa un enlace HTTPS o un archivo admitido de hasta 8 MB.'
-          : 'No se pudo completar la operación. Inténtalo nuevamente.';
+        if (formError) {
+          status.textContent = '';
+          formError.textContent = error instanceof TypeError ? 'Se interrumpió la conexión. Los datos siguen en el formulario.' : error.message;
+        } else status.textContent = error.message;
       } finally {
         close.disabled = false;
         section.dataset.saving = 'false';
@@ -120,16 +190,25 @@
       const data = new FormData(form);
       data.set('action', form.dataset.action);
       data.set('revision', state.revision);
-      run(data);
+      run(data, form);
     });
     fields.addEventListener('click', event => {
+      const remove = event.target.closest('[data-unpublish]');
+      if (remove) {
+        const data = new FormData();
+        data.set('action', 'menu');
+        data.set('kind', 'none');
+        data.set('revision', state.revision);
+        run(data, remove.form);
+        return;
+      }
       const button = event.target.closest('[data-delete]');
       if (!button || !confirm('¿Eliminar esta oferta?')) return;
       const data = new FormData();
       data.set('action', 'delete');
       data.set('id', button.form.elements.id.value);
       data.set('revision', state.revision);
-      run(data);
+      run(data, button.form);
     });
     run();
   });

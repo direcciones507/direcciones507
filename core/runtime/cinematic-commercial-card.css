@@ -703,3 +703,18 @@ body[data-concept="cinematic"] #continuousGallery .cg-nav {
     margin: 18px 0 0 12px !important;
   }
 }
+
+/* Same existing glyph colors at every screen width. Never recolor action text. */
+@media screen {
+  body.public-card-motion[data-concept] .card .white-sheet .public-lower-layout #btnGoogleSecundario i { color: #b45309 !important }
+  body.public-card-motion[data-concept] .card .white-sheet .public-lower-layout :is(#btnCall,#btnLandline) i { color: #15803d !important }
+  body.public-card-motion[data-concept] .card .white-sheet .public-lower-layout #btnShare i { color: #7c3aed !important }
+  body.public-card-motion[data-concept] .card .white-sheet .public-lower-layout #btnSaveContact i { color: #eef4fc !important }
+  body.public-card-motion[data-concept] .card .white-sheet .public-business-info #btnRef .accordion-icon-left i { color: #be123c !important }
+  body.public-card-motion[data-concept] .card .white-sheet .public-business-info #codigoPostalContainer .accordion-icon-left i { color: #0f766e !important }
+  body.public-card-motion[data-concept] .card .white-sheet .public-business-info :is(#btnHorario,#btnQR) .accordion-icon-left i { color: #eef4fc !important }
+  body.public-card-motion[data-concept] .card .white-sheet .public-business-info #btnStats .accordion-icon-left i { color: #4338ca !important }
+  body.public-card-motion[data-concept] .card .white-sheet .public-lower-layout #btnInstagram :is(i,.tablet-social-glyph) { color: #e879f9 !important }
+  body.public-card-motion[data-concept] .card .white-sheet .public-lower-layout #btnFacebook :is(i,.tablet-social-glyph) { color: #60a5fa !important }
+  body.public-card-motion[data-concept] .card .white-sheet .public-lower-layout #btnTikTok :is(i,.tablet-social-glyph) { color: #ffffff !important }
+}

@@ -52,6 +52,8 @@ async function checkFinishing(page, card, address) {
     assert.equal(await card.locator('#btnSaveContact').isVisible(), address.type === 'BUSINESS');
   }
   if (address.type === 'BUSINESS') {
+    const reject = card.getByRole('button',{name:'Rechazar',exact:true});
+    if (await reject.isVisible()) await reject.click();
     const download = page.waitForEvent('download');
     await card.locator('#btnSaveContact').click();
     const file = await download;
@@ -157,7 +159,7 @@ async function main() {
       }
     }));
     const failures = results.filter(result => result.status === 'rejected');
-    for (const failure of failures) console.error(failure.reason.message);
+    for (const failure of failures) console.error('::error::'+failure.reason.message.replace(/%/g,'%25').replace(/\r/g,'%0D').replace(/\n/g,'%0A'));
     if (failures.length) process.exitCode = 1;
   } finally {
     await browser.close();

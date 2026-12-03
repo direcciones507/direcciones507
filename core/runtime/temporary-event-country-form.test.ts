@@ -18,7 +18,7 @@ test('country controls timezone, territory labels and map center without alterin
  assert.ok(js.includes("CR:{zone:'America/Costa_Rica'"));
  assert.ok(js.includes("form.elements.countryCode.addEventListener('change',()=>applyCountry(true))"));
  assert.ok(js.includes('if(reset)input.value='));
- assert.ok(js.includes("if(reset){if(!eventId){form.elements.latitude.value="));
+ assert.ok(js.includes("if(reset&&!eventId){form.elements.latitude.value="));
  assert.ok(js.includes('form.elements.publicContactConsent.checked=e.public_contact_consent;applyCountry();'));
  assert.ok(js.includes('countrySettings[form.elements.countryCode.value]'));
 });

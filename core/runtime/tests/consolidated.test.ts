@@ -1681,6 +1681,7 @@ test('ADMIN-owned paid products publish without orders; clients cannot claim the
   const request=await repo.createAdmin(adminId,'admin-exempt-'+plan+'-'+stamp,{type:plan==='RESIDENTIAL'?'RESIDENTIAL':'BUSINESS',plan,name:'Courtesy '+plan+' '+stamp,reference:'Synthetic only',latitude:8.49,longitude:-80.49},plan==='RESIDENTIAL'?[]:[{role:'logo',mime:'image/png',bytes:png}]);
   expect(request.status).toBe('PENDING_REVIEW');expect(request.workflow).toBeUndefined();
   const detail=await repo.read(adminId,request.id);expect(detail.billingExempt).toBe(true);expect(detail.canPublish).toBe(true);
+  expect([Number(detail.latitude),Number(detail.longitude)]).toEqual([8.49,-80.49]);
   const active=await repo.publish(adminId,request.id);expect(active.status).toBe('ACTIVE');expect((await repo.publish(adminId,request.id)).code).toBe(active.code);
   const after=await repo.read(adminId,request.id);expect(after.extras.annualService.mode).toBe('ADMIN_EXEMPT');expect(after.extras.annualService.orderId).toBeUndefined();expect(after.canEdit).toBe(true);
   if(plan==='RESIDENTIAL'){
@@ -1734,7 +1735,7 @@ test('courtesy Temporal has separate ADMIN authorization, preserves expiry and n
  await expect(repo.publishAdmin(adminId,event.id)).rejects.toThrow('PRIMARY_PHOTO_REQUIRED');
  await repo.savePhoto(adminId,event.id,1,'temporary-events/isolated/1.webp',100);
  expect((await repo.publishAdmin(adminId,event.id)).status).toBe('ACTIVE');expect((await repo.publishAdmin(adminId,event.id)).status).toBe('ACTIVE');
- const stored=await repo.getOwned(adminId,event.id);expect(stored.payment_order_id).toBeNull();expect(stored.payment_confirmed_at).toBeNull();expect(stored.admin_published_by).toBe(adminId);
+ const stored=await repo.getOwned(adminId,event.id);expect([Number(stored.latitude),Number(stored.longitude)]).toEqual([input.latitude,input.longitude]);expect(stored.payment_order_id).toBeNull();expect(stored.payment_confirmed_at).toBeNull();expect(stored.admin_published_by).toBe(adminId);
  expect((await sql.unsafe('SELECT count(*)::int AS n FROM ad507.temporary_event_orders WHERE event_id=$1',[event.id]))[0].n).toBe(0);
  const publicEvent=await repo.getPublic(event.slug,new Date('2030-01-01T16:00:00Z'));expect(publicEvent?.status).toBe('ACTIVE');expect(JSON.stringify(publicEvent)).not.toContain('private@example.test');
  expect((await repo.getPublic(event.slug,new Date('2030-01-04T06:00:00Z')))?.status).toBe('EXPIRED');

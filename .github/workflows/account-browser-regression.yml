@@ -1,6 +1,11 @@
 name: Account generated JavaScript and browser regression
 on:
   workflow_dispatch:
+    inputs:
+      production_location:
+        description: Verify the deployed location picker entry points
+        type: boolean
+        default: false
   push:
     branches: [main]
     paths: ["assets/legal-consent.js", "index.html", "core/runtime/**", "scripts/*cinematic-review.*", ".github/workflows/account-browser-regression.yml"]
@@ -10,6 +15,7 @@ permissions:
   contents: read
 jobs:
   account-browser:
+    if: ${{ !inputs.production_location }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -46,6 +52,10 @@ jobs:
         env:
           PLAYWRIGHT_MODULE: /tmp/ad507-browser/node_modules/playwright
 
+      - run: node core/runtime/tests/location-picker-browser.mjs
+        env:
+          PLAYWRIGHT_MODULE: /tmp/ad507-browser/node_modules/playwright
+
       - run: bun core/runtime/scripts/commercial-browser-fixtures.ts
       - run: node core/runtime/tests/commercial-browser-regression.mjs
         env:
@@ -62,3 +72,22 @@ jobs:
           name: radar-visual-review
           path: /tmp/radar-review
           if-no-files-found: ignore
+
+  production-location:
+    if: ${{ inputs.production_location }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Check deployed CORE asset and both production entry points
+        run: |
+          set -euo pipefail
+          curl -fsS --max-time 20 https://direcciones507.com/ -o /tmp/ad507-pa-home.html
+          grep -Fq 'https://direcciones.lat/panel/evento/nuevo' /tmp/ad507-pa-home.html
+          curl -fsS --max-time 20 https://direcciones.lat/panel -o /tmp/ad507-latam-panel.html
+          grep -Fq 'id="request-location-map"' /tmp/ad507-latam-panel.html
+          grep -Fq '/assets/location-picker-leaflet-1.9.4.js' /tmp/ad507-latam-panel.html
+          curl -fsS --max-time 20 https://direcciones.lat/assets/location-picker-leaflet-1.9.4.js -o /tmp/ad507-leaflet.js
+          grep -Fq 'Leaflet 1.9.4' /tmp/ad507-leaflet.js
+          status=$(curl -sS --max-time 20 -o /dev/null -w '%{http_code} %{redirect_url}' https://direcciones.lat/panel/evento/nuevo)
+          test "$status" = '302 https://direcciones.lat/panel'
+          echo 'Panamá entry link, LATAM form, Leaflet asset and temporary authentication verified'

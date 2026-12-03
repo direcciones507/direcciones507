@@ -26,6 +26,18 @@ export function renderBusinessContent(html: string, content: ReturnType<typeof p
   return html.replace('</head>', () => `<style>
     .business-content-actions{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.75rem}
     .business-content-actions a{margin:0;min-width:0}
+    .business-content-actions a[href="#business-offers"]{
+      animation:business-offer-pulse 1800ms ease-in-out 500ms!important;
+    }
+    @keyframes business-offer-pulse{
+      0%,40%,80%,100%{scale:1;box-shadow:0 0 0 0 #ef444400}
+      20%,60%{scale:1.055;box-shadow:0 0 0 7px #ef444455;background-color:#b91c1c;color:#fff}
+    }
+    @keyframes business-offer-reveal{from{opacity:0;translate:0 -8px}to{opacity:1;translate:0 0}}
+    #business-offers:not([hidden]){animation:business-offer-reveal 260ms ease-out both}
+    @media(prefers-reduced-motion:reduce){
+      .business-content-actions a[href="#business-offers"],#business-offers:not([hidden]){animation:none!important;transition:none!important}
+    }
     body[data-concept="cinematic"] .identity-block .business-content-actions{order:2}
     #business-offers{padding:1rem 0;scroll-margin-top:1rem}
     #business-offers[hidden]{display:none}
@@ -39,15 +51,37 @@ export function renderBusinessContent(html: string, content: ReturnType<typeof p
       const trigger = document.querySelector('.business-content-actions a[href="#business-offers"]');
       if (offers && trigger) {
         trigger.setAttribute('aria-controls', offers.id);
-        const open = () => {
-          const expanded = location.hash === '#business-offers';
+        const setExpanded = expanded => {
           offers.hidden = !expanded;
           trigger.setAttribute('aria-expanded', String(expanded));
+        };
+        const syncHash = () => {
+          const expanded = location.hash === '#business-offers';
+          setExpanded(expanded);
           if (expanded) offers.focus();
         };
-        window.addEventListener('hashchange', open);
-        trigger.addEventListener('click', () => { offers.hidden = false; });
-        open();
+        const closeOffers = () => {
+          setExpanded(false);
+          if (location.hash === '#business-offers') {
+            history.replaceState(history.state, '', location.pathname + location.search);
+          }
+        };
+        window.addEventListener('hashchange', syncHash);
+        trigger.addEventListener('click', event => {
+          if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+          if (!offers.hidden) {
+            event.preventDefault();
+            closeOffers();
+          } else {
+            setExpanded(true);
+          }
+        });
+        document.addEventListener('click', event => {
+          if (offers.hidden || trigger.contains(event.target) || offers.contains(event.target) ||
+              event.target.closest('#lightboxOverlay')) return;
+          if (event.target.closest('a[href],button,[role="button"]')) closeOffers();
+        });
+        syncHash();
       }
       const overlay = document.getElementById('lightboxOverlay');
       const image = document.getElementById('lightboxImg');

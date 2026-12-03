@@ -17,6 +17,55 @@ const screenshotDir=process.env.ACCOUNT_REVIEW_SCREENSHOTS;
 if(screenshotDir)mkdirSync(screenshotDir,{recursive:true});
 
 try{
+ // Mi Panel: isolate editors and return to the card only after a confirmed save.
+ for(const viewport of [{width:390,height:844},{width:1440,height:1000}]){
+  const context=await browser.newContext({viewport}),page=await context.newPage();page.setDefaultTimeout(7000);
+  const errors=[];page.on('pageerror',error=>errors.push(error.message));
+  let content={revision:'',menu:null,offers:[]},rejectCatalog=true;
+  const request={id,name:'Negocio de prueba',type:'BUSINESS',status:'ACTIVE',countryCode:'PA',latitude:8,longitude:-80,reference:'Referencia de prueba',extras:{plan:'BUSINESS_FREE',workflow:'PUBLISHED'},media:[],socials:[],canEdit:true,version:1};
+  await page.route('https://direcciones.lat/**',async route=>{
+   const path=new URL(route.request().url()).pathname;
+   if(path==='/panel')return route.fulfill({status:200,...fixtures.plan,body:fixtures.plan.html});
+   if(path==='/v1/user/panel')return route.fulfill({json:{ok:true,user:{email:'test@example.invalid'},addresses:[{id,source:'USER_REQUEST',name:request.name,addressType:'BUSINESS',planCode:'BUSINESS_FREE',planName:'Negocio',status:'ACTIVE',workflow:'PUBLISHED',canArchive:true,publicUrl:'https://direcciones.lat/ad507-test/'}],orders:[],plans,actions:{prepareRequest:true,submitRequest:true}}});
+   if(path==='/v1/user/requests/'+id)return route.fulfill({json:{request}});
+   if(path==='/v1/user/requests/'+id+'/edit')return route.fulfill({json:{request}});
+   if(path==='/v1/user/business-content/'+id){
+    if(route.request().method()==='GET')return route.fulfill({json:{content}});
+    const body=route.request().postData()||'';
+    if(body.includes('name="action"')&&body.includes('name="title"')){
+     content={...content,revision:'offer',offers:[{id,title:'Oferta de prueba',description:'Promoción',active:true,expires:'',asset:{id,mime:'image/webp'}}]};
+    }else{
+     if(rejectCatalog){rejectCatalog=false;return route.fulfill({status:400,json:{error:'INVALID_LINK'}});}
+     content={...content,revision:'catalog',menu:{kind:'catalog',link:'https://example.com/catalogo'}};
+    }
+    return route.fulfill({json:{content}});
+   }
+   return route.fulfill({status:404,body:''});
+  });
+  await page.goto('https://direcciones.lat/panel?country=PA');await page.locator('[data-business-editor]').waitFor();
+  if(await page.getByRole('button',{name:'Rechazar',exact:true}).isVisible())await page.getByRole('button',{name:'Rechazar',exact:true}).click();
+  const commercial=page.locator('.business-content-editor'),detail=page.locator('#requestDetail');
+  await page.locator('[data-business-editor]').click();await commercial.locator('[data-menu-section] > details').first().waitFor();
+  assert.equal(await commercial.locator('details[open]').count(),0);
+  await page.locator('[data-edit-address]').click();await detail.locator('form').waitFor();assert.equal(await commercial.count(),0);
+  await page.locator('[data-business-editor]').click();await commercial.locator('[data-menu-section] > details').first().waitFor();assert.equal(await detail.isVisible(),false);
+  const catalog=commercial.locator('[data-menu-section] > details').nth(1);
+  await catalog.locator('summary').click();await catalog.locator('select[name="mode"]').selectOption('link');await catalog.locator('input[name="link"]').fill('https://example.com/catalogo');
+  await catalog.getByRole('button',{name:'Publicar catálogo',exact:true}).click();
+  await catalog.locator('[role="alert"]').filter({hasText:'Introduce un enlace HTTPS válido'}).waitFor();
+  assert.equal(await catalog.locator('input[name="link"]').inputValue(),'https://example.com/catalogo');
+  await catalog.getByRole('button',{name:'Publicar catálogo',exact:true}).click();
+  await page.locator('[data-address-save-status]').filter({hasText:'Catálogo publicado correctamente.'}).waitFor();assert.equal(await commercial.count(),0);
+  await page.locator('[data-business-editor]').click();await commercial.locator('[data-menu-section] > details').first().waitFor();assert.equal(await commercial.locator('details[open]').count(),0);
+  await commercial.locator('[data-offers-section] > details > summary').click();const offer=commercial.locator('[data-action="offer"]');await commercial.locator('[data-offers-section] details details > summary').click();
+  await offer.locator('[name="title"]').fill('Oferta de prueba');await offer.locator('[name="description"]').fill('Promoción');
+  await offer.locator('[name="file"]').setInputFiles({name:'offer.png',mimeType:'image/png',buffer:Buffer.from('synthetic image')});
+  await offer.getByRole('button',{name:'Publicar oferta',exact:true}).click();await page.locator('[data-address-save-status]').filter({hasText:'Oferta publicada correctamente.'}).waitFor();assert.equal(await commercial.count(),0);
+  await page.locator('[data-edit-address]').click();await detail.locator('form').waitFor();
+  await detail.getByRole('button',{name:'Guardar cambios gratis',exact:true}).click();
+  await page.locator('[data-address-save-status]').filter({hasText:'Cambios guardados correctamente.'}).waitFor();assert.equal(await detail.isVisible(),false);
+  assert.deepEqual(errors,[]);await context.close();console.log('PASS: retractable Mi Panel editors and success confirmation at '+viewport.width+'px.');
+ }
  // Shared card + real Radar UI; every HTTP request is isolated and no real account is used.
  for(const registrationKind of ['user','owner']){
   const context=await browser.newContext({viewport:{width:390,height:844},reducedMotion:'reduce'}),page=await context.newPage();page.setDefaultTimeout(10000);page.on('pageerror',e=>console.error('RADAR_PAGE_ERROR',e.stack||e.message));

@@ -287,7 +287,8 @@ try{
     await page.locator('#toggleNewRequest').click();await page.locator('#business').click();await page.locator('#requestForm').waitFor({state:'visible'});
     assert.equal(await page.locator('#plan option[value=BUSINESS_FREE]').count(),0);
     assert.deepEqual(await page.locator('#plan option').allTextContents(),['Premium Pro · $24.99 / año']);
-    for(const code of plans.map(p=>p.code).filter(code=>code!=='BUSINESS_FREE')){await page.locator('#plan').selectOption(code);assert.equal(await page.locator('#namedCodeField').isVisible(),code!=='BUSINESS_FREE');}
+    assert.equal(await page.locator('#plan').inputValue(),'BUSINESS_PREMIUM_PRO');
+    assert.equal(await page.locator('#namedCodeField').isVisible(),true);
    }else{
     await page.locator('#login').waitFor({state:'visible'});
     assert.equal(await page.locator('#panel').isVisible(),false);

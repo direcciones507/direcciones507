@@ -59,12 +59,12 @@ const fixtures=path.join(root,'.legal-browser-fixtures');
   assert.equal(registers,1);await page.locator('#latamAccess').screenshot({path:path.join(out,device+'-account-legal.png')});
   await page.locator('#latamAccess button[aria-label="Cerrar acceso"]').click();
   if(await page.locator('#ad507CookieOptions').isVisible())await page.locator('[data-analytics-choice="false"]').click();
-  assert.equal(await page.locator('.latam-plan-card').count(),4);
+  assert.equal(await page.locator('.latam-plan-card').count(),3);
   for(const card of await page.locator('.latam-plan-card').all())assert.equal(await card.locator('.plan-legal a').count(),0);
   await page.locator('#planes').screenshot({path:path.join(out,device+'-latam-plans.png')});
   authenticated=true;
   const png=fs.readFileSync(path.join(fixtures,'fixture.png'));
-  for(const plan of ['RESIDENTIAL','BUSINESS_PREMIUM','BUSINESS_PREMIUM_PRO','PLACE']){
+  for(const plan of ['RESIDENTIAL','BUSINESS_PREMIUM_PRO','PLACE']){
    console.log('Form',device,plan);await page.goto('https://direcciones.lat/panel?selectedPlan='+plan);try{await page.waitForSelector('#requestForm:not(.hidden)');}catch(error){await page.screenshot({path:path.join(out,device+'-panel-failure.png')});fs.writeFileSync(path.join(out,device+'-panel-failure.json'),JSON.stringify({errors,url:page.url(),text:await page.locator('body').innerText()},null,2));throw error;}
    assert.equal(await page.locator('#requestTermsAccepted').isChecked(),false);const before=posts.length;
    await page.locator('#name').fill('Fixture '+plan);await page.locator('#reference').fill('Ubicación sintética');await page.locator('#coordinates').fill('8.1, -80.9');
@@ -81,5 +81,5 @@ const fixtures=path.join(root,'.legal-browser-fixtures');
   }
   assert.deepEqual(errors,[],'browser JS errors '+device);await context.close();
  }
- fs.writeFileSync(path.join(out,'results.json'),JSON.stringify(results,null,2)+'\n');await browser.close();console.log('Legal browser checks passed: 3 viewports, 4 policies, 4 current forms and optional cookies.');
+ fs.writeFileSync(path.join(out,'results.json'),JSON.stringify(results,null,2)+'\n');await browser.close();console.log('Legal browser checks passed: 3 viewports, 4 policies, 3 current forms and optional cookies.');
 })().catch(error=>{console.error(error);process.exit(1);});

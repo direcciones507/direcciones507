@@ -649,7 +649,7 @@ export function renderNewPublicAddress(record:NonNullable<Awaited<ReturnType<typ
   if(!record.extras.historical && (record.type==='BUSINESS'||record.type==='PLACE'))template=continuousGallery(publicCardPresentation(template));
   if(record.type==='BUSINESS'&&!record.extras.historical&&configuredPublicCode(record.code)){
     template=template.replace('<div id="btnShare" class="btn-action-triple" style="cursor: pointer;">',
-      '<a id="btnSaveContact" class="btn-action-triple" href="/v1/addresses/'+record.code+'/contact.vcf" download><i class="fa-solid fa-address-card" aria-hidden="true"></i><span>Guardar contacto</span><p>vCard</p></a>'+
+      '<a id="btnSaveContact" class="btn-action-triple" href="/v1/addresses/'+record.code+'/contact.vcf"><i class="fa-solid fa-address-card" aria-hidden="true"></i><span>Guardar contacto</span><p>vCard</p></a>'+
       '<div id="btnShare" class="btn-action-triple" style="cursor: pointer;">');
   }
   const card=record.extras.historical?applyHistoricalCardFix(template):template;

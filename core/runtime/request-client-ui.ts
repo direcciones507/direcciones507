@@ -4,6 +4,10 @@ export const requestClientScript=addressEditScript+String.raw`
 let requestDetailVersion=0;
 async function openUserRequest(id,editing=false){
   if(!/^[a-f0-9-]{36}$/.test(id))return;
+  const commercial=document.querySelector('.business-content-editor');
+  if(commercial?.dataset.saving==='true'||document.querySelector('#requestDetail [data-address-saving="true"]'))return;
+  commercial?.querySelector('[data-close]')?.click();
+  document.querySelector('[data-request="'+id+'"]')?.querySelector('[data-address-save-status]')?.remove();
   const version=++requestDetailVersion,view=document.getElementById('requestDetail');
   document.getElementById('newRequestContent')?.classList.add('hidden');document.getElementById('requestForm')?.classList.add('hidden');const toggle=document.getElementById('toggleNewRequest');if(toggle&&typeof toggle.setAttribute==='function')toggle.setAttribute('aria-expanded','false');const chevron=document.getElementById('newRequestChevron');if(chevron)chevron.textContent='▾';
   view.classList.remove('hidden');view.replaceChildren();
@@ -47,7 +51,7 @@ async function openUserRequest(id,editing=false){
       }
     }
     if(r.canPublish){const publish=document.createElement('button');publish.type='button';publish.className='btn';publish.textContent='Publicar gratuitamente';publish.onclick=async()=>{publish.disabled=true;try{const response=await fetch('/v1/admin/requests/'+id+'/publish',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:'{}'});if(!response.ok)throw Error();await load();await openUserRequest(id);}catch{publish.disabled=false;publish.textContent='Reintentar publicación';}};content.append(publish);}
-    const editButton=mountAddressEditor(content,r,false,async()=>{await load();await openUserRequest(id)});if(editing&&editButton)editButton.click();
+    const editButton=mountAddressEditor(content,r,false,async()=>{await load();requestDetailVersion++;view.classList.add('hidden');view.replaceChildren();const card=document.querySelector('[data-request="'+id+'"]');const notice=document.createElement('p');notice.dataset.addressSaveStatus='true';notice.setAttribute('role','status');notice.tabIndex=-1;notice.textContent='Cambios guardados correctamente.';if(card){card.querySelector('[data-address-save-status]')?.remove();card.querySelector('.address-actions').after(notice);notice.focus({preventScroll:true});card.scrollIntoView({block:'nearest'});}else{const message=document.getElementById('message');if(message)message.textContent=notice.textContent;}});if(editing&&editButton)editButton.click();
     title.focus({preventScroll:true});
   }catch{if(version===requestDetailVersion)content.textContent='No se pudo cargar la solicitud. Cierra el detalle e intenta nuevamente.'}
 }

@@ -131,8 +131,11 @@ function commercialJsonLd(record:any,description:string,image:string){
     ...(record.socials?.length?{sameAs:record.socials.map((x:any)=>x.url).filter((u:string)=>/^https:\/\//.test(u))}:{})};
 }
 export function renderNewPublicAddress(record:NonNullable<Awaited<ReturnType<typeof newPublicAddress>>>) {
-  const cinematic = process.env.AD507_COMMERCIAL_CARD_STYLE !== 'classic' && !record.extras.historical &&
-    (record.type === 'PLACE' || (record.type === 'BUSINESS' && ['BUSINESS_PREMIUM', 'BUSINESS_PREMIUM_PRO'].includes(record.plan?.code ?? '')));
+  const paidBusiness = record.type === 'BUSINESS' && ['BUSINESS_PREMIUM', 'BUSINESS_PREMIUM_PRO'].includes(record.plan?.code ?? '');
+  const migratedCommercial = record.extras.historical && (record.type === 'BUSINESS' || record.type === 'PLACE');
+  const cinematic = process.env.AD507_COMMERCIAL_CARD_STYLE !== 'classic' &&
+    (record.type === 'PLACE' || paidBusiness || migratedCommercial) &&
+    (!migratedCommercial || process.env.AD507_HISTORICAL_CARD_STYLE !== 'classic');
   const photos = record.media.filter(media => media.type === 'IMAGE').map(media => media.url);
   const registeredLogo = record.media.find(media => media.type === 'LOGO')?.url;
   const social=Object.fromEntries(record.socials.map(s=>[s.platform.toLowerCase(),s.url]));
@@ -647,7 +650,7 @@ export function renderNewPublicAddress(record:NonNullable<Awaited<ReturnType<typ
   template=template.replace("if(window.location.protocol === 'file:') return;","return; // New records do not write historical counters.");
   template=template.replace("document.getElementById('btnStats').addEventListener('click', async function(){","document.getElementById('btnStats').hidden=true; document.getElementById('btnStats').addEventListener('click', async function(){return;");
   template=template.replace('</body>','<script>'+cookieConsentSource+'</script><script>'+publicAnalyticsScript(record.code)+'</script></body>');
-  // Presentation only for new public BUSINESS/PLACE cards; legacy and private pages stay unchanged.
+  // Keep the existing presentation for new commercial cards, including classic mode.
   if(!record.extras.historical && (record.type==='BUSINESS'||record.type==='PLACE'))template=continuousGallery(publicCardPresentation(template));
   if(record.type==='BUSINESS'&&!record.extras.historical&&configuredPublicCode(record.code)){
     template=template.replace('<div id="btnShare" class="btn-action-triple" style="cursor: pointer;">',
@@ -659,7 +662,8 @@ export function renderNewPublicAddress(record:NonNullable<Awaited<ReturnType<typ
   if (cinematic) {
     // The existing editor moves the selected cover to the front of the published photo list.
     const cover = record.type === 'PLACE' || record.plan?.code === 'BUSINESS_PREMIUM_PRO' ? photos[0] : undefined;
-    const cinematicCard = cinematicCommercialCard(withQr, cover);
+    const visualCard = migratedCommercial ? continuousGallery(publicCardPresentation(withQr)) : withQr;
+    const cinematicCard = cinematicCommercialCard(visualCard, cover);
     const layout = record.type === 'BUSINESS'
       ? cinematicCard.replace('<div class="white-sheet">', '<div class="white-sheet" data-commercial-layout>')
       : cinematicCard;

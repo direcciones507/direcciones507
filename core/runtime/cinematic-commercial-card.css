@@ -595,7 +595,7 @@ body.public-card-motion[data-concept="cinematic"] .card > .identity-block:not(:h
   }
 }
 
-body[data-concept="cinematic"]:not(:has(.main-nav-grid a[href]:not([hidden]))) .concept-primary { display: none }
+body[data-concept="cinematic"]:not(:has(.main-nav-grid a[href]:not([hidden]))) .concept-primary[href="#publicNavigationTitle"] { display: none }
 body.public-card-motion[data-concept] .card .public-lower-layout .nav-box .cinematic-nav-icon {
   display: block !important;
   width: 25px !important;

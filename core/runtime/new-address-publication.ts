@@ -1,3 +1,5 @@
+import { publicBusinessContent } from './business-content';
+import { renderBusinessContent } from './business-content-view';
 import {businessVCard} from './business-vcard';
 import {addressBillingExempt} from './admin-billing-policy';
 import {annualServiceDisconnected,effectiveServicePlan} from './annual-service';
@@ -99,7 +101,7 @@ export async function newPublicAddress(sql:Sql,code:string,origin:string,match?:
   const historical=rows[0].request_data?.migration;if(historical)record.socials=await sql.unsafe('SELECT platform,url FROM ad507.address_socials WHERE address_id=$1::uuid ORDER BY platform',[rows[0].id]);
   const ad=rows[0].request_data?.adService,adPhoto=ad?.mediaId?media.find((m:any)=>m.id===ad.mediaId):null;
   const advertising=record.type==='PLACE'&&!historical&&ad?.status==='APPROVED'&&Date.parse(ad.endsAt)>Date.now()&&adPhoto?{title:ad.title,text:ad.text,link:ad.link,imageUrl:adPhoto.url??mediaOrigin+'/v1/addresses/'+record.code+'/media/'+adPhoto.id}:null;
-  return {...record,advertising,...(!['PLACE'].includes(record.type)&&record.plan?.code!=='BUSINESS_PREMIUM_PRO'?{description:null,commercialDescription:null}:{}),url:addressPublicUrl({...rows[0],code:record.code,source:'USER_REQUEST'}),media:urls,publication:await getPublicationMetadataByCode(sql as any,internalCode),extras:{publicCode:publicCode({...rows[0],code:record.code,source:'USER_REQUEST'}),historical:!!historical,countryCode:rows[0].request_data?.countryCode??'PA',postalCode:record.plan?.code==='BUSINESS_FREE'?null:rows[0].request_data?.postalCode??null,territory:rows[0].request_data?.territory??null}};
+  return {...record,advertising,businessContent:record.type==='BUSINESS'&&!historical?publicBusinessContent(rows[0].request_data,record.code):undefined,...(!['PLACE'].includes(record.type)&&record.plan?.code!=='BUSINESS_PREMIUM_PRO'?{description:null,commercialDescription:null}:{}),url:addressPublicUrl({...rows[0],code:record.code,source:'USER_REQUEST'}),media:urls,publication:await getPublicationMetadataByCode(sql as any,internalCode),extras:{publicCode:publicCode({...rows[0],code:record.code,source:'USER_REQUEST'}),historical:!!historical,countryCode:rows[0].request_data?.countryCode??'PA',postalCode:record.plan?.code==='BUSINESS_FREE'?null:rows[0].request_data?.postalCode??null,territory:rows[0].request_data?.territory??null}};
 }
 /** Build a location label using only the territory explicitly supplied by the owner. */
 function coreSeoLocation(territory:any,country:string){
@@ -657,9 +659,9 @@ export function renderNewPublicAddress(record:NonNullable<Awaited<ReturnType<typ
   if (cinematic) {
     // The existing editor moves the selected cover to the front of the published photo list.
     const cover = record.type === 'PLACE' || record.plan?.code === 'BUSINESS_PREMIUM_PRO' ? photos[0] : undefined;
-    return cinematicCommercialCard(withQr, cover);
+    return renderBusinessContent(cinematicCommercialCard(withQr, cover), record.businessContent, true);
   }
-  return record.extras.historical?continuousGallery(withQr):withQr;
+  return record.extras.historical?continuousGallery(withQr):renderBusinessContent(withQr, record.businessContent, false);
 }
 
 /** Route only known country namespaces; no commerce activation implied. */

@@ -1746,3 +1746,74 @@ test('courtesy Temporal has separate ADMIN authorization, preserves expiry and n
  const {renderTemporaryEventDraftForm,temporaryEventDraftClientScript}=await import('../temporary-event-form');const form=renderTemporaryEventDraftForm('/v1/user/temporary-events',true,true);
  expect(form).toContain('id="event-publish"');expect(form).not.toContain('<btn-yappy');expect(form).not.toContain('Celular Yappy');expect(form).not.toContain('US$12.99');expect(()=>new Function(temporaryEventDraftClientScript)).not.toThrow();
 });
+
+test('business content is owned, publishes only active offers and revokes replaced media', async () => {
+  const { handleBusinessContent, publicBusinessContent } = await import('../business-content');
+  const { createRequestRepository } = await import('../request-repository');
+  const { createNewAddressPublication, newPublicAddress, renderNewPublicAddress } = await import('../new-address-publication');
+  const sharp = (await import('sharp')).default;
+  const objects = new Map<string, { body: Uint8Array; mime: string }>();
+  const r2 = { accountId: 'a'.repeat(32), bucket: 'direcciones507-media', accessKeyId: 'test', secretAccessKey: 'test', configurationVerified: true as const };
+  const http = (async (url: string, init: RequestInit) => {
+    if (url.includes('action=list')) return Response.json({ ok: true, codes: [{ codigo: 'AD507-0038' }] });
+    if (init.method === 'PUT') objects.set(url, { body: new Uint8Array(init.body as Buffer), mime: new Headers(init.headers).get('content-type')! });
+    if (init.method === 'DELETE') objects.delete(url);
+    if (init.method === 'GET') {
+      const object = objects.get(url);
+      return object ? new Response(Buffer.from(object.body), { headers: { 'content-type': object.mime } }) : new Response(null, { status: 404 });
+    }
+    return new Response(null, { status: 200 });
+  }) as typeof fetch;
+  const repo = createRequestRepository(sql, { r2, fetch: http, canonical: createNewAddressPublication(sql, { namespaceExclusive: true, fetch: http }) });
+  const bytes = await sharp({ create: { width: 16, height: 16, channels: 3, background: 'green' } }).png().toBuffer();
+  const created = await repo.createAdmin(adminId, 'business-content-regression', {
+    type: 'BUSINESS', plan: 'BUSINESS_FREE', name: 'Contenido comercial', reference: 'Cerca del parque', latitude: 8.1, longitude: -80.9,
+  }, [{ role: 'logo', mime: 'image/png', bytes }]);
+  await repo.review(adminId, created.id, 'APPROVED');
+  const { code } = await repo.publish(adminId, created.id);
+  const path = '/v1/user/business-content/' + created.id;
+  const send = (route: string, init?: RequestInit, user = adminId) => handleBusinessContent(new Request(origin + route, init), {
+    sql, enabled: true, r2, fetch: http, auth: { currentUser: async () => ({ id: user, roles: ['ADMIN'] } as any) },
+  });
+  let revision = '';
+  const save = async (fields: Record<string, string>, file?: File) => {
+    const form = new FormData();
+    for (const [key, value] of Object.entries({ revision, ...fields })) form.set(key, value);
+    if (file) form.set('file', file);
+    const response = (await send(path, { method: 'POST', headers: { origin }, body: form }))!;
+    const value = await response.json();
+    if (response.ok) revision = value.content.revision;
+    return { response, value };
+  };
+  const image = new File([new Uint8Array(bytes)], 'offer.png', { type: 'image/png' });
+  expect((await send(path, undefined, clientId))?.status).toBe(404);
+  expect((await send(path, { method: 'POST', headers: { origin: 'https://other.example' } }))?.status).toBe(403);
+  expect((await save({ action: 'menu', kind: 'menu', link: 'javascript:alert(1)' })).response.status).toBe(400);
+  expect((await save({ action: 'menu', kind: 'menu' }, new File(['not a PDF'], 'menu.pdf', { type: 'application/pdf' }))).response.status).toBe(400);
+  const pdf = '%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n';
+  const document = pdf + 'xref\n0 2\n0000000000 65535 f \n0000000009 00000 n \ntrailer\n<< /Size 2 /Root 1 0 R >>\nstartxref\n' + pdf.length + '\n%%EOF\n';
+  const uploaded = await save({ action: 'menu', kind: 'menu' }, new File([document], 'menu.pdf', { type: 'application/pdf' }));
+  expect(uploaded.response.status).toBe(200);
+  const pdfUrl = publicBusinessContent({ businessContent: uploaded.value.content }, code!)!.menu!.url;
+  expect((await send(pdfUrl))?.headers.get('content-type')).toBe('application/pdf');
+  expect((await save({ action: 'menu', kind: 'catalog', link: 'https://example.com/a' })).response.status).toBe(200);
+  expect((await send(pdfUrl))?.status).toBe(404);
+  expect((await save({ action: 'menu', kind: 'none', revision: '' })).response.status).toBe(409);
+  const fields = { action: 'offer', title: '<Oferta>', description: 'Disponible hoy', active: 'true' };
+  const expired = await save({ ...fields, expires: '2000-01-01' }, image);
+  expect(publicBusinessContent({ businessContent: expired.value.content }, code!)?.offers).toEqual([]);
+  const live = await save({ ...fields, id: expired.value.content.offers[0].id }, image);
+  const offer = live.value.content.offers[0];
+  const pub = (await newPublicAddress(sql, code!, origin))!;
+  expect(pub.businessContent?.menu?.kind).toBe('catalog');
+  expect(renderNewPublicAddress(pub)).toContain('&lt;Oferta&gt;');
+  const mediaUrl = pub.businessContent!.offers[0].image;
+  expect((await send(mediaUrl))?.headers.get('content-type')).toBe('image/webp');
+  expect((await save({ ...fields, id: offer.id, active: 'false' })).response.status).toBe(200);
+  expect((await send(mediaUrl))?.status).toBe(404);
+  expect((await save({ action: 'delete', id: offer.id })).response.status).toBe(200);
+  expect([...objects.keys()].some(key => key.includes('/business-content/'))).toBe(false);
+  expect((await save({ action: 'menu', kind: 'none' })).response.status).toBe(200);
+  const final = (await newPublicAddress(sql, code!, origin))!;
+  expect(renderNewPublicAddress(final)).not.toContain('business-content-actions');
+});

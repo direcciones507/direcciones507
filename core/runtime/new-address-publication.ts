@@ -727,8 +727,10 @@ export async function handleNewPublicRoutes(req:Request,context:{enabled:boolean
       try {
         const record=await newPublicAddress(sql,contact[1],url.origin);
         if(!record||record.type!=='BUSINESS'||(record.extras.historical&&!record.extras.historicalContact))return new Response(null,{status:404,headers});
+        const android=/\bAndroid\b/i.test(req.headers.get('user-agent')??'');
+        const filename=(android?'TOCA AQUI PARA GUARDAR - ':'')+record.code+'.vcf';
         return new Response(req.method==='HEAD'?null:businessVCard(record),{headers:{...headers,
-          'content-type':/\bAndroid\b/i.test(req.headers.get('user-agent')??'')?'text/x-vcard; charset=utf-8':'text/vcard; charset=utf-8','vary':'User-Agent','content-disposition':(url.searchParams.get('download')==='1'?'attachment':'inline')+'; filename="'+record.code+'.vcf"'}});
+          'content-type':android?'text/x-vcard; charset=utf-8':'text/vcard; charset=utf-8','vary':'User-Agent','content-disposition':(url.searchParams.get('download')==='1'?'attachment':'inline')+'; filename="'+filename+'"'}});
       } catch {return new Response(null,{status:503,headers});}
     }
     const publicMatch=url.pathname.match(/^\/([A-Za-z0-9][A-Za-z0-9_-]{0,89})\/?$/);

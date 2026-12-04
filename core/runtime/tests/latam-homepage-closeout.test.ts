@@ -5,7 +5,7 @@ test('LATAM footer, five described plans and legal notice reuse existing content
  const html=commercialEntryHtml(true,new URL('https://direcciones.lat/'));
  expect(html).not.toContain('Direcciones507, presencia de Panamá');
  expect(html).not.toContain('Direcciones507 · Panamá');
- expect(html).toContain('AD507 Technologies');expect(html).toContain('id="modalPoliticas"');expect(html).toContain('data-latam-legal');
+ expect(html).toContain('AS Technologies');expect(html).toContain('id="modalPoliticas"');expect(html).toContain('data-latam-legal');
  expect(html.match(/data-latam-legal/g)!.length).toBeGreaterThanOrEqual(2);
  expect(html).toContain('href="https://wa.me/50765996532" target="_blank" rel="noopener noreferrer">Panamá: +507 6599 6532</a>');
  expect(html).toContain('href="mailto:soporte@direcciones507.com">soporte@direcciones507.com</a>');
@@ -52,6 +52,8 @@ test('both homepages use the current shared Direcciones LATAM social profiles',a
  const pages=[readFileSync(new URL('../../../index.html',import.meta.url),'utf8'),commercialEntryHtml(true,new URL('https://direcciones.lat/'))];
  const expected=["https://www.instagram.com/direccioneslatam/","https://www.tiktok.com/@direccioneslatam","https://www.facebook.com/share/1K5ofVtKLX/"];
  for(const html of pages){
+  expect(html).toContain('AS Technologies');
+  expect(html).not.toContain('AD507 Technology');expect(html).not.toContain('AD507 Technologies');
   for(const href of expected)expect(html).toContain('href="'+href+'"');
   for(const obsolete of ['https://instagram.com/direcciones507','https://tiktok.com/@direcciones507','18ezKyzYvg','1GWvNrt6RP'])expect(html).not.toContain(obsolete);
  }

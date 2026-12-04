@@ -1649,7 +1649,10 @@ test('real Core publisher activates a confirmed Premium Pro without ADMIN and le
   expect(android?.status).toBe(200);
   expect(android?.headers.get('content-type')).toBe('text/x-vcard; charset=utf-8');
   expect(android?.headers.get('vary')).toBe('User-Agent');
-  expect(android?.headers.get('content-disposition')).toBe('inline; filename="'+code+'.vcf"');
+  expect(android?.headers.get('content-disposition')).toBe('inline; filename="TOCA AQUI PARA GUARDAR - '+code+'.vcf"');
+  const androidFallback=await handleNewPublicRoutes(new Request(host+'/v1/addresses/'+code+'/contact.vcf?download=1',{headers:androidHeaders}),{enabled:true,sql,r2:null});
+  expect(androidFallback?.headers.get('content-disposition')).toBe('attachment; filename="TOCA AQUI PARA GUARDAR - '+code+'.vcf"');
+  expect(await androidFallback?.text()).toBe(card);
   expect(await android?.text()).toBe(card);
   const ios=await handleNewPublicRoutes(new Request(host+'/v1/addresses/'+code+'/contact.vcf',{headers:{'user-agent':'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Safari/604.1'}}),{enabled:true,sql,r2:null});
   expect(ios?.headers.get('content-type')).toBe('text/vcard; charset=utf-8');

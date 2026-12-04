@@ -409,7 +409,7 @@ try{
    const p=new URL(route.request().url()).pathname;
    if(p==='/panel')return route.fulfill({contentType:'text/html',body:fixtures.admin.html});
    if(p==='/panel/evento/nuevo')return route.fulfill({contentType:'text/html',body:fixtures.adminEvent.html});
-   if(p==='/v1/addresses/AD507-N12345678/contact.vcf')return route.fulfill({contentType:'text/vcard',headers:{'content-disposition':'attachment; filename="AD507-N12345678.vcf"'},body:'BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Icon fixture\r\nEND:VCARD\r\n'});
+   if(p==='/v1/addresses/AD507-N12345678/contact.vcf')return route.fulfill({contentType:'text/vcard',headers:{'content-disposition':'inline; filename="AD507-N12345678.vcf"'},body:'BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Icon fixture\r\nEND:VCARD\r\n'});
    if(p==='/icons')return route.fulfill({contentType:'text/html',body:fixtures.businessIcons.html});
    if(p==='/v1/user/panel')return route.fulfill({json:{user:{email:'admin@example.invalid'},billingExempt:true,addresses:[],orders:[],plans,actions:{prepareRequest:true,submitRequest:true}}});
    if(p==='/v1/user/temporary-events')return route.fulfill({json:{events:[]}});
@@ -466,7 +466,7 @@ try{
     await iconPage.route('**/*',route=>{
      const path=new URL(route.request().url()).pathname;
      if(path==='/icons')return route.fulfill({contentType:'text/html',body:fixture.html});
-     if(path==='/v1/addresses/AD507-N12345678/contact.vcf'){requests++;return route.fulfill({contentType:'text/vcard',headers:{'content-disposition':'attachment; filename="AD507-N12345678.vcf"'},body:'BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Icon fixture\r\nEND:VCARD\r\n'});}
+     if(path==='/v1/addresses/AD507-N12345678/contact.vcf'){requests++;return route.fulfill({contentType:'text/vcard',headers:{'content-disposition':'inline; filename="AD507-N12345678.vcf"'},body:'BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Icon fixture\r\nEND:VCARD\r\n'});}
      return route.fulfill({status:404,body:''});
     });
     await iconPage.goto('https://'+host+'/icons');

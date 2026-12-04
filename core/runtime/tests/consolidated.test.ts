@@ -760,7 +760,7 @@ test('individual commercial staging, verified cutover and rollback preserve orig
       expect(vcard?.status).toBe(plan==='PLACE'?404:200);
       if(plan!=='PLACE'){
         expect(frameHtml).toContain('id="btnSaveContact"');
-        expect(vcard?.headers.get('content-disposition')).toBe('attachment; filename="'+code+'.vcf"');
+        expect(vcard?.headers.get('content-disposition')).toBe('inline; filename="'+code+'.vcf"');
         expect(await vcard?.text()).toContain('URL:'+s.publicUrl);
       }
       expect(frameHtml).toContain('encodeURIComponent("'+s.publicUrl+'")');
@@ -1637,7 +1637,13 @@ test('real Core publisher activates a confirmed Premium Pro without ADMIN and le
  for(const host of ['https://direcciones507.com','https://direcciones.lat']){
   const response=await handleNewPublicRoutes(new Request(host+'/v1/addresses/'+code+'/contact.vcf'),{enabled:true,sql,r2:null});
   expect(response?.headers.get('content-type')).toBe('text/vcard; charset=utf-8');
-  expect(await response?.text()).toContain('BEGIN:VCARD\r\nVERSION:3.0\r\n');
+  expect(response?.headers.get('content-disposition')).toBe('inline; filename="'+code+'.vcf"');
+  const card=await response?.text();
+  expect(card).toContain('BEGIN:VCARD\r\nVERSION:3.0\r\n');
+  const fallback=await handleNewPublicRoutes(new Request(host+'/v1/addresses/'+code+'/contact.vcf?download=1'),{enabled:true,sql,r2:null});
+  expect(fallback?.status).toBe(200);
+  expect(fallback?.headers.get('content-disposition')).toBe('attachment; filename="'+code+'.vcf"');
+  expect(await fallback?.text()).toBe(card);
  }
 
 });

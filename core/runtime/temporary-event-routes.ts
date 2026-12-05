@@ -70,6 +70,6 @@ export async function handleTemporaryEventRoutes(req:Request,ctx:EventServices&{
   const body=await req.text();if(body.length>24000)return json(413,'PAYLOAD_TOO_LARGE');
   let input:unknown;try{input=JSON.parse(body)}catch{return json(400,'INVALID_JSON')}
   try{return Response.json({ok:true,...await repository.createDraft(user.id,input)},{status:201,headers:{'cache-control':'no-store'}})}
-  catch(e){if(e instanceof Error&&/^(INVALID_|EVENT_DURATION_|PUBLIC_CONTACT_)/.test(e.message))return json(400,e.message);throw e}
- }catch(e){const m=e instanceof Error?e.message:'';if(m==='FORBIDDEN')return json(403,m);if(/^(INVALID_|EVENT_DURATION_|PUBLIC_CONTACT_|PRIMARY_PHOTO_)/.test(m))return json(400,m);if(['EVENT_NOT_EDITABLE','EVENT_NOT_PAYABLE','EVENT_NOT_PUBLISHABLE'].includes(m))return json(409,m);return json(503,'EVENT_UNAVAILABLE')}
+  catch(e){if(e instanceof Error&&/^(INVALID_|EVENT_DURATION_|UNAPPROVED_EVENT_PALETTE|PUBLIC_CONTACT_)/.test(e.message))return json(400,e.message);throw e}
+ }catch(e){const m=e instanceof Error?e.message:'';if(m==='FORBIDDEN')return json(403,m);if(/^(INVALID_|EVENT_DURATION_|UNAPPROVED_EVENT_PALETTE|PUBLIC_CONTACT_|PRIMARY_PHOTO_)/.test(m))return json(400,m);if(['EVENT_NOT_EDITABLE','EVENT_NOT_PAYABLE','EVENT_NOT_PUBLISHABLE'].includes(m))return json(409,m);return json(503,'EVENT_UNAVAILABLE')}
 }

@@ -1,3 +1,5 @@
+import {temporaryEventPalettes} from './temporary-event-palettes';
+import {renderTemporaryEventPage} from './temporary-event-page';
 import {locationPickerMarkup,locationPickerScript,locationPickerStyles} from './location-picker';
 import {INITIAL_COUNTRIES,countryConfiguration} from './country-configuration';
 /** Dirección Temporal: draft-only form UI. Route integration must enforce authenticated owner and CSRF. */
@@ -5,6 +7,14 @@ export function renderTemporaryEventDraftForm(action='/v1/user/temporary-events'
  if(!/^\/v1\/user\/[a-z0-9/-]+$/.test(action))throw Error('INVALID_FORM_ACTION');
  if(certification.href&&!/^\/panel\/pagadito\/sandbox\/[a-f0-9-]{36}$/.test(certification.href))throw Error('INVALID_CERTIFICATION_LINK');
  const certificationHtml=certification.href?`<a id="event-pagadito-test" class="event-link" href="${certification.href}">Pagadito (Prueba)</a><p>Sandbox: no se realizan cobros reales ni se publica la dirección temporal.</p>`:certification.unavailable?'<p role="status">Prueba Pagadito no disponible: la solicitud de certificación requiere revisión. Contacta al administrador.</p>':'';
+ const palettes=Object.entries(temporaryEventPalettes).map(([id,palette])=>`<label class="event-palette-option">
+ <input type="radio" name="palette" value="${id}"><span>${palette.name}</span>
+ <span class="event-palette-swatches" aria-hidden="true">${palette.colors.map(color=>`<i style="background:${color}"></i>`).join('')}</span></label>`).join('');
+ const preview=renderTemporaryEventPage({
+  draft:{title:'Tu Dirección Temporal',description:'',responsibleName:'',responsibleEmail:'',responsiblePhone:'',
+   countryCode:'PA',province:'',district:'',corregimiento:'',reference:'',startsOn:'',endsOn:'2099-12-31',timezone:'America/Panama',hours:''},
+  slug:'vista-previa',status:'ACTIVE',paymentConfirmedAt:null,photos:[],preview:true,inlinePreview:true
+ }).replace(/[&"<]/g,char=>({'&':'&amp;','"':'&quot;','<':'&lt;'}[char]!));
  return `<style>
 *{box-sizing:border-box}
 body{margin:0;background:#eef3fa;color:#152c4a;font:16px/1.55 system-ui,-apple-system,sans-serif}
@@ -15,11 +25,11 @@ body{margin:0;background:#eef3fa;color:#152c4a;font:16px/1.55 system-ui,-apple-s
 .temporary-event-form fieldset{border:1px solid #e0e8f3;border-radius:22px;padding:20px 24px 24px;background:#fff;margin:0;min-width:0;box-shadow:0 7px 28px rgba(20,48,86,.045)}.temporary-event-form .event-field-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 20px;align-items:start}
 .temporary-event-form legend{font-size:1.13rem;font-weight:750;letter-spacing:-.02em;padding:0 12px;color:#17375e;line-height:1.4;max-width:100%}
 .temporary-event-form label{display:block;min-width:0;font-weight:570;color:#203b5c}
-.temporary-event-form input:not([type=checkbox]):not([type=file]),.temporary-event-form textarea{display:block;width:100%;font:inherit;color:#183554;background:#f8fbff;padding:13px 14px;border:1.5px solid #b9c9de;border-radius:12px;margin-top:8px;min-height:48px;transition:border-color .18s,box-shadow .18s,background .18s}
+.temporary-event-form input:not([type=checkbox]):not([type=file]):not([type=radio]),.temporary-event-form textarea{display:block;width:100%;font:inherit;color:#183554;background:#f8fbff;padding:13px 14px;border:1.5px solid #b9c9de;border-radius:12px;margin-top:8px;min-height:48px;transition:border-color .18s,box-shadow .18s,background .18s}
 .temporary-event-form textarea{min-height:112px;resize:vertical}.temporary-event-form select{display:block;width:100%;font:inherit;color:#183554;background:#f8fbff;padding:13px 14px;border:1.5px solid #b9c9de;border-radius:12px;margin-top:8px;min-height:48px}
 .temporary-event-form input:hover,.temporary-event-form textarea:hover{border-color:#6198e9}
 .temporary-event-form input:focus-visible,.temporary-event-form textarea:focus-visible,.temporary-event-form button:focus-visible,.temporary-event-form a:focus-visible{outline:3px solid #91bfff;outline-offset:3px}
-.temporary-event-form input:not([type=checkbox]):not([type=file]):focus,.temporary-event-form textarea:focus{background:#fff;border-color:#1760ce;box-shadow:0 0 0 4px rgba(23,96,206,.12);outline:0}
+.temporary-event-form input:not([type=checkbox]):not([type=file]):not([type=radio]):focus,.temporary-event-form textarea:focus{background:#fff;border-color:#1760ce;box-shadow:0 0 0 4px rgba(23,96,206,.12);outline:0}
 .temporary-event-form input[type=checkbox]{width:19px;height:19px;accent-color:#1760ce;vertical-align:middle;margin-right:8px;cursor:pointer}
 .temporary-event-form input[type=file]{display:block;width:100%;margin-top:9px;padding:12px;border:1.5px dashed #8eadd6;border-radius:14px;background:#f5f9ff;color:#52677f;font:inherit;font-size:.9rem;cursor:pointer;transition:background .18s,border-color .18s,box-shadow .18s}
 .temporary-event-form input[type=file]:hover{background:#eaf3ff;border-color:#1760ce}
@@ -33,7 +43,15 @@ body{margin:0;background:#eef3fa;color:#152c4a;font:16px/1.55 system-ui,-apple-s
 #event-drafts a,.temporary-event-form a{overflow-wrap:anywhere}
 #event-after-save{background:#fff;border:1px solid #e0e8f3;border-radius:20px;padding:18px;margin-top:12px;display:grid;gap:10px}#event-after-save>*{margin:0}#event-after-save .event-link,#event-after-save button{width:100%;margin:0}#event-after-save label{margin:0}#event-after-save label input[type=tel]{margin-top:6px}
 #event-after-save[hidden]{display:none}
-.temporary-event-form iframe{width:100%;height:600px;border:1px solid #a9b8cb}
+.temporary-event-form iframe{display:block;width:100%;height:560px;border:1px solid #a9b8cb;border-radius:18px;margin-top:14px}
+.event-palette-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.temporary-event-form .event-palette-option{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:4px 8px;border:1px solid #b9c9de;border-radius:12px;padding:10px;cursor:pointer;line-height:1.25}
+.event-palette-option:has(input:checked){border-color:#1760ce;background:#edf5ff;box-shadow:0 0 0 1px #1760ce}
+.event-palette-option input{margin:0;accent-color:#1760ce}
+.event-palette-swatches{display:flex;gap:4px;grid-column:2}
+.event-palette-swatches i{width:18px;height:14px;border-radius:4px;border:1px solid #10182026}
+#event-save-palette[hidden],#temporary-event-draft button[type=submit][hidden]{display:none}
+#event-palette-current{margin:8px 0;color:#52677f;font-size:.91rem}
 @media(max-width:650px){.temporary-event-form fieldset{padding:18px 16px}.temporary-event-form .event-field-grid{grid-template-columns:1fr;gap:14px}.temporary-event-form{padding:20px 12px 40px}.temporary-event-form button[type=submit]{width:100%}.temporary-event-form .event-field-grid{gap:10px}.temporary-event-form fieldset{padding:16px}.temporary-event-form input[type=file]::file-selector-button{margin-right:8px;padding:10px}}
 @media(prefers-reduced-motion:reduce){.temporary-event-form *, .temporary-event-form *::file-selector-button{transition:none!important}.temporary-event-form button{transform:none!important}}
 .temporary-event-form .event-review-check{display:flex;align-items:center;gap:10px;padding:14px 16px;border:1.5px solid #c7d6ea;border-radius:12px;cursor:pointer;transition:background .18s,border-color .18s,box-shadow .18s}.temporary-event-form .event-review-check:hover{background:#e8f2ff;border-color:#1760ce}.temporary-event-form .event-review-check:has(input:checked){background:#e2f0ff;border-color:#1760ce;box-shadow:0 0 0 2px rgba(23,96,206,.09)}.temporary-event-form .event-review-check input{flex:none}.temporary-event-form #event-drafts a{display:inline-block;padding:7px 12px;background:#fff;border:1px solid #c5d5ec;border-radius:10px;text-decoration:none;color:#1454b5}.temporary-event-form #event-drafts a:hover{background:#e8f2ff}.temporary-event-form .event-full-row{grid-column:1/-1}.temporary-event-form .event-helper{margin:0;color:#52677f}.temporary-event-form .event-section-heading{grid-column:1/-1;font-size:1.17rem;line-height:1.35;margin:0 0 2px;color:#17375e;font-weight:800}.temporary-event-form fieldset{padding-top:22px}
@@ -45,7 +63,7 @@ ${locationPickerStyles}
 .temporary-event-form input[type=file]{font-size:16px}
 
 .temporary-event-form :is(h2,.event-section-heading,legend){overflow-wrap:anywhere}
-.temporary-event-form :is(input:not([type=checkbox]):not([type=file]),select,textarea){box-sizing:border-box;min-width:0;max-width:100%;font-size:16px;line-height:1.45}
+.temporary-event-form :is(input:not([type=checkbox]):not([type=file]):not([type=radio]),select,textarea){box-sizing:border-box;min-width:0;max-width:100%;font-size:16px;line-height:1.45}
 .temporary-event-form :is(button,.event-link){min-height:48px;max-width:100%;white-space:normal;overflow-wrap:anywhere}
 .temporary-event-form :is(select,input,textarea,button,.event-link):focus-visible{outline:3px solid #75b7f8;outline-offset:2px}
 @media(max-width:700px){
@@ -72,9 +90,17 @@ ${locationPickerStyles}
  <label>Provincia <input name="province" required maxlength="120"></label>
  <label>Distrito <input name="district" required maxlength="120"></label>
  <label>Corregimiento <input name="corregimiento" required maxlength="120"></label>
- <label>Referencia <input name="reference" maxlength="300"></label><label>Paleta <select name="palette"><option value="APPROVED">Diseño aprobado</option></select></label>
+ <label>Referencia <input name="reference" maxlength="300"></label>
  ${locationPickerMarkup('event-location-map','<label>Latitud <input name="latitude" type="number" step="any" min="-90" max="90"></label><label>Longitud <input name="longitude" type="number" step="any" min="-180" max="180"></label>')}
  </div></fieldset>
+ <fieldset aria-label="Paleta y vista previa">
+ <legend>Paleta y vista previa</legend>
+ <input type="radio" name="palette" value="APPROVED" checked hidden>
+ <div class="event-palette-grid">${palettes}</div>
+ <p id="event-palette-current" role="status">Diseño original</p>
+ <iframe id="event-live-preview" title="Vista previa en vivo de la Dirección Temporal" sandbox="allow-same-origin" srcdoc="${preview}"></iframe>
+ <button id="event-save-palette" type="button" hidden>Guardar paleta</button>
+ </fieldset>
  <fieldset aria-label="Responsable (información privada)"><div class="event-field-grid"><h3 class="event-section-heading">Responsable (información privada)</h3>
  <p class="event-full-row event-helper">Estos datos no aparecerán en la página pública.</p>
  <label>Nombre <input name="responsibleName" required maxlength="160"></label>
@@ -100,7 +126,58 @@ export const temporaryEventDraftClientScript=`${locationPickerScript}
  const error=document.getElementById('temporary-event-error');let eventId=new URL(location.href).searchParams.get('draft');
  fetch('/v1/user/temporary-events',{cache:'no-store'}).then(r=>r.json()).then(data=>{const list=document.getElementById('event-drafts');for(const e of data.events||[]){const a=document.createElement('a');a.href='/panel/evento/nuevo?draft='+encodeURIComponent(e.id);a.textContent=e.title+' · '+(adminExempt&&e.status==='AWAITING_PAYMENT'?'Borrador':e.status);const p=document.createElement('p');p.append(a);list.append(p)}}).catch(()=>{});
  const ajax={'Content-Type':'application/json','X-Requested-With':'XMLHttpRequest'};
- const state=async()=>{if(!eventId)return;const r=await fetch('/v1/user/temporary-events/'+eventId,{cache:'no-store'});const data=await r.json();if(!r.ok)throw Error('No se pudo recuperar el borrador');return {...data.event,quote:data.quote}};
+ const state=async()=>{if(!eventId)return;const r=await fetch('/v1/user/temporary-events/'+eventId,{cache:'no-store'});const data=await r.json();if(!r.ok)throw Error('No se pudo recuperar el borrador');return {...data.event,quote:data.quote,photoSlots:data.photoSlots||[]}};
+ const livePreview=document.getElementById('event-live-preview');
+ const paletteNames=${JSON.stringify(Object.fromEntries(Object.entries(temporaryEventPalettes).map(([id,palette])=>[id,palette.name])))};
+ let savedPhotoSlots=[];
+ const localPhotos=new Map();
+ const updatePreview=()=>{
+  const card=livePreview.contentDocument;if(!card?.querySelector('.event-hero'))return;
+  const palette=form.elements.palette.value;
+  card.body.dataset.eventPalette=palette;
+  document.getElementById('event-palette-current').textContent='Paleta seleccionada: '+(paletteNames[palette]||'Diseño original');
+  const value=name=>form.elements[name].value;
+  card.querySelector('h1').textContent=value('title')||'Tu Dirección Temporal';
+  card.querySelector('.hero-sub').textContent=value('description');
+  const details=card.querySelectorAll('.detail-value');
+  details[0].textContent=[...new Set([value('startsOn'),value('endsOn')].filter(Boolean))].join(' al ');
+  details[1].textContent=value('hours');
+  details[2].textContent=[value('corregimiento'),value('district'),value('province'),value('countryCode'),value('reference')].filter(Boolean).join(', ');
+ };
+ const updatePreviewPhoto=()=>{
+  const card=livePreview.contentDocument;
+  const stage=card?.querySelector('.photo-stage');if(!stage)return;
+  const photo=[1,2,3].map(slot=>localPhotos.get(slot)||(eventId&&savedPhotoSlots.includes(slot)?'/v1/user/temporary-events/'+eventId+'/preview?photo='+slot:'')).find(Boolean);
+  const image=stage.querySelector('img')||card.createElement('img');
+  stage.hidden=!photo;stage.previousElementSibling.hidden=!photo;
+  if(photo&&image.getAttribute('src')!==photo){
+   image.alt='Fotografía del evento';image.src=photo;stage.querySelector('.photos').replaceChildren(image);
+  }
+ };
+ livePreview.addEventListener('load',()=>{updatePreview();updatePreviewPhoto()});
+ form.addEventListener('input',updatePreview);form.addEventListener('change',updatePreview);
+ for(let slot=1;slot<=3;slot++){
+  const field=form.elements['photo'+slot];
+  field.addEventListener('change',()=>{
+   const file=field.files[0];
+   localPhotos.delete(slot);
+   if(!file||file.size>8*1024*1024||!['image/jpeg','image/png','image/webp'].includes(file.type)){updatePreviewPhoto();return;}
+   const reader=new FileReader();
+   reader.onload=()=>{if(field.files[0]===file){localPhotos.set(slot,reader.result);updatePreviewPhoto()}};
+   reader.readAsDataURL(file);
+  });
+ }
+ const savePalette=document.getElementById('event-save-palette');
+ savePalette.onclick=async()=>{
+  const palette=form.elements.palette.value;
+  savePalette.disabled=true;
+  try{
+   const response=await fetch(form.dataset.action+'/'+eventId,{method:'PUT',headers:ajax,body:JSON.stringify({palette})});
+   if(!response.ok)throw Error('No se pudo guardar la paleta.');
+   error.textContent=form.elements.palette.value===palette?'Paleta guardada.':'Paleta guardada. Hay una nueva selección sin guardar.';
+  }catch(e){error.textContent=e.message;}
+  finally{savePalette.disabled=false;}
+ };
  const countryLabels=${JSON.stringify(Object.fromEntries(INITIAL_COUNTRIES.map(code=>[code,countryConfiguration(code).locationLabels])))};
  const countrySettings=Object.fromEntries(Object.entries({PA:{zone:'America/Panama'},CR:{zone:'America/Costa_Rica'},CO:{zone:'America/Bogota'},GT:{zone:'America/Guatemala'},SV:{zone:'America/El_Salvador'},HN:{zone:'America/Tegucigalpa'},NI:{zone:'America/Managua'},MX:{zone:'America/Mexico_City'}}).map(([code,settings])=>[code,{...settings,labels:countryLabels[code]}]));
  const territoryNames=['province','district','corregimiento'];
@@ -135,13 +212,23 @@ export const temporaryEventDraftClientScript=`${locationPickerScript}
     finally{button.disabled=false;}
    };
   }
-  const fields={title:'title',description:'description',responsibleName:'responsible_name',responsibleEmail:'responsible_email',responsiblePhone:'responsible_phone',countryCode:'country_code',province:'region',district:'municipality',corregimiento:'locality',reference:'reference',latitude:'latitude',longitude:'longitude',startsOn:'starts_on',endsOn:'ends_on',timezone:'event_timezone',hours:'hours_description',publicContactName:'public_contact_name',publicContactPhone:'public_contact_phone'};for(const [k,v]of Object.entries(fields))form.elements[k].value=e[v]??'';form.elements.publicContactConsent.checked=e.public_contact_consent;applyCountry();if(adminExempt&&e.status==='ACTIVE')for(const key of ['startsOn','endsOn','timezone'])form.elements[key].readOnly=true;syncDuration();after()}).catch(e=>error.textContent=e.message);
+  const fields={title:'title',description:'description',responsibleName:'responsible_name',responsibleEmail:'responsible_email',responsiblePhone:'responsible_phone',countryCode:'country_code',province:'region',district:'municipality',corregimiento:'locality',reference:'reference',latitude:'latitude',longitude:'longitude',startsOn:'starts_on',endsOn:'ends_on',timezone:'event_timezone',hours:'hours_description',publicContactName:'public_contact_name',publicContactPhone:'public_contact_phone'};for(const [k,v]of Object.entries(fields))form.elements[k].value=e[v]??'';form.elements.publicContactConsent.checked=e.public_contact_consent;applyCountry();
+  form.elements.palette.value=Object.hasOwn(paletteNames,e.palette)?e.palette:'APPROVED';
+  savedPhotoSlots=e.photoSlots;
+  if(e.status==='ACTIVE'){
+   savePalette.hidden=false;
+   if(!adminExempt){
+    form.querySelector('button[type="submit"]').hidden=true;
+    for(const input of form.querySelectorAll('input:not([name="palette"]),select,textarea'))input.disabled=true;
+   }
+  }
+  updatePreview();updatePreviewPhoto();if(adminExempt&&e.status==='ACTIVE')for(const key of ['startsOn','endsOn','timezone'])form.elements[key].readOnly=true;syncDuration();after()}).catch(e=>error.textContent=e.message);
  const publish=document.getElementById('event-publish');if(publish)publish.onclick=async()=>{if(dirty||!eventId||!document.getElementById('event-reviewed').checked){error.textContent='Guarda y revisa la vista previa antes de publicar.';return;}publish.disabled=true;try{const response=await fetch('/v1/user/temporary-events/'+eventId+'/publish',{method:'POST',headers:ajax,body:'{}'});const result=await response.json();if(!response.ok)throw Error(result.error);document.getElementById('event-state').click();}catch(e){error.textContent=e.message;}finally{publish.disabled=false;}};
  const pay=document.querySelector('btn-yappy');if(pay)pay.addEventListener('eventClick',async()=>{if(!quoteReady||dirty||!eventId||!document.getElementById('event-reviewed').checked){error.textContent='Guarda y revisa la vista previa antes de pagar.';return}try{const r=await fetch('/v1/user/temporary-events/'+eventId+'/payment',{method:'POST',headers:ajax,body:JSON.stringify({alias:document.getElementById('event-alias').value})});const v=await r.json();if(!r.ok)throw Error(v.error);pay.eventPayment({transactionId:v.transactionId,token:v.token,documentName:v.documentName});document.getElementById('event-payment-message').textContent='Confirma en Yappy y consulta el estado.'}catch(e){error.textContent='No se pudo iniciar el pago: '+e.message}});
 
  form.addEventListener('submit',async ev=>{
   ev.preventDefault();error.textContent='';
-  if(!form.reportValidity())return;
+  if(form.querySelector('button[type="submit"]').hidden||!form.reportValidity())return;
   const values=Object.fromEntries(new FormData(form).entries());
   const start=Date.parse(String(values.startsOn)+'T00:00:00Z');
   const end=Date.parse(String(values.endsOn)+'T00:00:00Z');
@@ -161,7 +248,7 @@ export const temporaryEventDraftClientScript=`${locationPickerScript}
    const data=await response.json();
    if(typeof data.id!=='string')throw Error('Respuesta de guardado inválida.');
    eventId=data.id;const u=new URL(location.href);u.searchParams.set('draft',eventId);history.replaceState(null,'',u);after();
-   for(let slot=1;slot<=3;slot++){const f=form.elements['photo'+slot].files[0];if(!f)continue;const body=new FormData();body.set('slot',String(slot));body.set('photo',f);const result=await fetch('/v1/user/temporary-events/'+eventId+'/photos',{method:'POST',headers:{'X-Requested-With':'XMLHttpRequest'},body});if(!result.ok)throw Error('Borrador guardado; no se pudo subir la fotografía '+slot+'. Puedes reintentar.');form.elements['photo'+slot].value=''}
+   for(let slot=1;slot<=3;slot++){const f=form.elements['photo'+slot].files[0];if(!f)continue;const body=new FormData();body.set('slot',String(slot));body.set('photo',f);const result=await fetch('/v1/user/temporary-events/'+eventId+'/photos',{method:'POST',headers:{'X-Requested-With':'XMLHttpRequest'},body});if(!result.ok)throw Error('Borrador guardado; no se pudo subir la fotografía '+slot+'. Puedes reintentar.');form.elements['photo'+slot].value='';localPhotos.delete(slot);if(!savedPhotoSlots.includes(slot))savedPhotoSlots.push(slot);updatePreviewPhoto()}
    error.textContent='Borrador guardado. Continúa con las fotografías y la vista previa.';
    form.dispatchEvent(new CustomEvent('temporary-event:saved',{bubbles:true,detail:{id:data.id}}));
   }catch(e){error.textContent=e instanceof Error?e.message:'Error de conexión';}

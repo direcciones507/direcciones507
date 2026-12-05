@@ -3,6 +3,7 @@ import {temporaryEventQuote} from './temporary-event-lifecycle';
 import QRCode from 'qrcode';
 import type {Sql} from 'postgres';
 import {createTemporaryEventRepository,dbDate} from './temporary-event-repository';
+import {temporaryEventPalette} from './temporary-event-palettes';
 import {renderTemporaryEventPage} from './temporary-event-page';
 import type {createTemporaryEventMedia} from './temporary-event-media';
 import type {createTemporaryEventPayment} from './temporary-event-payment';
@@ -27,9 +28,15 @@ export async function eventOwnerRoute(req:Request,sql:Sql,userId:string,services
    quote.amountCents=orders[0].amount_cents;
   }
   const notifications=event.payment_order_id&&!services.adminExempt?await sql.unsafe("SELECT metadata,created_at FROM ad507.audit_log WHERE entity_type='TEMPORARY_EVENT_ORDER' AND entity_id=$1 AND action='TEMPORARY_EVENT_NOTIFICATION' ORDER BY id",[event.payment_order_id]):[];
-  return Response.json({ok:true,billingExempt:!!services.adminExempt,quote:services.adminExempt?null:quote,notifications,event:{...event,starts_on:dbDate(event.starts_on),ends_on:dbDate(event.ends_on)}},{headers:{'cache-control':'no-store'}});
+  return Response.json({ok:true,billingExempt:!!services.adminExempt,quote:services.adminExempt?null:quote,notifications,photoSlots:(await repository.photos(id)).map(p=>Number(p.slot)),event:{...event,starts_on:dbDate(event.starts_on),ends_on:dbDate(event.ends_on)}},{headers:{'cache-control':'no-store'}});
  }
- if(!action&&req.method==='PUT')return Response.json({ok:true,...await repository.updateDraft(userId,id,await readJson())});
+ if(!action&&req.method==='PUT'){
+  const input=await readJson();
+  const updated=input&&Object.keys(input).length===1&&Object.hasOwn(input,'palette')
+   ?await repository.updatePublishedPalette(userId,id,input.palette)
+   :await repository.updateDraft(userId,id,input);
+  return Response.json({ok:true,...updated},{headers:{'cache-control':'no-store'}});
+ }
  if(action==='photos'&&req.method==='POST'){
   if(event.status!=='DRAFT'&&!(services.adminExempt&&event.status==='ACTIVE'))return fail(409,'EVENT_NOT_EDITABLE');
   if(!services.media)return fail(503,'R2_NOT_CONFIGURED');
@@ -48,7 +55,7 @@ export async function eventOwnerRoute(req:Request,sql:Sql,userId:string,services
    const p=photos.find(x=>String(x.slot)===url.searchParams.get('photo'));if(!p||!services.media)return fail(404,'PHOTO_NOT_FOUND');
    return new Response(await services.media.read(p.object_key),{headers:{'content-type':'image/webp','cache-control':'no-store','x-content-type-options':'nosniff'}});
   }
-  const draft={title:event.title,description:event.description,responsibleName:'',responsibleEmail:'',responsiblePhone:'',countryCode:event.country_code,province:event.region,district:event.municipality,corregimiento:event.locality,reference:event.reference,latitude:event.latitude==null?null:Number(event.latitude),longitude:event.longitude==null?null:Number(event.longitude),startsOn:dbDate(event.starts_on),endsOn:dbDate(event.ends_on),timezone:event.event_timezone,hours:event.hours_description,publicContactConsent:event.public_contact_consent,publicContactName:event.public_contact_name,publicContactPhone:event.public_contact_phone};
+  const draft={palette:temporaryEventPalette(event.palette),title:event.title,description:event.description,responsibleName:'',responsibleEmail:'',responsiblePhone:'',countryCode:event.country_code,province:event.region,district:event.municipality,corregimiento:event.locality,reference:event.reference,latitude:event.latitude==null?null:Number(event.latitude),longitude:event.longitude==null?null:Number(event.longitude),startsOn:dbDate(event.starts_on),endsOn:dbDate(event.ends_on),timezone:event.event_timezone,hours:event.hours_description,publicContactConsent:event.public_contact_consent,publicContactName:event.public_contact_name,publicContactPhone:event.public_contact_phone};
   const nonce=crypto.randomUUID().replaceAll('-','');
   return new Response(renderTemporaryEventPage({draft,slug:event.slug,status:'ACTIVE',paymentConfirmedAt:null,preview:true,qrPngDataUrl:await QRCode.toDataURL('https://direcciones.lat/evento/'+event.slug,{width:640,margin:4}),photos:photos.map(p=>origin+url.pathname+'?photo='+p.slot)}).replaceAll('<script>','<script nonce="'+nonce+'">').replace('<script id="continuous-gallery-script">','<script id="continuous-gallery-script" nonce="'+nonce+'">'),{headers:{'content-type':'text/html; charset=utf-8','cache-control':'no-store','x-robots-tag':'noindex, nofollow','content-security-policy':"default-src 'self'; img-src 'self' https: data:; script-src 'nonce-"+nonce+"'; object-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'"}});
  }

@@ -110,3 +110,103 @@ test('continuous viewer opens the selected photo, navigates without closing and 
   }
  }finally{await browser.close();}
 },45000);
+
+test('four palettes preview without reload, survive publication and can be edited without replacing event data',async()=>{
+ const db=new PGlite(),sql=adapter(db),owner='11111111-1111-4111-8111-111111111111';
+ await db.exec('CREATE SCHEMA ad507;CREATE TABLE ad507.users(id uuid PRIMARY KEY);CREATE TABLE ad507.audit_log(id bigint,entity_type text,entity_id text,action text,metadata jsonb,created_at timestamptz);');
+ for(const migration of ['temporary-events.sql','temporary-events-palettes.sql']){
+  await db.exec(readFileSync(new URL('../schema-proposals/'+migration,import.meta.url),'utf8'));
+ }
+ await sql.unsafe('INSERT INTO ad507.users VALUES($1)',[owner]);
+ const {createTemporaryEventRepository}=await import('../temporary-event-repository');
+ const repository=createTemporaryEventRepository(sql);
+ const image=await sharp(readFileSync(new URL('../../../img/the1920/interior.jpg',import.meta.url))).resize(640,800,{fit:'cover'}).jpeg().toBuffer();
+ const objects=new Map<string,Uint8Array>();
+ const media=createTemporaryEventMedia({configurationVerified:true,accountId:'a'.repeat(32),bucket:'direcciones507-media',accessKeyId:'fixture',secretAccessKey:'fixture'},(async(url:any,options:any)=>{
+  const key=new URL(url).pathname;
+  if(options.method==='PUT'){objects.set(key,options.body);return new Response(null)}
+  return new Response(Buffer.from(objects.get(key)!),{headers:{'content-type':'image/webp'}});
+ }) as typeof fetch);
+ const server=Bun.serve({hostname:'127.0.0.1',port:0,fetch:async(req)=>await handleTemporaryEventRoutes(req,{
+  enabled:true,sql,media,payment:null,auth:{currentUser:async()=>({id:owner,roles:['CLIENT']})}
+ })??new Response('Not found',{status:404})});
+ const browser=await chromium.launch({executablePath:process.env.AD507_CHROMIUM_PATH,headless:true,args:['--no-sandbox']});
+ try{
+  const context=await browser.newContext({viewport:{width:393,height:851},isMobile:true,hasTouch:true,reducedMotion:'reduce'});
+  const page=await context.newPage();
+  const palettes=[['Rosa Élite','ROSA_ELITE','#472332'],['Black Prestige','BLACK_PRESTIGE','#151518'],
+   ['Olivo Natural','OLIVO_NATURAL','#596346'],['Azul Imperial','AZUL_IMPERIAL','#172D50']];
+  const recent=new Date(),dates=[1,3].map(days=>new Date(recent.getTime()+days*86400000).toISOString().slice(0,10));
+  const fields={title:'Encuentro en Santiago',description:'Una tarde para compartir música y buenos momentos.',
+   startsOn:dates[0],endsOn:dates[1],hours:'18:00 a 22:00',province:'Veraguas',district:'Santiago',
+   corregimiento:'Santiago',reference:'Parque central',responsibleName:'Contacto privado',
+   responsibleEmail:'private@example.test',responsiblePhone:'60000000',latitude:'8.1',longitude:'-80.9'};
+  await page.goto(server.url+'panel/evento/nuevo');
+  for(const [name,value] of Object.entries(fields))await page.locator('[name="'+name+'"]').fill(value);
+  await page.locator('[name="photo1"]').setInputFiles({name:'image.jpg',mimeType:'image/jpeg',buffer:image});
+  const preview=page.frameLocator('#event-live-preview');
+  await preview.locator('.photos img').waitFor();
+  const select=async(name:string,palette:string,primary:string)=>{
+   await page.getByRole('radio',{name,exact:true}).check();
+   expect(await page.getByRole('radio',{name,exact:true}).isChecked()).toBe(true);
+   expect(await preview.locator('body').getAttribute('data-event-palette')).toBe(palette);
+   expect(await preview.locator('body').evaluate(el=>getComputedStyle(el).getPropertyValue('--navy').trim())).toBe(primary);
+   expect(await preview.locator('h1').textContent()).toBe(fields.title);
+   expect(await preview.locator('.photos img').count()).toBe(1);
+  };
+  for(const [name,palette,primary] of palettes)await select(name,palette,primary);
+  await select(...palettes[0] as [string,string,string]);
+  await page.getByRole('button',{name:'Guardar borrador'}).click();
+  await page.waitForFunction(()=>document.getElementById('temporary-event-error')?.textContent?.startsWith('Borrador guardado. Continúa'));
+  const draftUrl=page.url(),id=new URL(draftUrl).searchParams.get('draft')!;
+  for(const [name,palette,primary] of palettes){
+   await page.goto(draftUrl);
+   await page.waitForFunction(()=>Boolean(document.querySelector<HTMLInputElement>('[name=title]')?.value));
+   await preview.locator('.photos img').waitFor();
+   await select(name,palette,primary);
+   await page.getByRole('button',{name:'Guardar borrador'}).click();
+   await page.waitForFunction(()=>document.getElementById('temporary-event-error')?.textContent?.startsWith('Borrador guardado. Continúa'));
+   await page.goto(draftUrl);
+   await page.waitForFunction(value=>document.querySelector<HTMLInputElement>('[name=palette]:checked')?.value===value,palette);
+   expect((await repository.getOwned(owner,id))?.palette).toBe(palette);
+  }
+  const [order]=await sql.unsafe("INSERT INTO ad507.temporary_event_orders(event_id,provider_order_id,environment,status,confirmed_at) VALUES($1,'fixture123','test','PAID',now()) RETURNING id",[id]);
+  await sql.unsafe("UPDATE ad507.temporary_events SET status='AWAITING_PAYMENT',payment_order_id=$2,payment_confirmed_at=now() WHERE id=$1",[id,order.id]);
+  expect(await repository.activateVerified(id,order.id)).toBe(true);
+  const before=await repository.getOwned(owner,id);
+  const beforePhotos=await repository.photos(id);
+  await context.route('https://direcciones.lat/evento/**/foto/*',async route=>{
+   const response=await fetch(new URL(new URL(route.request().url()).pathname,server.url));
+   await route.fulfill({status:response.status,body:Buffer.from(await response.arrayBuffer()),contentType:'image/webp'});
+  });
+  const publicPage=await context.newPage();
+  const publicUrl=server.url+'evento/'+before!.slug;
+  await publicPage.goto(publicUrl);
+  expect(await publicPage.locator('body').getAttribute('data-event-palette')).toBe('AZUL_IMPERIAL');
+  for(const [name,palette,primary] of palettes){
+   await page.goto(draftUrl);
+   await page.getByRole('button',{name:'Guardar paleta'}).waitFor();
+   await preview.locator('.photos img').waitFor();
+   await select(name,palette,primary);
+   await page.getByRole('button',{name:'Guardar paleta'}).click();
+   await page.waitForFunction(()=>document.getElementById('temporary-event-error')?.textContent==='Paleta guardada.');
+   await page.goto(draftUrl);
+   await page.waitForFunction(value=>document.querySelector<HTMLInputElement>('[name=palette]:checked')?.value===value,palette);
+   for(const [width,height] of [[393,851],[768,1024],[1024,768],[1440,900]]){
+    await publicPage.setViewportSize({width,height});
+    await publicPage.goto(publicUrl);
+    expect(await publicPage.locator('body').getAttribute('data-event-palette')).toBe(palette);
+    expect(await publicPage.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+    await publicPage.locator('.photos img').evaluate((image:HTMLImageElement)=>image.decode());
+    expect(await publicPage.locator('h1').textContent()).toBe(fields.title);
+    if(width===393&&process.env.AD507_PALETTE_SCREENSHOTS){
+     await publicPage.screenshot({path:process.env.AD507_PALETTE_SCREENSHOTS+'/'+palette+'.png',fullPage:true});
+    }
+   }
+  }
+  const stable=(row:any)=>JSON.stringify({...row,palette:null,updated_at:null});
+  expect(stable(await repository.getOwned(owner,id))).toBe(stable(before));
+  expect(await repository.photos(id)).toEqual(beforePhotos);
+  await context.close();
+ }finally{await browser.close();server.stop(true);await db.close()}
+},60000);

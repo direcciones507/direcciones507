@@ -65,3 +65,23 @@ test('request submission is routed to the authenticated repository before the ac
   expect(routes).toContain("context.repository[adminCreate||exempt?'createAdmin':'submit']");
   expect(routes).toContain("if(!context.enabled)return respond(503");
 });
+
+test('account Edit opens the authorized historical ADMIN editor and explains denied edits',async()=>{
+  class Node{
+    textContent='';children:any[]=[];dataset:any={};classList={remove(){},add(){}};style:any={};onclick:any;
+    append(...nodes:any[]){this.children.push(...nodes)} replaceChildren(...nodes:any[]){this.children=nodes;this.textContent=''}
+    scrollIntoView(){}focus(){}addEventListener(){}setAttribute(){}
+  }
+  const id='11111111-1111-4111-8111-111111111111';
+  for(const [historical,canEdit,expectedAdmin] of [[true,true,true],[true,false,false],[false,true,false]]){
+    const view=new Node(),addresses=new Node(),mounts:any[]=[];let opened=0;
+    const doc={getElementById:(key:string)=>key==='addresses'?addresses:key==='requestDetail'?view:null,createElement:()=>new Node(),createTextNode:(s:string)=>({textContent:s}),querySelector:()=>null};
+    const http=async(url:string)=>{expect(url).toBe('/v1/user/requests/'+id);return Response.json({request:{id,name:'Prueba',type:'BUSINESS',status:'ACTIVE',countryCode:'PA',extras:{plan:'BUSINESS_PREMIUM_PRO',...(historical?{migration:{originalUrl:'https://direcciones507.com/ad507-test/'}}:{})},media:[],socials:[],canEdit}})};
+    const mount=(_host:any,r:any,admin:boolean)=>{mounts.push({admin,canEdit:r.canEdit});return r.canEdit&&(!r.extras.migration||admin)?{click(){opened++}}:undefined};
+    const open=new Function('document','fetch','countrySettings','mount',requestClientScript+';mountAddressEditor=mount;return openUserRequest')(doc,http,{PA:{name:'Panamá'}},mount);
+    await open(id,true);
+    expect(mounts).toEqual([{admin:expectedAdmin,canEdit}]);
+    expect(opened).toBe(canEdit?1:0);
+    if(!canEdit)expect(view.children[1].children.some((n:any)=>n.textContent.includes('requiere permiso de administrador'))).toBe(true);
+  }
+});

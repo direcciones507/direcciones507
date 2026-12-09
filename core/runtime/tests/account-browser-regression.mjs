@@ -510,13 +510,24 @@ try{
     const icon=contact.locator('i.fa-address-card');
     await icon.waitFor({state:'visible'});
     const svg=icon.locator('svg.wide-card-icon');
-    if(viewport.width>=768){
-     await svg.waitFor({state:'visible'});
-     const glyph=await svg.evaluate(el=>{const rect=el.getBoundingClientRect(),box=el.querySelector('path').getBBox();return {width:rect.width,height:rect.height,pathWidth:box.width,pathHeight:box.height,fill:getComputedStyle(el.querySelector('path')).fill};});
-     assert.ok(glyph.width>0&&glyph.height>0&&glyph.pathWidth>0&&glyph.pathHeight>0,JSON.stringify(glyph));
-     assert.equal(glyph.fill,'rgb(238, 244, 252)');
-    }else{
-     assert.equal(await svg.isVisible(),false,'phone keeps the original address-card font glyph');
+    // The phone now uses the same local SVG rather than the duplicate font glyph.
+    await svg.waitFor({state:'visible'});
+    const glyph=await svg.evaluate(el=>{const rect=el.getBoundingClientRect(),box=el.querySelector('path').getBBox();return {width:rect.width,height:rect.height,pathWidth:box.width,pathHeight:box.height,fill:getComputedStyle(el.querySelector('path')).fill};});
+    assert.ok(glyph.width>0&&glyph.height>0&&glyph.pathWidth>0&&glyph.pathHeight>0,JSON.stringify(glyph));
+    assert.equal(glyph.fill,'rgb(238, 244, 252)');
+    if(viewport.width<768){
+     assert.equal(await icon.evaluate(el=>getComputedStyle(el,'::before').content),'none','no duplicate font glyph on phone');
+     assert.equal(glyph.width,20);
+     assert.equal(glyph.height,20);
+     for(const id of ['btnInstagram','btnFacebook','btnTikTok']){
+      const link=iconPage.locator('#'+id);
+      if(!await link.isVisible())continue;
+      assert.equal(await link.locator('i').isVisible(),false,id+' duplicate glyph');
+      const social=link.locator('svg.tablet-social-glyph');
+      await social.waitFor({state:'visible'});
+      const dimensions=await social.evaluate(el=>{const r=el.getBoundingClientRect(),p=el.parentElement.getBoundingClientRect();return {w:r.width,h:r.height,inside:r.left>=p.left-1&&r.right<=p.right+1&&r.top>=p.top-1&&r.bottom<=p.bottom+1}});
+      assert.ok(dimensions.w>=35&&dimensions.h>=35&&dimensions.inside,JSON.stringify(dimensions));
+     }
     }
     const [download]=await Promise.all([iconPage.waitForEvent('download',{timeout:10000}),contact.click()]);
     assert.equal(requests,1);

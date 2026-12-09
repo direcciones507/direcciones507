@@ -733,3 +733,49 @@ body.public-card-motion[data-concept][data-historical-card] .card .identity-bloc
   width: clamp(108px, 12vw, 168px) !important;
   height: clamp(108px, 12vw, 168px) !important;
 }
+
+/* Phone only: render one glyph per control, in a fixed circular slot.
+   The local SVG and Font Awesome pseudo-glyph otherwise compete for space. */
+@media screen and (max-width: 767px) {
+  body.public-card-motion[data-concept="cinematic"] .card .white-sheet .public-lower-layout :is(.nav-box,.btn-action-triple,.btn-social-quad) > i {
+    display: inline-flex !important; align-items: center; justify-content: center;
+    flex: 0 0 36px !important; width: 36px !important; height: 36px !important;
+    box-sizing: border-box; border-radius: 50%; background: #ffffff0d;
+    border: 1px solid #ffffff26; overflow: visible; font-size: 0 !important; line-height: 1;
+  }
+  body.public-card-motion[data-concept="cinematic"] .card .white-sheet .public-lower-layout :is(.nav-box,.btn-action-triple,.btn-social-quad) > i::before {
+    content: none !important; display: none !important;
+  }
+  body.public-card-motion[data-concept="cinematic"] .card .white-sheet .public-lower-layout :is(.nav-box,.btn-action-triple,.btn-social-quad) > i > svg.wide-card-icon {
+    display: block !important; width: 20px !important; height: 20px !important;
+    flex: none !important; fill: currentColor; overflow: visible;
+  }
+  body.public-card-motion[data-concept="cinematic"] .card .white-sheet .public-lower-layout .nav-box > svg.cinematic-nav-icon {
+    flex: 0 0 36px !important; width: 36px !important; height: 36px !important;
+    padding: 7px; box-sizing: border-box; border-radius: 50%;
+    background: #ffffff0d; border: 1px solid #ffffff26; overflow: visible;
+  }
+  body.public-card-motion[data-concept="cinematic"] .card .white-sheet .public-lower-layout #redes-container > a:has(> svg.tablet-social-glyph) > i {
+    display: none !important;
+  }
+  body.public-card-motion[data-concept="cinematic"] .card .white-sheet .public-lower-layout #redes-container > a > svg.tablet-social-glyph {
+    display: block !important; visibility: visible !important; opacity: 1 !important;
+    flex: 0 0 36px !important; width: 36px !important; height: 36px !important;
+    padding: 7px; box-sizing: border-box; border-radius: 50%; fill: #fff !important;
+    background: #182a43; border: 1px solid #46617d; overflow: visible;
+  }
+  body.public-card-motion[data-concept="cinematic"] .card .white-sheet .public-lower-layout #btnInstagram > svg.tablet-social-glyph {
+    background: linear-gradient(45deg,#feda75,#fa7e1e,#d62976,#962fbf,#4f5bd5); border-color: #d62976;
+  }
+  body.public-card-motion[data-concept="cinematic"] .card .white-sheet .public-lower-layout #btnFacebook > svg.tablet-social-glyph {
+    background: #1877f2; border-color: #1877f2;
+  }
+  body.public-card-motion[data-concept="cinematic"] .card .white-sheet .public-lower-layout #btnTikTok > svg.tablet-social-glyph {
+    background: #000; border-color: #46617d;
+  }
+  body.public-card-motion[data-concept="cinematic"] .card .white-sheet .public-lower-layout :is(.main-nav-grid,.actions-triple-row,.social-quad-row) > :not([hidden]) {
+    max-width: 100%; overflow-wrap: anywhere; gap: 8px !important;
+  }
+  body.public-card-motion[data-concept="cinematic"] .card .white-sheet .public-lower-layout .nav-box-text { min-width: 0; }
+  body.public-card-motion[data-concept="cinematic"] .card .premium-footer .footer-social-center { display: none !important; }
+}

@@ -83,7 +83,7 @@ export async function handlePagaditoTemporaryCheckout(req: Request, ctx: {
       else if (advertising) {
         const quote = await commercial.quoteAdvertising(user.id,id,mode);
         amount = quote.amountCents;
-        images = quote.images.map((item:{id:string})=>item.id).filter((item:string)=>/^[a-f0-9-]{36}$/.test(item));
+        images = quote.images.map(item=>String(item.id)).filter((item:string)=>/^[a-f0-9-]{36}$/.test(item));
         if (!images.length) return reply(409,'AD_PHOTO_REQUIRED');
       } else if (mode === 'ANNUAL' || mode === 'INSTALLMENTS') {
         const address = (await ctx.sql.unsafe(`

@@ -1,3 +1,5 @@
+import {pagaditoCertifiedBadge,pagaditoCertifiedBadgeResponse} from './pagadito-certified-badge';
+import {pagaditoCardBrands,pagaditoOptionStyles} from './pagadito-card-branding';
 import { commercialQuote } from './commercial-policy';
 import { isPayableClientRequest } from './paid-activation-policy';
 import { createPaymentRepository } from './payment-repository';
@@ -30,6 +32,8 @@ export async function handlePagaditoTemporaryCheckout(req: Request, ctx: {
   env: Env;
   auth: { currentUser(req: Request): Promise<{ id: string; email?: string; roles: unknown[] } | null> };
 }): Promise<Response | null> {
+  const badge = pagaditoCertifiedBadgeResponse(req);
+  if (badge) return badge;
   const url = new URL(req.url);
   const commercialMatch = commercialPath.exec(url.pathname);
   const match = commercialMatch ?? path.exec(url.pathname);
@@ -109,7 +113,7 @@ export async function handlePagaditoTemporaryCheckout(req: Request, ctx: {
       const nonce = crypto.randomUUID().replaceAll('-','');
       return new Response(renderCheckout(amount,nonce,commercialMatch ? 'Pagar con Pagadito' : 'Pagar Dirección Temporal',images), {headers:{
         ...headers, 'content-type':'text/html; charset=utf-8',
-        'content-security-policy':"default-src 'none'; script-src 'nonce-"+nonce+"' https://h.online-metrix.net; img-src https://h.online-metrix.net; connect-src 'self' https://h.online-metrix.net; frame-ancestors 'none'; frame-src about:; base-uri 'none'; form-action 'none'; object-src 'none'",
+        'content-security-policy':"default-src 'none'; script-src 'nonce-"+nonce+"' https://h.online-metrix.net; img-src https://h.online-metrix.net; connect-src 'self' https://h.online-metrix.net; style-src 'nonce-"+nonce+"'; frame-ancestors 'none'; frame-src 'self' about:; base-uri 'none'; form-action 'none'; object-src 'none'",
       }});
     }
 
@@ -148,29 +152,71 @@ function parseCheckout(value: Record<string,unknown> | null, amount: number) {
 }
 
 function renderCheckout(amount: number, nonce: string, title: string, images: string[]) {
-  const profiler = '<script nonce="'+nonce+'">'+pagaditoDeviceFingerprintScript+`
+  const profiler = '<!doctype html><html><body><script nonce="'+nonce+'">'+pagaditoDeviceFingerprintScript+`
     const session=String(cybs_dfprofiler('pagadito','LIVE'));
     const script=Array.from(document.scripts).find(item=>item.src.includes('h.online-metrix.net/fp/check.js')&&item.src.includes(session));
     script?.addEventListener('load',()=>parent.postMessage({pagaditoFingerprint:session},'https://direcciones.lat'));
-    </script>`;
+    </script></body></html>`;
   const escapedProfiler = JSON.stringify(profiler).replaceAll('<','\\u003c');
   return `<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>${title}</title><main><h1>${title}</h1><p>USD ${(amount/100).toFixed(2)}</p>
-  <form><label>Número de tarjeta <input name="number" autocomplete="cc-number" inputmode="numeric" required></label>
-  <label>Vencimiento MM/AAAA <input name="expirationDate" autocomplete="cc-exp" required></label>
-  <label>CVV <input name="cvv" type="password" inputmode="numeric" required></label>
-  <label>Nombre del titular <input name="cardHolderName" autocomplete="cc-name" required></label>
-  <label>Nombre <input name="firstName" required></label><label>Apellido <input name="lastName" required></label>
-  <label>Correo <input name="email" type="email" required></label><label>Ciudad <input name="city" required></label>
-  <label>Provincia o estado <input name="state" required></label><label>Código postal <input name="zip"></label>
-  <label>Código numérico del país <input name="countryId" value="591" required></label>
-  <label>Dirección de facturación <input name="line1" required></label><label>Teléfono <input name="phone" type="tel" required></label>
+  <title>${title} · Direcciones LATAM</title>
+  <style nonce="${nonce}">
+  :root{color-scheme:light;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#142b3f;background:#edf4f9;line-height:1.45}
+  *{box-sizing:border-box}body{margin:0;padding:36px 16px}main{width:min(100%,620px);margin:auto}
+  .shell{overflow:hidden;border:1px solid #d9e5ee;border-radius:22px;background:#fff;box-shadow:0 18px 48px #14334f15}
+  header{padding:24px 30px;background:#f7fafc;border-bottom:1px solid #dce7ef}
+  .brand{margin:0 0 10px;color:#265b7c;font-weight:750;font-size:.86rem}
+  .summary{display:flex;justify-content:space-between;align-items:end;gap:12px;flex-wrap:wrap}
+  h1{margin:0;font-size:clamp(1.35rem,4vw,1.8rem);letter-spacing:-.035em}
+  .amount{margin:0;font-size:clamp(1.15rem,4vw,1.65rem);font-weight:750;font-variant-numeric:tabular-nums}
+  .trust{display:flex;align-items:center;gap:10px;margin-top:16px;color:#446177;font-size:.86rem}
+  form{padding:24px 30px 16px;display:grid;gap:22px}fieldset{margin:0;padding:0;border:0;min-width:0}
+  legend{padding:0;margin-bottom:11px;font-size:.95rem;font-weight:750}
+  .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+  label{display:grid;gap:5px;min-width:0;font-size:.85rem;font-weight:620}
+  .wide{grid-column:1/-1}
+  input:not([type=checkbox]),textarea,select{width:100%;min-height:44px;border:1px solid #bbcddd;border-radius:9px;padding:9px 11px;background:#fff;color:#142b3f;font:inherit;font-size:1rem;font-weight:450}
+  :is(input,textarea,select,button):focus-visible{outline:3px solid #2678ad;outline-offset:2px}
+  input:user-invalid{border-color:#b84237}
+  .consent{display:flex;align-items:flex-start;gap:9px;padding:12px;border-radius:10px;background:#f1f6fa;color:#29475e}
+  .consent input{margin:2px 0 0;width:17px;height:17px;flex:none;accent-color:#165b89}
+  button{min-height:48px;border-radius:10px;border:0;background:#125280;color:#fff;font:inherit;font-weight:750;cursor:pointer}
+  button:hover:not(:disabled){background:#073f66}button:disabled{background:#e7edf2;color:#536776;cursor:not-allowed}
+  .feedback{padding:0 30px 20px}.feedback p{margin:0;color:#315469;font-size:.9rem}.feedback p:empty{display:none}
+  #recover{padding:0 14px;margin-bottom:10px}.back{display:inline-block;margin:0 0 10px;color:#1c547a;font-size:.9rem}
+  @media(max-width:460px){body{padding:16px 10px}.shell{border-radius:16px}header,form{padding:18px 15px}.feedback{padding:0 15px 16px}.grid{gap:9px}}
+  ${pagaditoOptionStyles}
+  </style>
+  <main><a class="back" href="/panel">Volver a Mi Panel</a><section class="shell">
+  <header><p class="brand">Direcciones LATAM</p><div class="summary"><h1>${title}</h1><p class="amount">USD ${(amount/100).toFixed(2)}</p></div>
+  <div class="trust">${pagaditoCardBrands}<span>Pago procesado por Pagadito</span></div>${pagaditoCertifiedBadge('l')}</header>
+  <form><fieldset><legend>Datos de la tarjeta</legend><div class="grid">
+  <label class="wide">Número de tarjeta <input name="number" autocomplete="cc-number" inputmode="numeric" required></label>
+  <label>Vencimiento <input name="expirationDate" autocomplete="cc-exp" placeholder="MM/AAAA" required></label>
+  <label>CVV <input name="cvv" type="password" autocomplete="cc-csc" inputmode="numeric" required></label>
+  <label class="wide">Nombre del titular <input name="cardHolderName" autocomplete="cc-name" required></label>
+  </div></fieldset>
+  <fieldset><legend>Contacto y facturación</legend><div class="grid">
+  <label>Nombre <input name="firstName" autocomplete="given-name" required></label>
+  <label>Apellido <input name="lastName" autocomplete="family-name" required></label>
+  <label class="wide">Correo <input name="email" type="email" autocomplete="email" required></label>
+  <label class="wide">Teléfono <input name="phone" type="tel" autocomplete="tel" required></label>
+  <label class="wide">Dirección de facturación <input name="line1" autocomplete="address-line1" required></label>
+  <label>Ciudad <input name="city" autocomplete="address-level2" required></label>
+  <label>Provincia o estado <input name="state" autocomplete="address-level1" required></label>
+  <label>Código postal <input name="zip" autocomplete="postal-code"></label>
+  <label>Código numérico del país <input name="countryId" value="591" inputmode="numeric" autocomplete="country" required></label>
+  </div></fieldset>
   ${images.length ? '<fieldset><legend>Publicidad</legend><label>Título <input name="title" maxlength="100" required></label><label>Texto <textarea name="text" maxlength="500" required></textarea></label><label>Enlace <input name="link" type="url" required></label><label>Imagen <select name="mediaId" required>'+images.map((id,index)=>'<option value="'+id+'">Imagen '+(index+1)+'</option>').join('')+'</select></label></fieldset>' : ''}
-  <p><label><input name="consent" type="checkbox" required>Autorizo el cargo indicado mediante Pagadito.</label></p>
-  <button disabled>Pagar</button></form><button id="recover" type="button" hidden>Verificar activación</button><p role="status" aria-live="polite"></p></main>
+  <label class="consent"><input name="consent" type="checkbox" required><span>Autorizo el cargo de <strong>USD ${(amount/100).toFixed(2)}</strong> mediante Pagadito.</span></label>
+  <button disabled>Pagar USD ${(amount/100).toFixed(2)}</button></form>
+  <div class="feedback"><button id="recover" type="button" hidden>Verificar activación</button><p role="status" aria-live="polite"></p></div></section></main>
   <script nonce="${nonce}">
   const form=document.querySelector('form'),button=form.querySelector('button'),status=document.querySelector('[role=status]');
   let fingerprint='',busy=false,orderId='';
+  const updatePayButton=()=>{button.disabled=busy||!fingerprint||!form.checkValidity();};
+  form.addEventListener('input',updatePayButton);
+  form.addEventListener('change',updatePayButton);
   const recovery=document.getElementById('recover');
   recovery.addEventListener('click',async()=>{
     recovery.disabled=true;
@@ -185,7 +231,7 @@ function renderCheckout(amount: number, nonce: string, title: string, images: st
   frame.sandbox='allow-scripts';frame.hidden=true;frame.title='Verificación de Pagadito';
   window.addEventListener('message',event=>{
     if(event.source!==frame.contentWindow||event.origin!=='null'||!/^\\d{10,16}$/.test(event.data?.pagaditoFingerprint??''))return;
-    fingerprint=event.data.pagaditoFingerprint;if(!busy)button.disabled=false;
+    fingerprint=event.data.pagaditoFingerprint;updatePayButton();
   });
   frame.srcdoc=${escapedProfiler};
   document.body.append(frame);

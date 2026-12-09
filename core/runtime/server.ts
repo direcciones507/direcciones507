@@ -1,3 +1,4 @@
+import {reconcileTemporaryPagaditoEvent} from './pagadito-temporary-event-ledger';
 import {handlePagaditoTemporaryCheckout,pagaditoCommercialEnabled} from './pagadito-temporary-checkout-route';
 import {handlePagaditoWebhook} from './pagadito-webhook-route';
 import {createPagaditoCommercialSettlement} from './pagadito-commercial-settlement';
@@ -131,7 +132,10 @@ startLegacyCore(withCoreSecurityHeaders(async req => {
     return env.AD507_PAGADITO_ENVIRONMENT==='production'&&wsk&&certificatePem&&certificateUrl
       ? {wsk,certificatePem,certificateUrl}
       : null;
-  })(),event=>createPagaditoCommercialSettlement(sql,id=>requestRepository.activatePaid(id)).recordStatus(event));
+  })(),async event=>{
+    if(process.env.AD507_TEMPORARY_EVENTS_ENABLED==='true'&&await reconcileTemporaryPagaditoEvent(sql,event))return;
+    await createPagaditoCommercialSettlement(sql,id=>requestRepository.activatePaid(id)).recordStatus(event);
+  });
   if(pagaditoWebhook)return pagaditoWebhook;
   const certificationRelay=await handlePagaditoCertificationRelay(req,sql,process.env);if(certificationRelay)return certificationRelay;
   const relayEnabled=pagaditoRelayEnabled(process.env)&&['direcciones.lat','direcciones507.com','www.direcciones.lat','www.direcciones507.com'].includes(url.hostname);

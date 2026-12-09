@@ -214,6 +214,9 @@ function renderCheckout(amount: number, nonce: string, title: string, images: st
   <script nonce="${nonce}">
   const form=document.querySelector('form'),button=form.querySelector('button'),status=document.querySelector('[role=status]');
   let fingerprint='',busy=false,orderId='';
+  const updatePayButton=()=>{button.disabled=busy||!fingerprint||!form.checkValidity();};
+  form.addEventListener('input',updatePayButton);
+  form.addEventListener('change',updatePayButton);
   const recovery=document.getElementById('recover');
   recovery.addEventListener('click',async()=>{
     recovery.disabled=true;
@@ -228,7 +231,7 @@ function renderCheckout(amount: number, nonce: string, title: string, images: st
   frame.sandbox='allow-scripts';frame.hidden=true;frame.title='Verificación de Pagadito';
   window.addEventListener('message',event=>{
     if(event.source!==frame.contentWindow||event.origin!=='null'||!/^\\d{10,16}$/.test(event.data?.pagaditoFingerprint??''))return;
-    fingerprint=event.data.pagaditoFingerprint;if(!busy)button.disabled=false;
+    fingerprint=event.data.pagaditoFingerprint;updatePayButton();
   });
   frame.srcdoc=${escapedProfiler};
   document.body.append(frame);

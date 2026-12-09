@@ -1,7 +1,7 @@
 import type {Sql} from 'postgres';
 import {createHash,randomBytes} from 'node:crypto';
 import {commercialQuote} from './commercial-policy';
-export function createAdvertisingRepository(sql:Sql,environment:string,enabled=false,provider:'YAPPY'|'PAYPAL'='YAPPY'){
+export function createAdvertisingRepository(sql:Sql,environment:string,enabled=false,provider:'YAPPY'|'PAYPAL'|'PAGADITO'='YAPPY'){
  const own=async(tx:any,userId:string,id:string)=>{
   if(!/^[a-f0-9-]{36}$/.test(id)||!/^[a-f0-9-]{36}$/.test(userId))throw Error('PAYMENT_NOT_FOUND');
   const rows=await tx.unsafe("SELECT a.* FROM ad507.addresses a JOIN ad507.address_ownership o ON o.address_id=a.id JOIN ad507.users u ON u.id=o.user_id WHERE a.id=$1::uuid AND o.user_id=$2::uuid AND o.ownership_role='OWNER' AND u.status='ACTIVE' AND a.source='USER_REQUEST' AND a.address_type='PLACE' AND a.status='ACTIVE' AND a.country_code='PA' AND a.publication_receipt IS NOT NULL FOR UPDATE OF a",[id,userId]);

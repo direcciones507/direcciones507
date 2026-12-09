@@ -9,7 +9,7 @@ export function createPagaditoProductionOrderLedger(
   sql: Sql,
   input: { userId: string; addressId: string; key: string; expectedAmountCents: number } & (
     { mode: 'ANNUAL' | 'INSTALLMENTS' | 'SECOND_INSTALLMENT' | 'RENEWAL' } |
-    { mode: 'PLACE_AD_30' | 'PLACE_AD_60'; advertising: { title: string; text: string; mediaId: string; link: string } }
+    { mode: 'PLACE_AD_30' | 'PLACE_AD_365'; advertising: { title: string; text: string; mediaId: string; link: string } }
   ),
   confirm: (payment: PagaditoVerifiedPayment) => Promise<void>,
 ): PagaditoProductionLedger {

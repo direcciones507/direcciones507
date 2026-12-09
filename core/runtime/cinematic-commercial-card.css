@@ -780,8 +780,8 @@ body.public-card-motion[data-concept][data-historical-card] .card .identity-bloc
   body.public-card-motion[data-concept="cinematic"] .card .premium-footer .footer-social-center { display: none !important; }
 }
 
-/* Phone only: restore the four navigation actions as full, tappable cards.
-   Keep the established social icons, wide layouts and original links intact. */
+/* Phone only: compact, solid navigation buttons in two columns.
+   Keep the approved social icons, wide layouts and original links intact. */
 @media screen and (max-width: 767px) {
   body.public-card-motion[data-concept="cinematic"] .card .white-sheet .public-lower-layout .main-nav-grid {
     display: grid !important;
@@ -795,42 +795,50 @@ body.public-card-motion[data-concept][data-historical-card] .card .identity-bloc
     width: 100% !important;
     max-width: 100%;
     min-width: 0 !important;
-    min-height: 84px !important;
-    padding: 12px 9px !important;
-    border: 1px solid #475d74 !important;
-    border-radius: 14px !important;
-    background: #172b40 !important;
-    color: #f1f5f9 !important;
-    box-shadow: 0 3px 8px #0002 !important;
+    min-height: 64px !important;
+    padding: 9px 8px !important;
+    gap: 7px !important;
+    flex-direction: row !important;
+    text-align: left !important;
+    border: 1px solid #ffffff35 !important;
+    border-radius: 12px !important;
+    background: var(--nav-button-bg) !important;
+    color: var(--nav-button-fg, #fff) !important;
+    box-shadow: 0 3px 0 #0005, inset 0 1px 0 #ffffff20 !important;
     justify-content: flex-start !important;
     cursor: pointer;
     touch-action: manipulation;
   }
-  body.public-card-motion[data-concept="cinematic"] .card .white-sheet .public-lower-layout .main-nav-grid > #btnGoogle:not([hidden]) { border-color: #b96867 !important; }
-  body.public-card-motion[data-concept="cinematic"] .card .white-sheet .public-lower-layout .main-nav-grid > #btnWaze:not([hidden]) { border-color: #428ba5 !important; }
-  body.public-card-motion[data-concept="cinematic"] .card .white-sheet .public-lower-layout .main-nav-grid > #btnUber:not([hidden]) { background: #111827 !important; }
-  body.public-card-motion[data-concept="cinematic"] .card .white-sheet .public-lower-layout .main-nav-grid > #btnWhats:not([hidden]) { border-color: #31855f !important; }
+  body.public-card-motion[data-concept="cinematic"] .card .white-sheet .public-lower-layout .main-nav-grid > #btnGoogle { --nav-button-bg: #b42318; }
+  body.public-card-motion[data-concept="cinematic"] .card .white-sheet .public-lower-layout .main-nav-grid > #btnWaze { --nav-button-bg: #79e4ff; --nav-button-fg: #0b2535; }
+  body.public-card-motion[data-concept="cinematic"] .card .white-sheet .public-lower-layout .main-nav-grid > #btnUber { --nav-button-bg: #000; }
+  body.public-card-motion[data-concept="cinematic"] .card .white-sheet .public-lower-layout .main-nav-grid > #btnWhats { --nav-button-bg: #087f45; }
+  body.public-card-motion[data-concept="cinematic"] .card .white-sheet .public-lower-layout .main-nav-grid .nav-box > svg.cinematic-nav-icon {
+    flex: 0 0 28px !important; width: 28px !important; height: 28px !important;
+    padding: 2px; border: 0; background: transparent; border-radius: 0;
+    color: var(--nav-button-fg, #fff) !important;
+  }
   body.public-card-motion[data-concept="cinematic"] .card .white-sheet .public-lower-layout .main-nav-grid .nav-box-text h4 {
     font-size: .875rem !important;
-    line-height: 1.3 !important;
-    overflow-wrap: normal;
+    line-height: 1.2 !important;
+    overflow-wrap: anywhere;
     text-transform: none;
   }
   body.public-card-motion[data-concept="cinematic"] .card .white-sheet .public-lower-layout .main-nav-grid .nav-box-text p {
-    font-size: .75rem !important;
-    line-height: 1.3 !important;
-    color: #cbd5e1 !important;
+    font-size: .6875rem !important;
+    line-height: 1.25 !important;
+    color: inherit !important;
+    opacity: .92;
   }
   body.public-card-motion[data-concept="cinematic"] .card .white-sheet .public-lower-layout .main-nav-grid > :is(#btnGoogle,#btnWaze,#btnUber,#btnWhats):active {
-    background: #263e57 !important;
+    filter: brightness(.86);
+    box-shadow: inset 0 2px 4px #0004 !important;
   }
 }
-@media screen and (max-width: 389px) {
+@media screen and (max-width: 359px) {
   body.public-card-motion[data-concept="cinematic"] .card .white-sheet .public-lower-layout .main-nav-grid > :is(#btnGoogle,#btnWaze,#btnUber,#btnWhats):not([hidden]) {
-    flex-direction: column !important;
-    justify-content: center !important;
-    text-align: center !important;
-    padding: 10px 6px !important;
-    min-height: 100px !important;
+    padding: 8px 6px !important;
+    gap: 5px !important;
   }
+  body.public-card-motion[data-concept="cinematic"] .card .white-sheet .public-lower-layout .main-nav-grid .nav-box-text h4 { font-size: .8125rem !important; }
 }

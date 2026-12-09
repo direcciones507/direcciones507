@@ -483,9 +483,9 @@ try{
    '#btnFacebook i':'rgb(96, 165, 250)',
    '#btnTikTok i':'rgb(255, 255, 255)',
    '#btnTikTok .tablet-social-glyph':'rgb(255, 255, 255)',
-   '#btnGoogle .cinematic-nav-icon':'rgb(255, 145, 139)',
-   '#btnWaze .cinematic-nav-icon':'rgb(121, 228, 255)',
-   '#btnWhats .cinematic-nav-icon':'rgb(97, 237, 170)'
+   '#btnGoogle .cinematic-nav-icon':viewport.width<768?'rgb(255, 255, 255)':'rgb(255, 145, 139)',
+   '#btnWaze .cinematic-nav-icon':viewport.width<768?'rgb(11, 37, 53)':'rgb(121, 228, 255)',
+   '#btnWhats .cinematic-nav-icon':viewport.width<768?'rgb(255, 255, 255)':'rgb(97, 237, 170)'
   })){
    assert.equal(await page.locator(selector).evaluate(el=>getComputedStyle(el).color),expected,selector+' at '+viewport.width+'px');
   }
@@ -512,8 +512,11 @@ try{
      const box=el.getBoundingClientRect();
      return {display:getComputedStyle(el).display,items:ids.map(id=>{
       const link=el.querySelector('#'+id),r=link.getBoundingClientRect(),s=getComputedStyle(link);
+      const icon=link.querySelector('.cinematic-nav-icon'),glyph=icon.getBoundingClientRect(),label=link.querySelector('.nav-box-text').getBoundingClientRect();
       return {id,x:r.x,y:r.y,w:r.width,h:r.height,inside:r.left>=box.left-1&&r.right<=box.right+1,
-       radius:parseFloat(s.borderRadius),border:parseFloat(s.borderTopWidth),href:link.getAttribute('href')};
+       radius:parseFloat(s.borderRadius),border:parseFloat(s.borderTopWidth),href:link.getAttribute('href'),background:s.backgroundColor,foreground:s.color,iconColor:getComputedStyle(icon).color,
+       horizontal:s.flexDirection==='row'&&glyph.right<=label.left+1&&Math.abs((glyph.top+glyph.bottom)/2-(label.top+label.bottom)/2)<2,
+       contentFits:glyph.left>=r.left-1&&label.right<=r.right+1&&label.bottom<=r.bottom+1&&label.top>=r.top-1&&glyph.width>=24};
      })};
     });
     if(viewport.width<768){
@@ -522,7 +525,10 @@ try{
       await iconPage.waitForFunction(()=>getComputedStyle(document.querySelector('.main-nav-grid')).display==='grid');
       const {display,items}=await layout();
       assert.equal(display,'grid');
-      assert.ok(items.every(x=>x.w>0&&x.h>=80&&x.radius>=12&&x.border>=1&&x.inside&&x.href&&x.href!=='#'),JSON.stringify(items));
+      assert.ok(items.every(x=>x.w>0&&x.h>=64&&x.h<=84&&x.radius>=12&&x.border>=1&&x.inside&&x.href&&x.href!=='#'&&x.horizontal&&x.contentFits),JSON.stringify(items));
+      assert.deepEqual(items.map(x=>x.background),['rgb(180, 35, 24)','rgb(121, 228, 255)','rgb(0, 0, 0)','rgb(8, 127, 69)']);
+      assert.deepEqual(items.map(x=>x.foreground),['rgb(255, 255, 255)','rgb(11, 37, 53)','rgb(255, 255, 255)','rgb(255, 255, 255)']);
+      assert.deepEqual(items.map(x=>x.iconColor),items.map(x=>x.foreground));
       const [a,b,c,d]=items;
       assert.ok(Math.abs(a.y-b.y)<1&&Math.abs(c.y-d.y)<1&&c.y>a.y&&Math.abs(a.x-c.x)<1&&Math.abs(b.x-d.x)<1&&b.x>a.x,JSON.stringify(items));
      }

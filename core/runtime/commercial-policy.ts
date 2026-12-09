@@ -3,7 +3,11 @@ export const FOUNDERS_SECOND_DUE_DAYS = 15;
 export const LEGACY_SECOND_DUE_DAYS = 30;
 export const FOUNDERS_OFFER = 'FOUNDERS_20261203';
 export type PurchaseMode='ANNUAL'|'INSTALLMENTS'|'SECOND_INSTALLMENT'|'RENEWAL'|'PLACE_AD_30'|'PLACE_AD_365';
-export function commercialQuote(plan:string,mode:string,legacy=false){
+type CommercialQuote = {
+ mode:string; plan:string; amountCents:number; totalCents:number; installments:number; currency:'USD';
+ durationDays?:number; durationMonths?:number; offer?:string; secondDueDays?:number;
+};
+export function commercialQuote(plan:string,mode:string,legacy=false):CommercialQuote {
  if(['PLACE_AD_30','PLACE_AD_365'].includes(mode)){
   if(plan!=='PLACE')throw Error('INVALID_PAYMENT_PLAN');const annual=mode==='PLACE_AD_365';return {mode,plan,amountCents:annual?16189:1499,totalCents:annual?16189:1499,durationDays:annual?365:30,installments:1,currency:'USD'};
  }

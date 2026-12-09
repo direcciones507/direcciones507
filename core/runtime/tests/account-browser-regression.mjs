@@ -237,11 +237,17 @@ try{
   for(const status of [200,401,503]){
    const context=await browser.newContext({viewport});const page=await context.newPage();page.setDefaultTimeout(7000);const errors=[];
    page.on('pageerror',e=>errors.push(e.message));
-   let panelReads=0,activeStatus=status;
+   let panelReads=0,activeStatus=status,savedRequests=0;
    await page.route('https://direcciones.lat/**',async route=>{
     const url=new URL(route.request().url());
     if(url.pathname==='/panel')return route.fulfill({status:200,...fixtures.plan,body:fixtures.plan.html});
     if(url.pathname==='/v1/user/panel'){panelReads++;return route.fulfill({status:activeStatus,json:activeStatus===200?{ok:true,user:{email:'test@example.invalid'},addresses:[{id,source:'USER_REQUEST',name:'Solicitud de prueba',addressType:'BUSINESS',planCode:'BUSINESS_PREMIUM_PRO',planName:'Premium Pro',status:'PENDING_REVIEW',workflow:'PAYMENT_PENDING'}],orders:[],plans,actions:{prepareRequest:true,submitRequest:true}}:{ok:false,error:status===401?'UNAUTHENTICATED':'USER_PANEL_UNAVAILABLE'}});}
+    if(url.pathname==='/v1/user/requests'&&route.request().method()==='POST'){
+     savedRequests++;
+     return route.fulfill({json:{request:{id,status:'DRAFT',workflow:'PAYMENT_PENDING'},paymentUrl:'/panel/payments/'+id}});
+    }
+    if(url.pathname==='/panel/payments/'+id)return route.fulfill({contentType:'text/html',body:fixtures.paymentWithCard.html});
+    if(url.pathname==='/v1/user/requests/'+id+'/payment')return route.fulfill({json:{quote:{mode:'ANNUAL',amountCents:4999}}});
     if(url.pathname==='/v1/user/requests/'+id)return route.fulfill({json:{request:{id,name:'Solicitud de prueba',type:'BUSINESS',status:'PENDING_REVIEW',countryCode:'PA',latitude:8,longitude:-80,extras:{plan:'BUSINESS_PREMIUM_PRO',workflow:'PAYMENT_PENDING'},media:[]}}});
     if(url.pathname==='/auth/google/login'){
      assert.equal(url.searchParams.get('country'),'PA');
@@ -300,15 +306,16 @@ try{
      await form.waitFor();
      if(plan.startsWith('BUSINESS_'))assert.equal(await page.locator('#plan').inputValue(),plan);
      else assert.equal(await page.locator('#formTitle').textContent(),plan==='PLACE'?'Preparar datos del lugar':'Preparar Dirección LATAM Residencial');
-     const buttons=await form.locator('.form-actions > button').evaluateAll(elements=>elements.map(el=>{
+     const buttons=await form.locator('.form-actions > button:visible').evaluateAll(elements=>elements.map(el=>{
       const {x,width,height,y}=el.getBoundingClientRect();
       return {id:el.id,type:el.type,label:el.textContent,secondary:el.classList.contains('secondary'),x,width,height,y};
      }));
-     assert.match(buttons[0].label,/^Revisar datos/);
+     assert.equal(buttons[0].label,'Vista previa');
      assert.equal(buttons[0].type,'submit');
      assert.equal(buttons[1].id,'cancel');
      assert.equal(buttons[1].secondary,true);
-     assert.equal(buttons[2].id,'send');
+     assert.equal(buttons.length,2);
+     assert.equal(await form.locator('#send').isVisible(),false);
      assert.ok(buttons.every(button=>Math.abs(button.height-buttons[0].height)<1&&button.height>=47.5));
      if(viewport.width<700){
       const formBounds=await form.boundingBox();
@@ -319,6 +326,31 @@ try{
       }
      }
      if(screenshotDir)await form.screenshot({path:screenshotDir+'/'+plan.toLowerCase()+'-'+viewport.width+'.png'});
+     if(plan==='BUSINESS_PREMIUM_PRO'){
+      const preview=form.getByRole('button',{name:'Vista previa',exact:true});
+      const pay=form.getByRole('button',{name:'Ir a pagar',exact:true});
+      await form.locator('#name').fill('Dirección de prueba');
+      await form.locator('#reference').fill('Referencia de prueba');
+      await form.locator('#coordinates').fill('8.1, -80.1');
+      await form.locator('#logo').setInputFiles({name:'logo.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aXYsAAAAASUVORK5CYII=','base64')});
+      await form.locator('#requestTermsAccepted').check();
+      await preview.click();
+      await pay.waitFor();
+      assert.equal(savedRequests,0);
+      await form.locator('#reference').fill('Referencia actualizada');
+      assert.equal(await pay.isVisible(),false);
+      await preview.click();
+      await pay.waitFor();
+      assert.match(await form.locator('#preview').textContent(),/Referencia actualizada/);
+      await pay.click();
+      await page.waitForURL('**/panel/payments/'+id);
+      await page.getByRole('heading',{name:'Pago de tu dirección'}).waitFor();
+      await page.getByRole('button',{name:/Pagar con Visa o Mastercard/}).waitFor();
+      assert.equal(await page.locator('btn-yappy').count(),1);
+      assert.equal(savedRequests,1);
+      await page.goto("https://direcciones.lat/panel?country=PA&origin=507&selectedPlan="+plan);
+      await form.waitFor();
+     }
     }
 
     // A selected plan opens the focused creation view. Close it before inspecting an existing request.

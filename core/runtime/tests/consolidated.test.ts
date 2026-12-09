@@ -256,7 +256,7 @@ test('user panel isolates canonical ownership and orders without internal capabi
   expect((await (await runtimeGet('/v1/user/panel', admin)).json()).addresses).toHaveLength(0);
   const panel = await runtimeGet('/panel'); expect(panel.status).toBe(200);
   expect(panel.headers.get('x-robots-tag')).toBe('noindex, nofollow');
-  expect(await panel.text()).toContain('id="send" type="button" disabled>Enviar solicitud');
+  expect(await panel.text()).toContain('id="send" type="button" disabled>Guardar dirección');
   const redirect = await fetch('http://127.0.0.1:'+runtimePort+'/', { redirect: 'manual', headers: { host: 'ad507-core-production.up.railway.app', 'x-forwarded-proto': 'https', cookie: client } });
   expect(redirect.status).toBe(302); expect(redirect.headers.get('location')).toBe('/panel');
   const logout = await fetch('http://127.0.0.1:'+runtimePort+'/auth/logout', { method: 'POST', headers: { host: 'ad507-core-production.up.railway.app', 'x-forwarded-proto': 'https', origin, cookie: client } });
@@ -284,7 +284,7 @@ test('ADMIN and user panel client scripts parse; request submission and payment 
     const script = html.match(/<script[^>]*>([\s\S]*?)<\/script>/)![1];
     expect(() => new Function(script)).not.toThrow();
   }
-  expect(userPanelHtml).toContain('id="send" type="button" disabled>Enviar solicitud');
+  expect(userPanelHtml).toContain('id="send" type="button" disabled>Guardar dirección');
   expect(userPanelHtml).toContain('El envío y el pago aún no están habilitados.');
   expect(userPanelHtml).toContain('id="orderSection"');
 });

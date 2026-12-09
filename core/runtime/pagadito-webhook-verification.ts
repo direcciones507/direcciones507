@@ -1,7 +1,11 @@
-import { createPublicKey, verify } from 'node:crypto';
+import { X509Certificate, verify } from 'node:crypto';
 import { crc32 } from 'node:zlib';
 
 const rsaSha256 = new Set(['sha256', 'sha256withrsaencryption', 'rsa-sha256']);
+export function canVerifyPagaditoSignature(headers: Headers) {
+  return rsaSha256.has(headers.get('pagadito-auth-algo')?.toLowerCase() ?? '') &&
+    /^[A-Za-z0-9+/]{32,2048}={0,2}$/.test(headers.get('pagadito-signature') ?? '');
+}
 const identifier = /^[A-Za-z0-9_-]{1,128}$/;
 
 export type PagaditoStatusEvent = {
@@ -13,14 +17,11 @@ export type PagaditoStatusEvent = {
   status: string;
 };
 
-/**
- * Verify the exact request bytes using a Pagadito certificate provisioned
- * out of band. Never download a certificate from a request header.
- */
+/** Verify the exact request bytes using an X509 certificate from the approved resolver. */
 export function verifyPagaditoStatusEvent(
   body: Buffer,
   headers: Headers,
-  config: { wsk: string; certificatePem: string; certificateUrl: string },
+  config: { wsk: string; certificatePem: string | Buffer; certificateUrl: string },
 ): PagaditoStatusEvent | null {
   if (body.length > 65536 || !config.wsk) return null;
   const notification = headers.get('pagadito-notification-id') ?? '';
@@ -38,8 +39,11 @@ export function verifyPagaditoStatusEvent(
     const event = JSON.parse(body.toString('utf8'));
     if (typeof event?.id !== 'string' || !identifier.test(event.id)) return null;
 
-    const key = createPublicKey(config.certificatePem);
-    if (key.asymmetricKeyType !== 'rsa') return null;
+    const certificate = new X509Certificate(config.certificatePem);
+    const now = Date.now();
+    if (!(Date.parse(certificate.validFrom) <= now && now <= Date.parse(certificate.validTo))) return null;
+    const key = certificate.publicKey;
+    if (key.asymmetricKeyType !== 'rsa' || (key.asymmetricKeyDetails?.modulusLength ?? 0) < 2048) return null;
     const signed = [notification, timestamp, event.id, crc32(body), config.wsk].join('|');
     if (!verify('RSA-SHA256', Buffer.from(signed), key, Buffer.from(signature, 'base64'))) return null;
 

@@ -1,0 +1,60 @@
+import { expect, test } from 'bun:test';
+import postgres from 'postgres';
+import { createTemporaryPagaditoLedger } from '../pagadito-temporary-event-ledger';
+import { createTemporaryEventPayment } from '../temporary-event-payment';
+import { temporaryEventQuote } from '../temporary-event-lifecycle';
+
+test('PostgreSQL serializes Temporal provider attempts and repeated confirmations', async () => {
+  const url = process.env.PAGADITO_TEST_DATABASE_URL;
+  if (!url || !['localhost','127.0.0.1'].includes(new URL(url).hostname) ||
+      new URL(url).pathname !== '/pagadito_ci') throw Error('ISOLATED_TEST_DATABASE_REQUIRED');
+  const sql = postgres(url, { max: 8 });
+  const owner = crypto.randomUUID(), event = crypto.randomUUID(), shared = crypto.randomUUID();
+  try {
+    await sql.unsafe(`
+      CREATE SCHEMA ad507;
+      CREATE TABLE ad507.users(id uuid PRIMARY KEY);
+      CREATE TABLE ad507.audit_log(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), actor_type text,
+        action text, entity_type text, entity_id text, metadata jsonb);
+    `);
+    await sql.unsafe(await Bun.file(new URL('../schema-proposals/temporary-events.sql', import.meta.url)).text());
+    await sql`INSERT INTO ad507.users VALUES (${owner})`;
+    const start = new Date(Date.now()+5*86400000).toISOString().slice(0,10);
+    const end = new Date(Date.now()+6*86400000).toISOString().slice(0,10);
+    for (const id of [event,shared]) {
+      await sql`INSERT INTO ad507.temporary_events
+        (id,owner_user_id,slug,title,responsible_name,responsible_email,responsible_phone,
+         country_code,region,municipality,locality,starts_on,ends_on,event_timezone)
+        VALUES (${id},${owner},${id},'Temporal CI','Test','test@example.invalid','60000000',
+        'PA','Veraguas','Santiago','Santiago',${start},${end},'America/Panama')`;
+      await sql`INSERT INTO ad507.temporary_event_media(event_id,slot,object_key,mime_type,byte_size)
+        VALUES (${id},1,'fixture','image/webp',10)`;
+    }
+    const amount = temporaryEventQuote(start,end).amountCents;
+    const ledger = createTemporaryPagaditoLedger(sql,owner,event,amount);
+    const reservations = await Promise.allSettled([ledger.reserve(),ledger.reserve()]);
+    expect(reservations.filter(r=>r.status==='fulfilled')).toHaveLength(1);
+    const reserved = reservations.find(r=>r.status==='fulfilled');
+    if (!reserved || reserved.status!=='fulfilled') throw Error('NO_RESERVATION');
+    const payment = {
+      merchantTransactionId:reserved.value.id, environment:'production', amountCents:amount,
+      currency:'USD', approved:true, authorization:'TEST-AUTH',
+    } as const;
+    await expect(ledger.confirm({...payment,amountCents:amount+1})).rejects.toThrow();
+    await Promise.all([ledger.confirm(payment),ledger.confirm(payment)]);
+    expect((await sql`SELECT status FROM ad507.temporary_events WHERE id=${event}`)[0].status).toBe('ACTIVE');
+    expect((await sql`SELECT id FROM ad507.audit_log WHERE action='TEMPORARY_EVENT_PAGADITO_CONFIRMED'`)).toHaveLength(1);
+
+    let yappyCalls=0;
+    const yappy = createTemporaryEventPayment(sql,{environment:'production'} as Parameters<typeof createTemporaryEventPayment>[1],{
+      async createOrder(){yappyCalls++;return {transactionId:'fake-transaction'};}
+    } as Parameters<typeof createTemporaryEventPayment>[2]);
+    const sharedLedger = createTemporaryPagaditoLedger(sql,owner,shared,amount);
+    const providers = await Promise.allSettled([sharedLedger.reserve(),yappy.initialize(owner,shared,'60000000')]);
+    expect(providers.filter(r=>r.status==='fulfilled')).toHaveLength(1);
+    expect((await sql`SELECT id FROM ad507.temporary_event_orders WHERE event_id=${shared}`)).toHaveLength(1);
+    expect(yappyCalls).toBe(providers[1].status==='fulfilled'?1:0);
+  } finally {
+    await sql.end();
+  }
+}, 20000);

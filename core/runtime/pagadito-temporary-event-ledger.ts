@@ -1,0 +1,102 @@
+import { randomBytes } from 'node:crypto';
+import type { Sql } from 'postgres';
+import type { PagaditoProductionLedger } from './pagadito-production-payment';
+import { eventNotification, eventRecord } from './temporary-event-ledger';
+import { eventIsExpired, temporaryEventQuote } from './temporary-event-lifecycle';
+import { dbDate } from './temporary-event-repository';
+
+const pending = 'PAGADITO:PENDING';
+const paidPrefix = 'PAGADITO:PAID:';
+const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
+
+export function createTemporaryPagaditoLedger(
+  sql: Sql,
+  userId: string,
+  eventId: string,
+  expectedAmountCents: number,
+): PagaditoProductionLedger {
+  return {
+    async reserve() {
+      if (!uuid.test(userId) || !uuid.test(eventId)) throw Error('EVENT_NOT_FOUND');
+
+      return sql.begin(async tx => {
+        // Yappy takes this same event row lock and requires DRAFT before creating an order.
+        const events = await tx.unsafe(
+          'SELECT * FROM ad507.temporary_events WHERE id=$1::uuid AND owner_user_id=$2::uuid FOR UPDATE',
+          [eventId, userId],
+        );
+        const event = events[0];
+        if (!event || event.country_code !== 'PA' || event.status !== 'DRAFT' ||
+            event.payment_order_id || eventIsExpired(dbDate(event.ends_on), event.event_timezone, new Date()))
+          throw Error('EVENT_NOT_PAYABLE');
+
+        const media = await tx.unsafe('SELECT slot FROM ad507.temporary_event_media WHERE event_id=$1', [eventId]);
+        if (!media.some(row => Number(row.slot) === 1) || media.length > 3) throw Error('PRIMARY_PHOTO_REQUIRED');
+
+        const quote = temporaryEventQuote(dbDate(event.starts_on), dbDate(event.ends_on));
+        if (quote.amountCents !== expectedAmountCents) throw Error('PAYMENT_AMOUNT_CHANGED');
+
+        const orders = await tx.unsafe(`
+          INSERT INTO ad507.temporary_event_orders(event_id,provider_order_id,environment,provider_reference,amount_cents)
+          VALUES($1::uuid,$2,'production',$3,$4) RETURNING id
+        `, [eventId, 'p' + randomBytes(7).toString('hex'), pending, quote.amountCents]);
+        const orderId = String(orders[0].id);
+        await tx.unsafe(`
+          UPDATE ad507.temporary_events
+          SET status='AWAITING_PAYMENT', payment_order_id=$2::uuid, price_cents=$3, updated_at=now()
+          WHERE id=$1::uuid
+        `, [eventId, orderId, quote.amountCents]);
+        await eventRecord(tx, orderId, 'TEMPORARY_EVENT_PAGADITO_RESERVED', { eventId });
+        return {
+          id: orderId, ownerId: userId, provider: 'PAGADITO', environment: 'production',
+          currency: 'USD', status: 'PENDING', amountCents: quote.amountCents,
+          description: 'Direccion Temporal',
+        };
+      });
+    },
+
+    async confirm(payment) {
+      if (!payment.approved || payment.environment !== 'production' || payment.currency !== 'USD' ||
+          !uuid.test(payment.merchantTransactionId) || !/^[A-Za-z0-9_-]{1,128}$/.test(payment.authorization))
+        throw Error('INVALID_PAGADITO_CONFIRMATION');
+
+      await sql.begin(async tx => {
+        const orders = await tx.unsafe(`
+          SELECT * FROM ad507.temporary_event_orders
+          WHERE id=$1::uuid AND event_id=$2::uuid AND environment='production' FOR UPDATE
+        `, [payment.merchantTransactionId, eventId]);
+        const order = orders[0];
+        if (!order || order.amount_cents !== payment.amountCents || order.currency !== payment.currency)
+          throw Error('INVALID_PAGADITO_CONFIRMATION');
+
+        const reference = paidPrefix + payment.authorization;
+        if (order.status === 'PAID' && order.provider_reference === reference) return;
+        if (order.status !== 'PENDING' || order.provider_reference !== pending)
+          throw Error('INVALID_PAGADITO_CONFIRMATION');
+
+        const events = await tx.unsafe(`
+          SELECT * FROM ad507.temporary_events
+          WHERE id=$1::uuid AND owner_user_id=$2::uuid AND payment_order_id=$3::uuid FOR UPDATE
+        `, [eventId, userId, order.id]);
+        const event = events[0];
+        if (!event || event.status !== 'AWAITING_PAYMENT') throw Error('INVALID_PAYMENT_STATE');
+        const media = await tx.unsafe('SELECT slot FROM ad507.temporary_event_media WHERE event_id=$1', [eventId]);
+        if (!media.some(row => Number(row.slot) === 1) || media.length > 3) throw Error('PRIMARY_PHOTO_REQUIRED');
+
+        const status = eventIsExpired(dbDate(event.ends_on), event.event_timezone, new Date()) ? 'EXPIRED' : 'ACTIVE';
+        await tx.unsafe(`
+          UPDATE ad507.temporary_event_orders
+          SET status='PAID', provider_reference=$2, confirmed_at=now() WHERE id=$1::uuid
+        `, [order.id, reference]);
+        await tx.unsafe(`
+          UPDATE ad507.temporary_events
+          SET status=$2, payment_confirmed_at=now(), updated_at=now() WHERE id=$1::uuid
+        `, [eventId, status]);
+        await eventRecord(tx, order.id, 'TEMPORARY_EVENT_PAGADITO_CONFIRMED', {
+          eventId, status, amountCents: order.amount_cents, currency: order.currency,
+        });
+        await eventNotification(tx, order.id, 'PAYMENT_CONFIRMED', { eventId, status });
+      });
+    },
+  };
+}

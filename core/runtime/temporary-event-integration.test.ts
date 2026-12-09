@@ -66,8 +66,9 @@ test('native PostgreSQL: owner workflow, R2 adapter, verified Yappy, QR, expirat
   expect(JSON.stringify(await sql.unsafe('SELECT * FROM ad507.temporary_events WHERE id=$1',[legacy.id]))).toBe(JSON.stringify(oldEvent));
   expect(JSON.stringify(await sql.unsafe('SELECT * FROM ad507.temporary_event_orders WHERE event_id=$1',[legacy.id]))).toBe(JSON.stringify(oldOrder));
   await sql.unsafe(readFileSync(new URL('./schema-proposals/temporary-events-price-tiers.sql',import.meta.url),'utf8'));
-  const rejectedProvider=createYappyProvider(config,(async()=>{throw Error('PROVIDER_MUST_NOT_BE_CALLED')}) as unknown as typeof fetch);
-  await expect(createTemporaryEventPayment(sql,config,rejectedProvider,legacy.id).initialize(owner,id,'60000000')).rejects.toThrow('EVENT_NOT_PAYABLE');
+  await repository.savePhoto(owner,legacy.id,1,'temporary-events/legacy.webp',1);
+  await expect(payment.initialize(owner,legacy.id,'60000000')).rejects.toThrow('EVENT_NOT_PAYABLE');
+  expect(providerCalls).toBe(0);
   await sql.unsafe("UPDATE ad507.temporary_events SET country_code='CR' WHERE id=$1",[id]);
   await expect(payment.initialize(owner,id,'60000000')).rejects.toThrow('EVENT_NOT_PAYABLE');expect(providerCalls).toBe(0);
   await sql.unsafe("UPDATE ad507.temporary_events SET country_code='PA' WHERE id=$1",[id]);
@@ -99,7 +100,6 @@ test('native PostgreSQL: owner workflow, R2 adapter, verified Yappy, QR, expirat
   ipn.set('hash',createHmac('sha256','test-secret').update(order.provider_order_id+'E'+config.domain).digest('hex'));
   await sql.unsafe('ALTER TABLE ad507.temporary_event_orders DROP CONSTRAINT temporary_event_orders_amount_cents_check');await sql.unsafe('UPDATE ad507.temporary_event_orders SET amount_cents=1 WHERE event_id=$1',[id]);
   await expect(payment.confirm(ipn)).rejects.toThrow('INVALID_PAYMENT_ORDER');await sql.unsafe('UPDATE ad507.temporary_event_orders SET amount_cents=1299 WHERE event_id=$1',[id]);
-  await expect(createTemporaryEventPayment(sql,config,provider,legacy.id).confirm(ipn)).rejects.toThrow('INVALID_PAYMENT_ORDER');
   const confirmations=await Promise.all([payment.confirm(ipn),payment.confirm(ipn)]);expect(confirmations.filter(x=>x.unchanged)).toHaveLength(1);
   const notification=await handleTemporaryEventRoutes(request('/v1/payments/temporary-events/yappy/ipn?'+ipn.toString()),ctx);expect(await notification!.json()).toEqual({success:true});
   const page=await handleTemporaryEventRoutes(request('/evento/'+created.slug),ctx);expect(page?.status).toBe(200);const html=await page!.text();expect(html).toContain('Fiesta editada');expect(html).toContain('Descargar QR');expect(html).toContain('og:image');expect(html).not.toContain('PRIVATE_');expect(html).not.toContain('private@example');

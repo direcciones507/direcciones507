@@ -38,8 +38,9 @@ export function createTemporaryPagaditoLedger(
 
         const orders = await tx.unsafe(`
           INSERT INTO ad507.temporary_event_orders(event_id,provider_order_id,environment,provider_reference,amount_cents)
-          VALUES($1::uuid,$2,'production',$3,$4) RETURNING id
+          VALUES($1::uuid,$2,'production',$3,$4) ON CONFLICT(event_id) DO NOTHING RETURNING id
         `, [eventId, 'p' + randomBytes(7).toString('hex'), pending, quote.amountCents]);
+        if (!orders.length) throw Error('EVENT_NOT_PAYABLE');
         const orderId = String(orders[0].id);
         await tx.unsafe(`
           UPDATE ad507.temporary_events

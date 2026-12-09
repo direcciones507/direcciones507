@@ -129,12 +129,12 @@ export function createPaymentRepository(sql:Sql,config:YappyConfiguration|{provi
         if(row.request_data?.founderCheckoutReview===true&&row.status==='PENDING_REVIEW'&&!row.review_decision)throw Error('PAYMENT_SECURITY_REVIEW_REQUIRED');
         if(!isPayableClientRequest(row))throw Error('INVALID_PAYMENT_REQUEST');
         const plan=row.request_data.plan,q=commercialQuote(plan,mode);
-        const orders=await tx.unsafe("SELECT * FROM ad507.orders WHERE address_id=$1::uuid AND user_id=$2::uuid AND provider='YAPPY' AND payment_environment=$3 ORDER BY created_at DESC LIMIT 1",[addressId,userId,config.environment]);
+        const orders=await tx.unsafe("SELECT * FROM ad507.orders WHERE address_id=$1::uuid AND user_id=$2::uuid AND provider IN ('YAPPY','PAGADITO') AND payment_environment=$3 ORDER BY created_at DESC LIMIT 1",[addressId,userId,config.environment]);
         if(plan==='BUSINESS_PREMIUM'&&config.environment==='production'&&!orders.length)throw Error('PAYMENT_PRODUCT_NOT_AVAILABLE');
         const saved=orders.length&&options.commercialEnabled?await tx.unsafe('SELECT quote FROM ad507.commercial_payment_terms WHERE order_id=$1::uuid',[orders[0].id]):[];
         const legacy=orders.length&&!saved.length&&plan==='BUSINESS_PREMIUM_PRO'&&orders[0].amount_cents!==paymentAmount(plan);
         const quote=saved[0]?.quote??(legacy?{...commercialQuote(plan,'ANNUAL',true),totalCents:orders[0].amount_cents}:q);
-        return {...quote,addressId,code:row.code,modalitiesEnabled:!!options.commercialEnabled,paymentAvailable:plan!=='RESIDENTIAL',amountCents:orders.length&&await validOrder(tx,orders[0])?orders[0].amount_cents:q.amountCents,orderId:orders[0]?.id??null};
+        return {...quote,addressId,code:row.code,modalitiesEnabled:!!options.commercialEnabled,paymentAvailable:plan!=='RESIDENTIAL',cardAvailable:plan==='BUSINESS_PREMIUM_PRO'||plan==='BUSINESS_PREMIUM'&&orders[0]?.provider==='PAGADITO',amountCents:orders.length&&await validOrder(tx,orders[0])?orders[0].amount_cents:q.amountCents,orderId:orders[0]?.id??null};
       });
     },
     // Backend adapter hook only; never expose this method directly to a client.
@@ -243,19 +243,23 @@ export function createPaymentRepository(sql:Sql,config:YappyConfiguration|{provi
     async read(userId:string,orderId:string) {
       requireYappy();
       if(!uuid.test(userId)||!uuid.test(orderId))throw Error('PAYMENT_NOT_FOUND');
-      const rows=await sql.unsafe("SELECT p.id,p.address_id,p.payment_plan,p.amount_cents,p.currency,p.status,p.confirmed_at,p.provider,p.provider_reference,p.provider_order_id,a.code,a.country_code,a.status AS address_status,a.source,a.request_data,a.address_type,a.review_decision,a.publication_receipt FROM ad507.orders p JOIN ad507.users u ON u.id=p.user_id JOIN ad507.addresses a ON a.id=p.address_id WHERE p.id=$1::uuid AND p.user_id=$2::uuid AND u.status='ACTIVE' AND p.provider='YAPPY' AND p.payment_environment=$3",[orderId,userId,config.environment]);
+      const rows=await sql.unsafe("SELECT p.id,p.address_id,p.payment_plan,p.amount_cents,p.currency,p.status,p.confirmed_at,p.provider,p.provider_reference,p.provider_order_id,a.code,a.country_code,a.status AS address_status,a.source,a.request_data,a.address_type,a.review_decision,a.publication_receipt FROM ad507.orders p JOIN ad507.users u ON u.id=p.user_id JOIN ad507.addresses a ON a.id=p.address_id WHERE p.id=$1::uuid AND p.user_id=$2::uuid AND u.status='ACTIVE' AND p.provider IN ('YAPPY','PAGADITO') AND p.payment_environment=$3",[orderId,userId,config.environment]);
       if(!rows.length)throw Error('PAYMENT_NOT_FOUND');assertCountryCommerce(rows[0].country_code??'PA');
       // Reconcile an already-confirmed Yappy payment on authenticated status reads.
       // A provider notification may persist PAID but fail during subsequent publication.
       // Never create a new order or mark a pending order paid from a browser request.
-      if(rows[0].status==='PAID'&&options.onVerifiedPayment){
-        try { await options.onVerifiedPayment(rows[0].address_id); }
+      const row=rows[0];
+      if(row.status==='PAID'&&row.confirmed_at&&row.address_type==='BUSINESS'&&row.address_status!=='ACTIVE'&&options.onVerifiedPayment){
+        try {
+          await options.onVerifiedPayment(row.address_id);
+          const [updated]=await sql.unsafe('SELECT status AS address_status, code, publication_receipt FROM ad507.addresses WHERE id=$1::uuid',[row.address_id]);
+          Object.assign(row,updated);
+        }
         catch(error) { console.error('PAID_ADDRESS_RECONCILIATION_FAILED',rows[0].id,error instanceof Error?error.message:'unknown'); }
       }
-      const row=rows[0];
       const retryAllowed=isPayableClientRequest({...row,status:row.address_status})&&await retryVerified(sql,row);
       const {provider,provider_reference,provider_order_id,request_data,address_status,source,address_type,review_decision,publication_receipt,...payment}=row;
-      return {...payment,retryAllowed};
+      return {...payment,retryAllowed,activationPending:row.status==='PAID'&&address_type==='BUSINESS'&&address_status==='DRAFT'};
     },
     async confirm(query:URLSearchParams) {
       requireYappy();

@@ -228,7 +228,7 @@ try{
   assert.notEqual(backStyle.background,'rgba(0, 0, 0, 0)');
   assert.notEqual(backStyle.borderRadius,'0px');
 
-  assert.equal(await payPage.locator('.notice').isVisible(),true);
+  assert.doesNotMatch(await payPage.locator('main').innerText(),/PayPal|Activación tras confirmación auténtica/);
   assert.equal(await payPage.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),true);
   const background=await payPage.locator('main').evaluate(main=>getComputedStyle(main).backgroundColor);
   assert.equal(background,'rgb(255, 255, 255)');
@@ -427,7 +427,7 @@ try{
    await page.locator('#purchaseTerms').check();const beforeReads=statusReads,beforePosts=posts;
    await page.locator('btn-yappy').dispatchEvent('eventClick');await page.waitForFunction(()=>window.providerDisplays===1);
    assert.equal(posts,beforePosts+1);assert.ok(statusReads>beforeReads);
-   await page.locator('btn-yappy').dispatchEvent('eventClick');await page.locator('#checkout').waitFor({state:'hidden'});assert.equal(posts,beforePosts+1);
+   await page.locator('btn-yappy').dispatchEvent('eventClick');await page.locator('#refresh').click();await page.locator('#checkout').waitFor({state:'hidden'});assert.equal(posts,beforePosts+1);
    current='PAID';retryAllowed=false;await page.locator('#refresh').click();await page.locator('#message').filter({hasText:'Pago confirmado'}).waitFor();assert.equal(await page.locator('#checkout').isVisible(),false);
   }
   await page.goto('https://'+host+'/admin/create');

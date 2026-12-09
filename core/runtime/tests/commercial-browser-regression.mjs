@@ -9,7 +9,12 @@ try{for(const width of [390,820,1440]){
  const context=await browser.newContext({viewport:{width,height:1000}}),page=await context.newPage(),errors=[],posts=[];let fixturePlan='BUSINESS_PREMIUM_PRO';page.on('pageerror',e=>errors.push(e.message));
  await context.route('**/*',async route=>{const req=route.request(),u=new URL(req.url());
   if(u.hostname==='bt-cdn-uat.yappycloud.com')return route.fulfill({contentType:'application/javascript',body:`customElements.define('btn-yappy',class extends HTMLElement{connectedCallback(){const b=document.createElement('button');b.textContent='Yappy fixture';b.onclick=()=>this.dispatchEvent(new Event('eventClick'));this.append(b);}eventPayment(v){this.dataset.fixture='received';}});`});
+  if(['comercios.pagadito.com','www.pagadito.com','pagadito.com'].includes(u.hostname)&&req.method()==='GET')return route.continue();
   if(u.hostname!=='commercial.test')return route.abort();
+  if(/^\/assets\/pagadito-certified\/[ml]$/.test(u.pathname))return route.fulfill({
+   contentType:'text/html',headers:{'content-security-policy':readFileSync('/tmp/ad507-pagadito-badge-csp.txt','utf8')},
+   body:readFileSync('/tmp/ad507-pagadito-badge-'+u.pathname.slice(-1)+'.html','utf8')
+  });
   if(u.pathname.startsWith('/panel/pagadito/'))return route.fulfill({contentType:'text/html',headers:{'content-security-policy':readFileSync('/tmp/ad507-pagadito-csp.txt','utf8')},body:readFileSync('/tmp/ad507-pagadito-card.html','utf8')});
   if(u.pathname.startsWith('/panel/payments/'))return route.fulfill({contentType:'text/html',body:readFileSync('/tmp/ad507-commercial-fixture.html','utf8')});
   if(u.pathname.endsWith('/payment')){
@@ -26,11 +31,14 @@ try{for(const width of [390,820,1440]){
  const pg=page.locator('#pay-pagadito');
  assert.equal(await pg.isVisible(),true);
  assert.equal(await pg.locator('svg').count(),2);
+ assert.equal(await page.locator('iframe.pg-certified-badge').getAttribute('src'),'/assets/pagadito-certified/m');
  await page.screenshot({path:'/tmp/pagadito-review/methods-'+width+'.png',fullPage:true});
  await pg.click();
  await page.waitForURL('**/panel/pagadito/comercial/**?mode=INSTALLMENTS');
  await page.getByRole('heading',{name:'Pagar Dirección Temporal'}).waitFor();
  assert.equal(await page.locator('header svg').count(),2);
+ assert.equal(await page.locator('iframe.pg-certified-badge').getAttribute('src'),'/assets/pagadito-certified/l');
+ assert.equal(await page.locator('iframe.pg-certified-badge').getAttribute('sandbox'),'allow-scripts');
  assert.equal(await page.locator('form button').isDisabled(),true);
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  assert.equal(await page.locator('.shell').evaluate(el=>getComputedStyle(el).borderTopLeftRadius!=='0px'),true);

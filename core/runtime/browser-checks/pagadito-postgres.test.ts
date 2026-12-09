@@ -17,7 +17,16 @@ test.skipIf(!process.env.PAGADITO_TEST_DATABASE_URL)('PostgreSQL serializes Temp
       CREATE TABLE ad507.audit_log(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), actor_type text,
         action text, entity_type text, entity_id text, metadata jsonb);
     `);
-    await sql.unsafe(await Bun.file(new URL('../schema-proposals/temporary-events.sql', import.meta.url)).text());
+    const migration = await Bun.file(new URL('../schema-proposals/temporary-events.sql', import.meta.url)).text();
+    const connection = await sql.reserve();
+    try {
+      await connection.unsafe(migration);
+    } catch (error) {
+      await connection.unsafe('ROLLBACK').catch(() => {});
+      throw error;
+    } finally {
+      connection.release();
+    }
     await sql`INSERT INTO ad507.users VALUES (${owner})`;
     const start = new Date(Date.now()+5*86400000).toISOString().slice(0,10);
     const end = new Date(Date.now()+6*86400000).toISOString().slice(0,10);

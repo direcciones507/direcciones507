@@ -1,4 +1,3 @@
-import {addressPublicUrl} from './custom-public-code';
 import {createAdvertisingRepository,confirmPlaceAdvertising} from './place-advertising';
 import {commercialQuote,FOUNDERS_OFFER,matchesStoredQuote} from './commercial-policy';
 import {ANNUAL_POLICY,annualPlans,applyAnnualRenewal,applyCommercialRefund} from './annual-service';
@@ -260,8 +259,7 @@ export function createPaymentRepository(sql:Sql,config:YappyConfiguration|{provi
       }
       const retryAllowed=isPayableClientRequest({...row,status:row.address_status})&&await retryVerified(sql,row);
       const {provider,provider_reference,provider_order_id,request_data,address_status,source,address_type,review_decision,publication_receipt,...payment}=row;
-      const publicUrl=address_status==='ACTIVE'&&publication_receipt&&typeof row.code==='string'?addressPublicUrl(row):null;
-      return {...payment,retryAllowed,publicUrl,activationPending:row.status==='PAID'&&address_type==='BUSINESS'&&address_status==='DRAFT'};
+      return {...payment,retryAllowed,activationPending:row.status==='PAID'&&address_type==='BUSINESS'&&address_status==='DRAFT'};
     },
     async confirm(query:URLSearchParams) {
       requireYappy();

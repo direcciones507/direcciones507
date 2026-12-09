@@ -66,6 +66,9 @@ test('native PostgreSQL: owner workflow, R2 adapter, verified Yappy, QR, expirat
   expect(JSON.stringify(await sql.unsafe('SELECT * FROM ad507.temporary_events WHERE id=$1',[legacy.id]))).toBe(JSON.stringify(oldEvent));
   expect(JSON.stringify(await sql.unsafe('SELECT * FROM ad507.temporary_event_orders WHERE event_id=$1',[legacy.id]))).toBe(JSON.stringify(oldOrder));
   await sql.unsafe(readFileSync(new URL('./schema-proposals/temporary-events-price-tiers.sql',import.meta.url),'utf8'));
+  await repository.savePhoto(owner,legacy.id,1,'temporary-events/legacy.webp',1);
+  await expect(payment.initialize(owner,legacy.id,'60000000')).rejects.toThrow('EVENT_NOT_PAYABLE');
+  expect(providerCalls).toBe(0);
   await sql.unsafe("UPDATE ad507.temporary_events SET country_code='CR' WHERE id=$1",[id]);
   await expect(payment.initialize(owner,id,'60000000')).rejects.toThrow('EVENT_NOT_PAYABLE');expect(providerCalls).toBe(0);
   await sql.unsafe("UPDATE ad507.temporary_events SET country_code='PA' WHERE id=$1",[id]);

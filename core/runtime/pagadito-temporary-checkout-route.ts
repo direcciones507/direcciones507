@@ -1,4 +1,3 @@
-import {addressPublicUrl} from './custom-public-code';
 import {pagaditoCertifiedBadge,pagaditoCertifiedBadgeResponse} from './pagadito-certified-badge';
 import {pagaditoCardBrands,pagaditoOptionStyles} from './pagadito-card-branding';
 import { commercialQuote } from './commercial-policy';
@@ -71,7 +70,7 @@ export async function handlePagaditoTemporaryCheckout(req: Request, ctx: {
     if (commercialMatch) {
       if (mode === 'STATUS' && req.method === 'GET') {
         const read = async () => (await ctx.sql.unsafe(`
-          SELECT o.status,o.confirmed_at,a.id AS address_id,a.status AS address_status,a.address_type,a.code,a.publication_receipt,a.source,a.country_code,a.request_data
+          SELECT o.status,o.confirmed_at,a.id AS address_id,a.status AS address_status,a.address_type
           FROM ad507.orders o JOIN ad507.addresses a ON a.id=o.address_id
           WHERE o.id=$1::uuid AND o.user_id=$2::uuid AND o.provider='PAGADITO'
             AND o.payment_environment='production' AND a.source='USER_REQUEST'
@@ -83,10 +82,8 @@ export async function handlePagaditoTemporaryCheckout(req: Request, ctx: {
           try { await ctx.activate(order.address_id); order = await read() ?? order; }
           catch { /* Keep the verified receipt and let the next status check retry publication. */ }
         }
-        const publicUrl = order.address_status === 'ACTIVE' && order.publication_receipt && typeof order.code==='string'
-          ? addressPublicUrl(order) : null;
         return Response.json({
-          status:order.status, publicUrl,
+          status:order.status,
           activationPending:order.status==='PAID'&&order.address_type==='BUSINESS'&&order.address_status==='DRAFT',
         },{headers});
       }

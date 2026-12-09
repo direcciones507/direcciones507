@@ -199,11 +199,11 @@ export const temporaryEventDraftClientScript=`${locationPickerScript}
  const setMethodsVisible=visible=>{
   for(const el of document.querySelectorAll('#event-pay-container,#event-pagadito,#event-after-save>.pg-certified-badge,#event-after-save .event-review-check,#event-publish'))el.hidden=!visible;
  };
- let pollTimer,checks=0,paymentUncertain=false;
+ let pollTimer,checks=0,paymentDispatched=false;
  const renderPaymentState=e=>{
   clearTimeout(pollTimer);
   const stillDraft=e.status==='DRAFT'&&!e.payment_order_id;
-  setMethodsVisible(stillDraft&&!paymentUncertain);
+  setMethodsVisible(stillDraft&&!paymentDispatched);
   if(e.status==='ACTIVE'||(e.status==='EXPIRED'&&e.paymentStatus==='PAID')){
    paymentMessage.textContent=adminExempt?'Dirección publicada gratuitamente.':'Pago confirmado.';
    if(e.status==='ACTIVE'){
@@ -263,13 +263,13 @@ export const temporaryEventDraftClientScript=`${locationPickerScript}
   }
   updatePreview();updatePreviewPhoto();if(adminExempt&&e.status==='ACTIVE')for(const key of ['startsOn','endsOn','timezone'])form.elements[key].readOnly=true;syncDuration();after()}).catch(e=>error.textContent=e.message);
  const publish=document.getElementById('event-publish');if(publish)publish.onclick=async()=>{if(dirty||!eventId||!document.getElementById('event-reviewed').checked){error.textContent='Guarda y revisa la vista previa antes de publicar.';return;}publish.disabled=true;try{const response=await fetch('/v1/user/temporary-events/'+eventId+'/publish',{method:'POST',headers:ajax,body:'{}'});const result=await response.json();if(!response.ok)throw Error(result.error);await reconcilePayment();}catch(e){error.textContent=e.message;}finally{publish.disabled=false;}};
- const pagadito=document.getElementById('event-pagadito');if(pagadito)pagadito.onclick=()=>{if(paymentBusy||paymentUncertain)return;if(!quoteReady||dirty||!eventId||!document.getElementById('event-reviewed').checked){paymentMessage.textContent='Guarda y revisa la vista previa antes de pagar.';return}location.assign('/panel/pagadito/temporal/'+encodeURIComponent(eventId));};
+ const pagadito=document.getElementById('event-pagadito');if(pagadito)pagadito.onclick=()=>{if(paymentBusy||paymentDispatched)return;if(!quoteReady||dirty||!eventId||!document.getElementById('event-reviewed').checked){paymentMessage.textContent='Guarda y revisa la vista previa antes de pagar.';return}location.assign('/panel/pagadito/temporal/'+encodeURIComponent(eventId));};
  let paymentBusy=false;
  const bindYappy=pay=>{
   const reset=()=>{if(!pay.isConnected)return;const replacement=pay.cloneNode(false);pay.replaceWith(replacement);bindYappy(replacement);};
   for(const type of ['eventSuccess','eventError','eventClose'])pay.addEventListener(type,reconcilePayment);
   pay.addEventListener('eventClick',async()=>{
-   if(paymentBusy)return;
+   if(paymentBusy||paymentDispatched)return;
    if(!quoteReady||dirty||!eventId||!document.getElementById('event-reviewed').checked){paymentMessage.textContent='Guarda y revisa la vista previa antes de pagar.';reset();return;}
    const alias=document.getElementById('event-alias').value.trim();
    if(!/^6[0-9]{7}$/.test(alias)){paymentMessage.textContent='Escribe los ocho dígitos del celular registrado en Yappy.';reset();return;}
@@ -285,11 +285,12 @@ export const temporaryEventDraftClientScript=`${locationPickerScript}
      }
      throw Error();
     }
+    paymentDispatched=true;
     pay.eventPayment({transactionId:v.transactionId,token:v.token,documentName:v.documentName});
     paymentMessage.textContent='Confirma el pago en Yappy.';
     schedulePaymentCheck();
    }catch{
-    paymentUncertain=true;setMethodsVisible(false);reset();
+    paymentDispatched=true;setMethodsVisible(false);reset();
     paymentMessage.textContent='Estamos verificando si el pago se inició. Espera antes de volver a pagar.';
     await reconcilePayment();
    }finally{paymentBusy=false;}

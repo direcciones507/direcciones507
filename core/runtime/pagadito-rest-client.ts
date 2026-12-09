@@ -27,7 +27,7 @@ export type PagaditoPaymentByToken = {
 export type PagaditoRefund = { authorization: string; reason: string };
 
 export class PagaditoApiError extends Error {
-  constructor(public readonly status: number) {
+  constructor(public readonly status: number, public readonly code?: 'PG402-01' | 'PG402-02') {
     super('Pagadito request failed (' + status + ')');
     this.name = 'PagaditoApiError';
   }
@@ -53,7 +53,11 @@ export function createPagaditoRestClient(config: PagaditoConfig) {
       const code = typeof parsed?.response_code === 'string' && /^PG[0-9]{3}-[0-9]{2}$/.test(parsed.response_code) ? parsed.response_code : 'UNAVAILABLE';
       console.info('Pagadito Sandbox response', { endpoint, httpStatus: response.status, responseCode: code });
     }
-    if (!response.ok) throw new PagaditoApiError(response.status);
+    if (!response.ok) {
+      const code = parsed?.response_code;
+      const decline = response.status === 402 && (code === 'PG402-01' || code === 'PG402-02') ? code : undefined;
+      throw new PagaditoApiError(response.status, decline);
+    }
     if (parsed === null) throw new Error('PAGADITO_INVALID_JSON');
     return parsed as T;
   }

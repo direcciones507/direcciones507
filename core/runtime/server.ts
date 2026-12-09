@@ -1,4 +1,4 @@
-import {handlePagaditoTemporaryCheckout} from './pagadito-temporary-checkout-route';
+import {handlePagaditoTemporaryCheckout,pagaditoCommercialEnabled} from './pagadito-temporary-checkout-route';
 import {handlePagaditoWebhook} from './pagadito-webhook-route';
 import {createPagaditoCommercialSettlement} from './pagadito-commercial-settlement';
 import {handleLocationPickerAsset} from './location-picker';
@@ -153,7 +153,7 @@ startLegacyCore(withCoreSecurityHeaders(async req => {
     const user=await auth.currentUser(req);if(!user)return new Response(null,{status:302,headers:{location:'/auth/google/login','cache-control':'no-store'}});
     try{if(url.searchParams.get('advertising')==='1')await paymentRepository.quoteAdvertising(user.id,paymentPageId[1],url.searchParams.get('mode')||'PLACE_AD_30');else if(url.searchParams.get('installment')==='2')await paymentRepository.quoteSecond(user.id,paymentPageId[1]);else if(url.searchParams.get('renewal')==='1')await paymentRepository.quoteRenewal(user.id,paymentPageId[1]);else await paymentRepository.quote(user.id,paymentPageId[1]);}catch(error){const reason=error instanceof Error?error.message:'';const unavailable=['PAYMENT_NOT_FOUND','INVALID_PAYMENT_REQUEST','INVALID_PAYMENT_PLAN'].includes(reason);return new Response(unavailable?'Solicitud no disponible. Regresa a Mi cuenta para consultar tus solicitudes.':'No se pudo verificar la solicitud de pago. Intenta de nuevo desde Mi cuenta.',{status:unavailable?404:503,headers:{'content-type':'text/plain; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'}});}
     const pagaditoSandbox=pagaditoTestButtonVisible(process.env)&&(relayEnabled||(process.env.AD507_PAGADITO_CERTIFICATION_ENABLED==='true'&&process.env.AD507_PAGADITO_ISOLATED_DB==='true'&&process.env.AD507_PAGADITO_ENVIRONMENT==='sandbox'&&process.env.AD507_PAGADITO_ENABLED==='true'))&&process.env.AD507_PAGADITO_QUOTE_PREVIEW_ENABLED==='true'&&paymentPageId[1]===CERTIFICATION_REQUEST_ID&&!!process.env.AD507_PAGADITO_TEST_EMAIL&&user.email.toLowerCase()===process.env.AD507_PAGADITO_TEST_EMAIL.toLowerCase()&&user.roles.some(role=>role==='CLIENT'||role==='ADMIN')&&!['advertising','installment','renewal'].some(key=>url.searchParams.has(key));
-    return new Response(paymentPage(paymentPageId[1],paymentConfig.environment,pagaditoSandbox),{headers:{'content-type':'text/html; charset=utf-8','cache-control':'no-store','referrer-policy':'no-referrer','x-robots-tag':'noindex','x-content-type-options':'nosniff'}});
+    return new Response(paymentPage(paymentPageId[1],paymentConfig.environment,pagaditoSandbox,pagaditoCommercialEnabled(process.env)&&url.hostname==='direcciones.lat'),{headers:{'content-type':'text/html; charset=utf-8','cache-control':'no-store','referrer-policy':'no-referrer','x-robots-tag':'noindex','x-content-type-options':'nosniff'}});
   }
   const adReview=url.pathname.match(/^\/v1\/admin\/advertising(?:\/([a-f0-9-]{36}))?$/);
   if(adReview){

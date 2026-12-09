@@ -18,6 +18,12 @@ const commercialPath = /^\/panel\/pagadito\/comercial\/([a-f0-9-]{36})$/;
 const path = /^\/panel\/pagadito\/temporal\/([a-f0-9-]{36})$/;
 type Env = Record<string, string | undefined>;
 
+export function pagaditoCommercialEnabled(env: Env) {
+  return env.AD507_PAGADITO_ENABLED === 'true' && env.AD507_PAGADITO_ENVIRONMENT === 'production' &&
+    env.AD507_PAGADITO_PRODUCTION_APPROVED === 'true' && env.AD507_PAGADITO_PRODUCTION_RELEASE_ENABLED === 'true' &&
+    !!env.AD507_PAGADITO_PRODUCTION_UID?.trim() && !!env.AD507_PAGADITO_PRODUCTION_WSK?.trim();
+}
+
 export async function handlePagaditoTemporaryCheckout(req: Request, ctx: {
   sql: Sql;
   activate(addressId: string): Promise<unknown>;
@@ -32,18 +38,15 @@ export async function handlePagaditoTemporaryCheckout(req: Request, ctx: {
   const reply = (status: number, error: string) => Response.json({error}, {status, headers});
   const env = ctx.env;
 
-  if (url.hostname !== 'direcciones.lat' || env.AD507_PAGADITO_ENVIRONMENT !== 'production' ||
-      (!commercialMatch && (env.AD507_PAGADITO_TEMPORARY_PILOT_ENABLED !== 'true' || env.AD507_TEMPORARY_EVENTS_ENABLED !== 'true')) ||
-      !env.AD507_PAGADITO_PILOT_EMAIL?.trim() ||
-      (commercialMatch ? env.AD507_PAGADITO_COMMERCIAL_PILOT_ENABLED !== 'true' : match[1] !== env.AD507_PAGADITO_PILOT_EVENT_ID))
+  if (url.hostname !== 'direcciones.lat' || !pagaditoCommercialEnabled(env) ||
+      (!commercialMatch && env.AD507_TEMPORARY_EVENTS_ENABLED !== 'true'))
     return reply(404,'CHECKOUT_NOT_AVAILABLE');
 
   try {
     const client = createConfiguredPagaditoClient(env);
     if (!client || client.environment !== 'production') return reply(404,'CHECKOUT_NOT_AVAILABLE');
     const user = await ctx.auth.currentUser(req);
-    if (!user || user.email?.toLowerCase() !== env.AD507_PAGADITO_PILOT_EMAIL.trim().toLowerCase() ||
-        !user.roles.some(role => role === 'CLIENT' || role === 'ADMIN'))
+    if (!user || !user.roles.some(role => role === 'CLIENT' || role === 'ADMIN'))
       return reply(403,'ACCESS_REQUIRED');
 
     if (req.method !== 'GET' && req.method !== 'POST') return reply(405,'METHOD_NOT_ALLOWED');
@@ -80,7 +83,7 @@ export async function handlePagaditoTemporaryCheckout(req: Request, ctx: {
       else if (advertising) {
         const quote = await commercial.quoteAdvertising(user.id,id,mode);
         amount = quote.amountCents;
-        images = quote.images.map((item:{id:string})=>item.id).filter((item:string)=>/^[a-f0-9-]{36}$/.test(item));
+        images = quote.images.map(item=>String(item.id)).filter((item:string)=>/^[a-f0-9-]{36}$/.test(item));
         if (!images.length) return reply(409,'AD_PHOTO_REQUIRED');
       } else if (mode === 'ANNUAL' || mode === 'INSTALLMENTS') {
         const address = (await ctx.sql.unsafe(`

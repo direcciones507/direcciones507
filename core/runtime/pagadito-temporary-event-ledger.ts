@@ -100,3 +100,21 @@ export function createTemporaryPagaditoLedger(
     },
   };
 }
+
+/** Try a signed webhook against a Pagadito-owned Temporal order only. */
+export async function reconcileTemporaryPagaditoEvent(sql: Sql, event: import('./pagadito-webhook-verification').PagaditoStatusEvent) {
+  if (event.status !== 'COMPLETED' || !uuid.test(event.reference)) return false;
+  const rows = await sql.unsafe(`
+    SELECT o.event_id,e.owner_user_id
+    FROM ad507.temporary_event_orders o JOIN ad507.temporary_events e ON e.id=o.event_id
+    WHERE o.id=$1::uuid AND o.environment='production'
+      AND (o.provider_reference=$2 OR o.provider_reference LIKE $3)
+  `, [event.reference,pending,paidPrefix+'%']);
+  const row=rows[0];
+  if (!row) return false;
+  await createTemporaryPagaditoLedger(sql,row.owner_user_id,row.event_id,event.amountCents).confirm({
+    merchantTransactionId:event.reference,authorization:event.authorization,amountCents:event.amountCents,
+    currency:event.currency,environment:'production',approved:true,
+  });
+  return true;
+}

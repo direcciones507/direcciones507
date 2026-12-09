@@ -1,0 +1,39 @@
+name: Pagadito PostgreSQL
+on:
+  push:
+    branches: ['pagadito/production-webhook-verification']
+  pull_request:
+    paths:
+      - 'core/runtime/**'
+      - '.github/workflows/pagadito-postgres.yml'
+permissions:
+  contents: read
+jobs:
+  concurrency:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: pagadito_ci
+          POSTGRES_PASSWORD: disposable_ci
+          POSTGRES_DB: pagadito_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    defaults:
+      run:
+        working-directory: core/runtime
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.0'
+      - run: bun install --frozen-lockfile
+      - run: bun test browser-checks/pagadito-postgres.test.ts
+        env:
+          PAGADITO_TEST_DATABASE_URL: postgres://pagadito_ci:disposable_ci@127.0.0.1:5432/pagadito_ci

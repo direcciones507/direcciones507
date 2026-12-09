@@ -11,12 +11,14 @@ import {isPayableClientRequest,paidSecurityReviewReason} from './paid-activation
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 // Shared orders and audit ledger. PayPal hooks are backend-only sandbox preparation;
 // Optional verified-payment callback is wired separately; providers remain disabled.
-export function createPaymentRepository(sql:Sql,config:YappyConfiguration|{provider:'PAYPAL';environment:'test'},options:{commercialEnabled?:boolean;placeAdvertisingEnabled?:boolean;onVerifiedPayment?:(addressId:string)=>Promise<unknown>}={}) {
+export function createPaymentRepository(sql:Sql,config:YappyConfiguration|{provider:'PAYPAL';environment:'test'}|{provider:'PAGADITO';environment:'production'},options:{commercialEnabled?:boolean;placeAdvertisingEnabled?:boolean;onVerifiedPayment?:(addressId:string)=>Promise<unknown>}={}) {
   const paypal='provider' in config&&config.provider==='PAYPAL';
-  if(!paypal)validateYappyConfiguration(config as YappyConfiguration);
-  const requireYappy=()=>{if(paypal)throw Error('PAYMENT_PROVIDER_NOT_ENABLED');};
+  const pagadito='provider' in config&&config.provider==='PAGADITO';
+  const commercialProvider=pagadito?'PAGADITO':paypal?'PAYPAL':'YAPPY';
+  if(!paypal&&!pagadito)validateYappyConfiguration(config as YappyConfiguration);
+  const requireYappy=()=>{if(paypal||pagadito)throw Error('PAYMENT_PROVIDER_NOT_ENABLED');};
   const requirePayPal=()=>{if(!paypal||config.environment!=='test')throw Error('PAYMENT_PROVIDER_NOT_ENABLED');};
-  const requireCommercial=()=>paypal?requirePayPal():requireYappy();
+  const requireCommercial=()=>{if(!pagadito)(paypal?requirePayPal:requireYappy)();};
   const own=async(tx:any,userId:string,addressId:string)=>{
     if(!uuid.test(userId)||!uuid.test(addressId))throw Error('PAYMENT_NOT_FOUND');
     const rows=await tx.unsafe("SELECT a.*,o.user_id FROM ad507.addresses a JOIN ad507.address_ownership o ON o.address_id=a.id JOIN ad507.users u ON u.id=o.user_id WHERE a.id=$1::uuid AND o.user_id=$2::uuid AND o.ownership_role='OWNER' AND u.status='ACTIVE' AND a.source='USER_REQUEST' FOR UPDATE OF a",[addressId,userId]);
@@ -35,7 +37,7 @@ export function createPaymentRepository(sql:Sql,config:YappyConfiguration|{provi
     const proof=await tx.unsafe("SELECT 1 FROM ad507.audit_log WHERE entity_type='ORDER' AND entity_id=$1 AND action='YAPPY_PAYMENT_CONFIRMED' AND after_json->>'status'=$2 AND after_json->>'providerStatus'=ANY($3::text[]) AND (after_json->>'providerOrderId'=$4 OR after_json->>'providerOrderId' IS NULL AND NOT EXISTS(SELECT 1 FROM ad507.audit_log retry WHERE retry.entity_id=$1 AND retry.action='YAPPY_PAYMENT_RETRY_PREPARED')) LIMIT 1",[order.id,order.status,order.status==='CANCELLED'?['C']:['R','X'],order.provider_order_id]);
     return proof.length>0;
   };
-  const advertising=createAdvertisingRepository(sql,config.environment,!!options.commercialEnabled&&!!options.placeAdvertisingEnabled,paypal?'PAYPAL':'YAPPY');
+  const advertising=createAdvertisingRepository(sql,config.environment,!!options.commercialEnabled&&!!options.placeAdvertisingEnabled,commercialProvider);
   return {
     quoteAdvertising:advertising.quote,prepareAdvertising:advertising.prepare,
     async acceptPurchase(userId:string,orderId:string,evidence:any){
@@ -202,7 +204,7 @@ export function createPaymentRepository(sql:Sql,config:YappyConfiguration|{provi
         if(row.status!=='ACTIVE'||row.request_data?.migration||s?.policy!==ANNUAL_POLICY||s.mode!=='INSTALLMENTS'||s.fullyPaid||!s.startsAt||Date.parse(s.endsAt)<=Date.now())throw Error('INVALID_PAYMENT_REQUEST');
         if(s.pendingSecondOrderId){const rows=await tx.unsafe('SELECT * FROM ad507.orders WHERE id=$1::uuid',[s.pendingSecondOrderId]);return {required:true,order:rows[0]};}
         const q=commercialQuote(s.plan,'SECOND_INSTALLMENT',s.offer!==FOUNDERS_OFFER),operation=createHash('sha256').update('second:'+config.environment+':'+addressId+':'+s.orderId).digest('hex');
-        const rows=await tx.unsafe("INSERT INTO ad507.orders(user_id,address_id,amount_cents,provider,payment_plan,payment_environment,provider_order_id,operation_key) VALUES($1::uuid,$2::uuid,$3,$8,$4,$5,$6,$7) RETURNING *",[userId,addressId,q.amountCents,s.plan,config.environment,randomBytes(7).toString('hex'),operation,paypal?'PAYPAL':'YAPPY']);
+        const rows=await tx.unsafe("INSERT INTO ad507.orders(user_id,address_id,amount_cents,provider,payment_plan,payment_environment,provider_order_id,operation_key) VALUES($1::uuid,$2::uuid,$3,$8,$4,$5,$6,$7) RETURNING *",[userId,addressId,q.amountCents,s.plan,config.environment,randomBytes(7).toString('hex'),operation,commercialProvider]);
         await tx.unsafe("INSERT INTO ad507.commercial_payment_terms(order_id,address_id,payment_environment,purpose,cycle,quote) VALUES($1::uuid,$2::uuid,$3,'INSTALLMENT',$4,$5::jsonb)",[rows[0].id,addressId,config.environment,s.orderId,tx.json(q)]);
         await tx.unsafe("UPDATE ad507.addresses SET request_data=jsonb_set(request_data,'{annualService}',$2::jsonb) WHERE id=$1::uuid",[addressId,tx.json({...s,pendingSecondOrderId:rows[0].id})]);
         return {required:true,order:rows[0]};
@@ -226,12 +228,12 @@ export function createPaymentRepository(sql:Sql,config:YappyConfiguration|{provi
         if(s.paymentHold&&Date.parse(s.endsAt)>Date.now())throw Error('PAYMENT_RECONCILIATION_REQUIRED');
         if(s.mode==='INSTALLMENTS'&&!s.fullyPaid&&Date.parse(s.endsAt)>Date.now())throw Error('PAYMENT_INSTALLMENT_PENDING');
         const operation=createHash('sha256').update('renew:'+config.environment+':'+userId+':'+addressId+':'+key).digest('hex');
-        const existing=await tx.unsafe("SELECT * FROM ad507.orders WHERE provider=$2 AND operation_key=$1",[operation,paypal?'PAYPAL':'YAPPY']);
+        const existing=await tx.unsafe("SELECT * FROM ad507.orders WHERE provider=$2 AND operation_key=$1",[operation,commercialProvider]);
         if(existing.length)return {required:true,order:existing[0]};
         // At most one explicitly requested renewal per service period. A second
         // browser/key must reuse/reconcile the original intent, never create a charge.
         if(s.pendingRenewalOrderId||s.renewalForEnd===s.endsAt)throw Error('PAYMENT_ALREADY_EXISTS');
-        const orders=await tx.unsafe("INSERT INTO ad507.orders(user_id,address_id,amount_cents,provider,payment_plan,payment_environment,provider_order_id,operation_key) VALUES($1::uuid,$2::uuid,$3,$8,$4,$5,$6,$7) RETURNING *",[userId,addressId,paymentAmount(s.plan),s.plan,config.environment,randomBytes(7).toString('hex'),operation,paypal?'PAYPAL':'YAPPY']);
+        const orders=await tx.unsafe("INSERT INTO ad507.orders(user_id,address_id,amount_cents,provider,payment_plan,payment_environment,provider_order_id,operation_key) VALUES($1::uuid,$2::uuid,$3,$8,$4,$5,$6,$7) RETURNING *",[userId,addressId,paymentAmount(s.plan),s.plan,config.environment,randomBytes(7).toString('hex'),operation,commercialProvider]);
         await tx.unsafe("INSERT INTO ad507.commercial_payment_terms(order_id,address_id,payment_environment,purpose,cycle,quote) VALUES($1::uuid,$2::uuid,$3,'RENEWAL',$4,$5::jsonb)",[orders[0].id,addressId,config.environment,s.endsAt,tx.json({...commercialQuote(s.plan,'RENEWAL'),priorService:s})]);
         await tx.unsafe("UPDATE ad507.addresses SET request_data=jsonb_set(request_data,'{annualService}',$2::jsonb) WHERE id=$1::uuid",[addressId,tx.json({...s,pendingRenewalOrderId:orders[0].id,renewalForEnd:s.endsAt})]);
         await tx.unsafe("INSERT INTO ad507.audit_log(actor_user_id,actor_type,action,entity_type,entity_id) VALUES($1::uuid,'USER','MANUAL_RENEWAL_PREPARED','ORDER',$2)",[userId,orders[0].id]);

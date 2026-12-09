@@ -1,3 +1,6 @@
+import {handlePagaditoTemporaryCheckout} from './pagadito-temporary-checkout-route';
+import {handlePagaditoWebhook} from './pagadito-webhook-route';
+import {createPagaditoCommercialSettlement} from './pagadito-commercial-settlement';
 import {handleLocationPickerAsset} from './location-picker';
 import {runOptInDatabaseSecurityAudit} from './scripts/postgres-security-audit';
 import {withCoreSecurityHeaders} from './security-headers';
@@ -118,6 +121,18 @@ startLegacyCore(withCoreSecurityHeaders(async req => {
     return new Response(result.body,{status:result.status,headers:result.headers});
   }
   if(sharedCommercialRoot(req,process.env)){const nonce=crypto.randomUUID().replaceAll('-','');return new Response(commercialEntryHtml(url.hostname==='direcciones.lat',url).replaceAll('<script>','<script nonce="'+nonce+'">'),{headers:{'content-type':'text/html; charset=utf-8','cache-control':'no-store','x-robots-tag':url.hostname==='direcciones.lat'&&url.pathname==='/'?'index, follow':'noindex, nofollow','content-security-policy':"default-src 'self'; img-src 'self' https: blob:; style-src 'unsafe-inline'; script-src 'nonce-"+nonce+"'; base-uri 'none'; frame-ancestors 'none'; connect-src 'self' https://ad507-core-production.up.railway.app https://*.google-analytics.com https://*.analytics.google.com; object-src 'none'"}});}
+  const pagaditoTemporary=await handlePagaditoTemporaryCheckout(req,{sql,auth,env:process.env,activate:id=>requestRepository.activatePaid(id)});
+  if(pagaditoTemporary)return pagaditoTemporary;
+  const pagaditoWebhook=await handlePagaditoWebhook(req,(() => {
+    const env=process.env;
+    const wsk=env.AD507_PAGADITO_PRODUCTION_WSK?.trim();
+    const certificatePem=env.AD507_PAGADITO_WEBHOOK_CERT_PEM?.trim();
+    const certificateUrl=env.AD507_PAGADITO_WEBHOOK_CERT_URL?.trim();
+    return env.AD507_PAGADITO_ENVIRONMENT==='production'&&wsk&&certificatePem&&certificateUrl
+      ? {wsk,certificatePem,certificateUrl}
+      : null;
+  })(),event=>createPagaditoCommercialSettlement(sql,id=>requestRepository.activatePaid(id)).recordStatus(event));
+  if(pagaditoWebhook)return pagaditoWebhook;
   const certificationRelay=await handlePagaditoCertificationRelay(req,sql,process.env);if(certificationRelay)return certificationRelay;
   const relayEnabled=pagaditoRelayEnabled(process.env)&&['direcciones.lat','direcciones507.com','www.direcciones.lat','www.direcciones507.com'].includes(url.hostname);
   const certificationStatusId=url.pathname.match(/^\/v1\/user\/pagadito\/sandbox\/requests\/([a-f0-9-]{36})\/status$/);

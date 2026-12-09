@@ -164,10 +164,20 @@ function renderCheckout(amount: number, nonce: string, title: string, images: st
   <label>Dirección de facturación <input name="line1" required></label><label>Teléfono <input name="phone" type="tel" required></label>
   ${images.length ? '<fieldset><legend>Publicidad</legend><label>Título <input name="title" maxlength="100" required></label><label>Texto <textarea name="text" maxlength="500" required></textarea></label><label>Enlace <input name="link" type="url" required></label><label>Imagen <select name="mediaId" required>'+images.map((id,index)=>'<option value="'+id+'">Imagen '+(index+1)+'</option>').join('')+'</select></label></fieldset>' : ''}
   <p><label><input name="consent" type="checkbox" required>Autorizo el cargo indicado mediante Pagadito.</label></p>
-  <button disabled>Pagar</button></form><p role="status" aria-live="polite"></p></main>
+  <button disabled>Pagar</button></form><button id="recover" type="button" hidden>Verificar activación</button><p role="status" aria-live="polite"></p></main>
   <script nonce="${nonce}">
   const form=document.querySelector('form'),button=form.querySelector('button'),status=document.querySelector('[role=status]');
-  let fingerprint='',busy=false;
+  let fingerprint='',busy=false,orderId='';
+  const recovery=document.getElementById('recover');
+  recovery.addEventListener('click',async()=>{
+    recovery.disabled=true;
+    try{
+      const response=await fetch('/panel/pagadito/comercial/'+encodeURIComponent(orderId)+'?mode=RECOVER',{method:'POST',headers:{'Content-Type':'application/json'}});
+      status.textContent=response.ok?'Pago confirmado.':'La activación sigue pendiente.';
+      if(response.ok)recovery.hidden=true;
+    }catch{status.textContent='No se pudo verificar la activación.';}
+    finally{recovery.disabled=false;}
+  });
   const frame=document.createElement('iframe');
   frame.sandbox='allow-scripts';frame.hidden=true;frame.title='Verificación de Pagadito';
   window.addEventListener('message',event=>{
@@ -184,6 +194,9 @@ function renderCheckout(amount: number, nonce: string, title: string, images: st
       const response=await fetch(location.pathname+location.search,{method:'POST',headers:{'Content-Type':'application/json'},
         body:JSON.stringify({...fields,consent:fields.consent==='on',fingerprint,amountCents:${amount}})});
       const result=await response.json();
+      if(location.pathname.includes('/comercial/')&&result.status==='PENDING'&&typeof result.orderId==='string'){
+        orderId=result.orderId;recovery.hidden=false;
+      }
       status.textContent=result.status==='PAID'?'Pago confirmado.':result.status==='REJECTED'?'Pago rechazado.':'Verifica el estado de la orden antes de intentar otro pago.';
     }catch{status.textContent='El resultado está pendiente de verificación.';}
   });

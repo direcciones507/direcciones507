@@ -6,9 +6,11 @@ export function pagaditoPaymentButton(id: 'pay-pagadito' | 'event-pagadito') {
 }
 
 export const pagaditoOptionStyles = `
-.pg-payment-option{width:100%;min-height:52px;display:flex;align-items:center;justify-content:center;gap:8px;margin:12px 0;padding:10px 12px;border:1px solid #cbd8e5;border-radius:12px;background:#fff;color:#173650;font:inherit;font-weight:650;text-align:center;cursor:pointer}
+.pg-payment-option{width:100%;min-height:52px;display:flex;align-items:center;justify-content:center;gap:8px;margin:12px 0;padding:10px 12px;border:1px solid #124790;border-radius:12px;background:#1558b5;color:#fff;font:inherit;font-weight:650;text-align:center;cursor:pointer;touch-action:manipulation;transition:background-color .15s,transform .15s}
 @media(max-width:460px){.pg-payment-option{font-size:.875rem;padding-inline:8px}}
-.pg-payment-option:hover{background:#f1f7fc;border-color:#6387a8}
+@media(hover:hover){.pg-payment-option:hover{background:#114891}}
+.pg-payment-option:active{background:#0e3973;transform:translateY(1px)}
+@media(prefers-reduced-motion:reduce){.pg-payment-option{transition:none}.pg-payment-option:active{transform:none}}
 .pg-payment-option:focus-visible{outline:3px solid #206fab;outline-offset:3px}
 .pg-card-brands{display:inline-flex;align-items:center;gap:5px;flex:none}
 .pg-card-brands>span{display:grid;place-items:center;background:#fff;border:1px solid #dbe4ed;border-radius:6px;height:32px;width:47px}

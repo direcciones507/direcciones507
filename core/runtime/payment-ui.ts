@@ -25,21 +25,150 @@ btn-yappy{display:block;width:100%;min-height:52px;margin:12px 0 18px}
 #message:not(:empty){margin:16px 0;padding:13px 15px;color:#153b65;background:#eaf3ff;border-left:4px solid #2371c2;border-radius:9px;line-height:1.5;overflow-wrap:anywhere}
 button{font:inherit;cursor:pointer;min-height:48px;padding:11px 17px;border:1px solid #afc7e4;border-radius:11px;background:#eaf3ff;color:#173a68;font-weight:750}
 button:hover{background:#dbeafe}
-.notice{font-size:14px;line-height:1.6;color:#52657b;padding-top:18px;margin:24px 0 0;border-top:1px solid #e2eaf3}
 .hidden{display:none!important}
 @media(max-width:600px){body{padding:12px}main{margin:14px auto;border-radius:19px;padding:22px 18px}h1{font-size:28px}#quote{padding:16px 17px}btn-yappy{margin-top:14px}.eyebrow{margin-top:24px!important}.back-link{font-size:14px}}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{scroll-behavior:auto!important;transition:none!important}}
-${pagaditoOptionStyles}</style><script type="module" src="${cdn}"></script></head><body><main><a class="back-link" href="/panel"><span class="arrow" aria-hidden="true">←</span><span>Volver a Mi cuenta</span></a><p class="eyebrow">Direcciones 507/LATAM · Panamá</p><h1>Pago de tu dirección</h1><p class="intro">${pagaditoCommercial?'Confirma los datos y elige cómo pagar.':'Confirma los datos antes de continuar con Yappy.'}</p><div id="modeField" class="hidden"><label for="purchaseMode">Modalidad de pago</label><select id="purchaseMode" style="display:block;width:100%;min-height:48px;font:inherit;padding:10px;border-radius:10px"><option value="ANNUAL">Pago anual completo</option><option value="INSTALLMENTS">Dos cuotas · vigencia anual</option></select></div><p id="quote">Consultando importe…</p><fieldset id="advertisingFields" class="hidden" style="border:1px solid #d2e3f5;border-radius:12px;padding:14px;margin:14px 0"><legend>Contenido publicitario · Revisión ADMIN</legend><label>Título<input id="adTitle" maxlength="100"></label><label>Descripción<textarea id="adText" maxlength="500" style="width:100%;min-height:90px;font:inherit"></textarea></label><label>Enlace HTTPS<input id="adLink" type="url" placeholder="https://"></label><label>Fotografía del Lugar<select id="adMedia" style="width:100%;min-height:44px;font:inherit"></select></label></fieldset><div id="checkout" class="hidden"><label for="alias">Celular registrado en Yappy</label><input id="alias" inputmode="numeric" maxlength="8" autocomplete="tel-national"><p class="hint">Escribe los ocho dígitos del celular asociado a tu cuenta Yappy.</p><label style="display:flex;gap:10px;align-items:flex-start;margin:16px 0"><input type="checkbox" id="purchaseTerms" style="width:22px;min-width:22px;min-height:22px"><span>Acepto las condiciones comerciales de esta compra, su importe y vigencia. Sin cobros automáticos.</span></label><nav style="font-size:14px">${legalLinks}</nav><btn-yappy theme="blue"></btn-yappy></div>${pagaditoSandbox?`<a class="back-link" style="display:flex;justify-content:center;margin:12px 0;min-height:52px" href="/panel/pagadito/sandbox/${id}">Pagar con Pagadito (Prueba)</a><p style="font-size:13px;color:#52657b">Sandbox: no se realizan cobros reales.</p>`:""}${pagaditoCommercial?pagaditoPaymentButton('pay-pagadito')+pagaditoCertifiedBadge('m'):''}<p id="message" role="status" aria-live="polite"></p><button type="button" id="refresh" class="hidden">Consultar estado del pago</button><p class="notice">Activación tras confirmación auténtica del proveedor, salvo revisión de seguridad. Sin cobros automáticos. PayPal: pendiente de disponibilidad.</p></main><script>
-const addressId='${id}',q=document.getElementById('quote'),m=document.getElementById('message'),checkout=document.getElementById('checkout'),refresh=document.getElementById('refresh');let orderId=new URL(location.href).searchParams.get('order'),key=crypto.randomUUID(),busy=false,quoteVersion=0,retryReady=false,pollTimer=null;
-const aliasInput=document.getElementById('alias');try{aliasInput.value=sessionStorage.getItem('ad507YappyAlias:'+addressId)||'';}catch{}aliasInput.oninput=()=>{try{sessionStorage.setItem('ad507YappyAlias:'+addressId,aliasInput.value);}catch{}};
-const advertising=new URL(location.href).searchParams.get('advertising')==='1';
-const renewal=new URL(location.href).searchParams.get('renewal')==='1',second=new URL(location.href).searchParams.get('installment')==='2',paymentAction=advertising?'advertising':second?'installment':renewal?'renewal':'payment';
-const modeSelect=document.getElementById('purchaseMode');if(advertising){modeSelect.replaceChildren();for(const [value,label]of [['PLACE_AD_30','30 días · $14.99'],['PLACE_AD_365','365 días · $161.89']]){const option=document.createElement('option');option.value=value;option.textContent=label;modeSelect.append(option);}document.getElementById('modeField').classList.remove('hidden');}
-const pagadito=document.getElementById('pay-pagadito');if(pagadito)pagadito.onclick=()=>{const mode=advertising?modeSelect.value:second?'SECOND_INSTALLMENT':renewal?'RENEWAL':modeSelect.value;location.assign('/panel/pagadito/comercial/'+addressId+'?mode='+encodeURIComponent(mode));};
-modeSelect.onchange=()=>{document.getElementById('purchaseTerms').checked=false;if(!orderId&&!busy)init();};
-async function state(){if(!orderId)return;refresh.classList.remove('hidden');const r=await fetch('/v1/user/payments/'+orderId,{cache:'no-store',credentials:'same-origin'});const v=await r.json();if(!r.ok){checkout.classList.add('hidden');m.textContent='No se pudo consultar el pago.';return false}m.textContent=advertising&&v.payment.status==='PAID'?'Pago confirmado. Publicidad pendiente de revisión ADMIN.':{PENDING:'Pago pendiente de confirmación.',PAID:'Pago confirmado. Estamos activando tu dirección automáticamente. Consulta Mi cuenta para ver el enlace público.',FAILED:'Pago no completado.',CANCELLED:'Pago cancelado.',REFUNDED:'Pago reembolsado.'}[v.payment.status]||'Consulta con Direcciones507.';checkout.classList.add('hidden');retryReady=paymentAction==='payment'&&v.payment.retryAllowed===true;if(retryReady)m.textContent='El intento anterior terminó sin pago. Puedes reintentar con Yappy.';clearTimeout(pollTimer);if(v.payment.status==='PENDING')pollTimer=setTimeout(reconcile,10000);return retryReady;}
-async function reconcile(){if(busy)return;try{if(await state())await init();}catch{m.textContent='No se pudo consultar el pago. Intenta consultar su estado nuevamente.';}}
-async function init(){const version=++quoteVersion;checkout.classList.add('hidden');try{const r=await fetch('/v1/user/requests/'+addressId+'/'+paymentAction+'?mode='+modeSelect.value,{cache:'no-store',credentials:'same-origin'});const v=await r.json();if(version!==quoteVersion)return;if(!r.ok)throw Error(v.error);const acceptedMode=v.quote.mode||modeSelect.value,acceptedAmount=v.quote.amountCents;q.textContent=(second?'Segunda cuota: $':renewal?'Renovación anual manual: $':v.quote.mode==='INSTALLMENTS'?'Primera cuota: $':'Pago anual: $')+(v.quote.amountCents/100).toFixed(2)+' USD · '+(v.quote.installments===2?'2 cuotas, total $'+(v.quote.totalCents/100).toFixed(2)+' · ':'')+'Vigencia 12 meses · Sin cobro automático';if(v.quote.mode==='INSTALLMENTS'&&v.quote.secondDueDays)q.textContent+=' · Primera cuota al entregar y activar la dirección. Segunda cuota a los '+v.quote.secondDueDays+' días de la activación.';if(second&&v.quote.secondDueAt)q.textContent+=' · Vencimiento: '+new Intl.DateTimeFormat('es-PA',{dateStyle:'long',timeZone:'America/Panama'}).format(new Date(v.quote.secondDueAt));if(!second&&!renewal&&!v.quote.orderId&&v.quote.plan!=='RESIDENTIAL'&&v.quote.modalitiesEnabled){document.getElementById('modeField').classList.remove('hidden');}else document.getElementById('modeField').classList.add('hidden');if(advertising){q.textContent='Publicidad de Lugar · '+v.quote.durationDays+' días · $'+(v.quote.amountCents/100).toFixed(2)+' USD · Pago único';document.getElementById('modeField').classList.remove('hidden');document.getElementById('advertisingFields').classList.remove('hidden');const images=document.getElementById('adMedia');if(!images.options.length)for(const [i,image]of v.quote.images.entries()){const option=document.createElement('option');option.value=image.id;option.textContent='Fotografía '+(i+1);images.append(option);}if(!v.quote.paymentAvailable){m.textContent='Modalidades preparadas. El pago de publicidad está pendiente de habilitación de la pasarela; no se generará ningún cobro.';checkout.classList.add('hidden');return;}}if(!advertising&&v.quote.paymentAvailable===false){m.textContent='Residencial: tarifa anual US$14.99. Las nuevas contrataciones permanecen deshabilitadas; no se generará ningún cobro.';checkout.classList.add('hidden');return;}if(v.quote.amountCents===0){m.textContent='Este plan no requiere pago.';return}if(!orderId&&v.quote.orderId)orderId=v.quote.orderId;if(orderId&&!await state())return;checkout.classList.remove('hidden');if(retryReady){const previous=document.querySelector('btn-yappy');previous.replaceWith(previous.cloneNode(false));key=crypto.randomUUID();retryReady=false;}const button=document.querySelector('btn-yappy');if(button._checkoutHandler)button.removeEventListener('eventClick',button._checkoutHandler);button._checkoutHandler=async()=>{if(busy||version!==quoteVersion)return;if(!document.getElementById('purchaseTerms').checked){m.textContent='Revisa y acepta las condiciones antes de pagar.';return;}const alias=document.getElementById('alias').value.trim();if(!/^6[0-9]{7}$/.test(alias)){m.textContent='Introduce tu celular de ocho dígitos.';return}busy=true;modeSelect.disabled=true;try{if(orderId&&!await state())return;checkout.classList.remove('hidden');const r=await fetch('/v1/user/requests/'+addressId+'/'+paymentAction,{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json','idempotency-key':key},body:JSON.stringify({alias,mode:acceptedMode,legalAcceptance:{accepted:true,version:'${LEGAL_VERSION}'},...(advertising?{advertising:{title:document.getElementById('adTitle').value,text:document.getElementById('adText').value,link:document.getElementById('adLink').value,mediaId:document.getElementById('adMedia').value}}:{})})});const v=await r.json();if(v.orderId){orderId=v.orderId;const u=new URL(location.href);u.searchParams.set('order',orderId);history.replaceState(null,'',u);refresh.classList.remove('hidden');}if(!r.ok||v.amountCents!==acceptedAmount)throw Error(v.error);button.eventPayment(v.button);m.textContent='Confirma el pago en Yappy.';clearTimeout(pollTimer);pollTimer=setTimeout(reconcile,10000);}catch(error){if(error.message==='PAYMENT_SECURITY_REVIEW_REQUIRED'){checkout.classList.add('hidden');m.textContent='Tu dirección requiere una revisión antes de habilitar el pago. Consulta el estado en Mi cuenta.';return;}if(orderId){checkout.classList.add('hidden');pollTimer=setTimeout(reconcile,1000);}m.textContent='No se pudo iniciar o confirmar el pago. Consulta su estado antes de reintentarlo.';}finally{busy=false;modeSelect.disabled=!!orderId}};button.addEventListener('eventClick',button._checkoutHandler);button.addEventListener('eventSuccess',reconcile);button.addEventListener('eventError',reconcile);}catch(error){if(version!==quoteVersion)return;q.textContent=error.message==='PAYMENT_SECURITY_REVIEW_REQUIRED'?'Tu dirección requiere una revisión antes de habilitar el pago. Consulta el estado en Mi cuenta.':'El pago no está disponible. Vuelve a tu panel.';}}
-refresh.onclick=reconcile;window.addEventListener('focus',()=>{if(orderId)reconcile();});document.addEventListener('visibilitychange',()=>{if(!document.hidden&&orderId)reconcile();});init();
+${pagaditoOptionStyles}</style><script type="module" src="${cdn}"></script></head><body><main><a class="back-link" href="/panel"><span class="arrow" aria-hidden="true">←</span><span>Volver a Mi cuenta</span></a><p class="eyebrow">Direcciones 507/LATAM · Panamá</p><h1>Pago de tu dirección</h1><p class="intro">${pagaditoCommercial?'Confirma los datos y elige cómo pagar.':'Confirma los datos antes de continuar con Yappy.'}</p><div id="modeField" class="hidden"><label for="purchaseMode">Modalidad de pago</label><select id="purchaseMode" style="display:block;width:100%;min-height:48px;font:inherit;padding:10px;border-radius:10px"><option value="ANNUAL">Pago anual completo</option><option value="INSTALLMENTS">Dos cuotas · vigencia anual</option></select></div><p id="quote">Consultando importe…</p><fieldset id="advertisingFields" class="hidden" style="border:1px solid #d2e3f5;border-radius:12px;padding:14px;margin:14px 0"><legend>Contenido publicitario</legend><label>Título<input id="adTitle" maxlength="100"></label><label>Descripción<textarea id="adText" maxlength="500" style="width:100%;min-height:90px;font:inherit"></textarea></label><label>Enlace HTTPS<input id="adLink" type="url" placeholder="https://"></label><label>Fotografía del Lugar<select id="adMedia" style="width:100%;min-height:44px;font:inherit"></select></label></fieldset><div id="checkout" class="hidden"><label for="alias">Celular registrado en Yappy</label><input id="alias" inputmode="numeric" maxlength="8" autocomplete="tel-national"><p class="hint">Escribe los ocho dígitos del celular asociado a tu cuenta Yappy.</p><label style="display:flex;gap:10px;align-items:flex-start;margin:16px 0"><input type="checkbox" id="purchaseTerms" style="width:22px;min-width:22px;min-height:22px"><span>Acepto las condiciones comerciales de esta compra, su importe y vigencia. Sin cobros automáticos.</span></label><nav style="font-size:14px">${legalLinks}</nav><btn-yappy theme="blue"></btn-yappy></div>${pagaditoSandbox?`<a class="back-link" style="display:flex;justify-content:center;margin:12px 0;min-height:52px" href="/panel/pagadito/sandbox/${id}">Pagar con Pagadito (Prueba)</a><p style="font-size:13px;color:#52657b">Sandbox: no se realizan cobros reales.</p>`:""}${pagaditoCommercial?'<div id="cardMethod" class="hidden">'+pagaditoPaymentButton('pay-pagadito')+pagaditoCertifiedBadge('m')+'</div>':''}<p id="message" role="status" aria-live="polite"></p><button type="button" id="refresh" class="hidden">Actualizar confirmación</button></main><script>
+const $=id=>document.getElementById(id);
+const addressId='${id}',q=$('quote'),m=$('message'),checkout=$('checkout'),refresh=$('refresh'),cardMethod=$('cardMethod');
+const params=new URL(location.href).searchParams;
+const advertising=params.get('advertising')==='1',renewal=params.get('renewal')==='1',second=params.get('installment')==='2';
+const paymentAction=advertising?'advertising':second?'installment':renewal?'renewal':'payment';
+const modeSelect=$('purchaseMode'),terms=$('purchaseTerms'),aliasInput=$('alias'),adFields=$('advertisingFields');
+const quoteUrl='/v1/user/requests/'+addressId+'/'+paymentAction;
+let orderId=params.get('order'),key=crypto.randomUUID(),busy=false,blocked=!!orderId,quoteVersion=0,retryReady=false,pollTimer=null,polls=0,currentQuote=null;
+const setMethods=visible=>{
+ checkout.classList.toggle('hidden',!visible||currentQuote?.paymentAvailable===false);
+ cardMethod?.classList.toggle('hidden',!visible||retryReady||currentQuote?.cardAvailable===false);
+};
+try{aliasInput.value=sessionStorage.getItem('ad507YappyAlias:'+addressId)||'';}catch{}
+aliasInput.oninput=()=>{try{sessionStorage.setItem('ad507YappyAlias:'+addressId,aliasInput.value);}catch{}};
+if(advertising){
+ modeSelect.replaceChildren(...[['PLACE_AD_30','30 días · $14.99'],['PLACE_AD_365','365 días · $161.89']].map(([value,label])=>new Option(label,value)));
+}
+const mode=()=>advertising?modeSelect.value:second?'SECOND_INSTALLMENT':renewal?'RENEWAL':currentQuote?.mode||modeSelect.value;
+const pagadito=$('pay-pagadito');
+if(pagadito)pagadito.onclick=()=>{if(!busy&&!blocked&&currentQuote)location.assign('/panel/pagadito/comercial/'+addressId+'?mode='+encodeURIComponent(mode()));};
+const json=async(url,options)=>{const r=await fetch(url,{credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(25000),...options});return {r,v:await r.json()};};
+const waitForPayment=()=>{
+ clearTimeout(pollTimer);
+ if(polls++<12)pollTimer=setTimeout(reconcile,5000);
+};
+function showConfirmation(payment){
+ m.textContent=advertising?'Pago confirmado. Revisaremos tu publicidad antes de publicarla.':'Pago confirmado.';
+ if(!advertising){
+  const link=document.createElement('a');
+  link.href=payment.publicUrl||'/panel';
+  link.textContent=payment.publicUrl?' Abrir dirección':' Volver a Mi cuenta';
+  m.append(link);
+ }
+}
+async function state(){
+ if(!orderId)return false;
+ const {r,v}=await json('/v1/user/payments/'+orderId);
+ if(!r.ok)throw Error();
+ const payment=v.payment;
+ blocked=true;
+ const retry=paymentAction==='payment'&&payment.retryAllowed===true;
+ if(retry&&!retryReady)key=crypto.randomUUID();
+ retryReady=retry;
+ setMethods(false);adFields.classList.add('hidden');modeSelect.disabled=true;clearTimeout(pollTimer);
+ refresh.classList.toggle('hidden',payment.status!=='PENDING');
+ if(payment.status==='PAID'){
+  showConfirmation(payment);
+  if(payment.activationPending)waitForPayment();
+ }else if(retryReady){
+  blocked=false;m.textContent='El intento anterior terminó sin pago. Puedes volver a intentar con Yappy.';
+ }else if(payment.status==='PENDING'){
+  m.textContent='Pago pendiente de confirmación. Espera antes de volver a pagar.';
+  waitForPayment();
+ }else m.textContent='El pago no se completó. Si necesitas ayuda, consulta Mi cuenta.';
+ return retryReady;
+}
+async function reconcile(){
+ if(busy)return;
+ try{
+  if(await state()){
+   if(!currentQuote)await init();
+   else{resetYappy();setMethods(true);cardMethod?.classList.add('hidden');}
+  }
+ }catch{setMethods(false);m.textContent='Aún estamos verificando el pago. Puedes volver a Mi cuenta mientras tanto.';refresh.classList.remove('hidden');waitForPayment();}
+}
+function bindYappy(button){
+ const reset=()=>{if(button.isConnected)resetYappy();};
+ button.addEventListener('eventClick',async()=>{
+  if(busy)return;
+  if(blocked||!currentQuote){if(orderId)await reconcile();else reset();return;}
+  if(!terms.checked){m.textContent='Revisa y acepta las condiciones antes de pagar.';reset();terms.focus();return;}
+  const alias=aliasInput.value.trim();
+  if(!/^6[0-9]{7}$/.test(alias)){m.textContent='Introduce tu celular de ocho dígitos.';reset();aliasInput.focus();return;}
+  if(typeof button.eventPayment!=='function'){m.textContent='Yappy aún no está disponible. Intenta nuevamente.';reset();return;}
+  busy=true;modeSelect.disabled=true;polls=0;
+  try{
+   if(orderId&&!await state())return;
+   setMethods(true);cardMethod?.classList.add('hidden');
+   const ad=advertising?{title:$('adTitle').value.trim(),text:$('adText').value.trim(),mediaId:$('adMedia').value,link:$('adLink').value.trim()}:null;
+   if(ad&&(!ad.title||!ad.text||!ad.mediaId||!ad.link.startsWith('https://'))){
+    m.textContent='Completa el contenido, el enlace HTTPS y la foto de la publicidad.';reset();return;
+   }
+   m.textContent='Preparando tu pago…';
+   const {r,v}=await json(quoteUrl,{method:'POST',headers:{'content-type':'application/json','idempotency-key':key},
+    body:JSON.stringify({alias,mode:mode()==='SECOND_INSTALLMENT'||mode()==='RENEWAL'?'ANNUAL':mode(),legalAcceptance:{accepted:true,version:'${LEGAL_VERSION}'},...(advertising?{advertising:ad}:{})})});
+   if(v.orderId){
+    orderId=v.orderId;const url=new URL(location.href);url.searchParams.set('order',orderId);history.replaceState(null,'',url);
+   }
+   if(!r.ok&&!v.orderId&&r.status===400){
+    m.textContent='Revisa los datos de pago e intenta nuevamente.';reset();setMethods(true);return;
+   }
+   if(!r.ok||v.amountCents!==currentQuote.amountCents||!v.button)throw Error(v.error);
+   retryReady=false;blocked=true;
+   button.eventPayment(v.button);
+   m.textContent='Confirma el pago en Yappy.';
+   refresh.classList.remove('hidden');
+   waitForPayment();
+  }catch(error){
+   blocked=true;setMethods(false);reset();
+   m.textContent=error.message==='PAYMENT_SECURITY_REVIEW_REQUIRED'?'Tu dirección necesita una revisión antes de pagar. Consulta Mi cuenta.':'Estamos verificando si tu pago se inició. Espera antes de volver a pagar.';
+   if(orderId){refresh.classList.remove('hidden');waitForPayment();}
+  }finally{busy=false;modeSelect.disabled=blocked||!!orderId;}
+ });
+ for(const type of ['eventSuccess','eventError','eventClose'])button.addEventListener(type,reconcile);
+}
+function resetYappy(){const button=checkout.querySelector('btn-yappy'),replacement=button.cloneNode(false);button.replaceWith(replacement);bindYappy(replacement);}
+bindYappy(checkout.querySelector('btn-yappy'));
+modeSelect.onchange=()=>{terms.checked=false;if(!orderId&&!busy&&!blocked)init();};
+async function init(){
+ const version=++quoteVersion;currentQuote=null;setMethods(false);
+ try{
+  const {r,v}=await json(quoteUrl+'?mode='+encodeURIComponent(modeSelect.value));
+  if(version!==quoteVersion)return;
+  if(!r.ok){
+   if(orderId){await reconcile();return;}
+   throw Error();
+  }
+  currentQuote=v.quote;
+  const amount=(currentQuote.amountCents/100).toFixed(2);
+  q.textContent=(second?'Segunda cuota: $':renewal?'Renovación anual manual: $':currentQuote.mode==='INSTALLMENTS'?'Primera cuota: $':'Pago anual: $')+amount+' USD · '+(currentQuote.installments===2?'2 cuotas, total $'+(currentQuote.totalCents/100).toFixed(2)+' · ':'')+'Vigencia 12 meses · Sin cobro automático';
+  if(currentQuote.mode==='INSTALLMENTS'&&currentQuote.secondDueDays)q.textContent+=' · Segunda cuota a los '+currentQuote.secondDueDays+' días de la activación.';
+  if(second&&currentQuote.secondDueAt)q.textContent+=' · Vencimiento: '+new Intl.DateTimeFormat('es-PA',{dateStyle:'long',timeZone:'America/Panama'}).format(new Date(currentQuote.secondDueAt));
+  $('modeField').classList.toggle('hidden',!(advertising||!second&&!renewal&&!currentQuote.orderId&&currentQuote.plan!=='RESIDENTIAL'&&currentQuote.modalitiesEnabled));
+  if(advertising){
+   q.textContent='Publicidad de Lugar · '+currentQuote.durationDays+' días · $'+amount+' USD · Pago único';
+   adFields.classList.remove('hidden');
+   if(!$('adMedia').options.length)for(const [i,image] of currentQuote.images.entries())$('adMedia').add(new Option('Fotografía '+(i+1),image.id));
+  }
+  orderId=orderId||currentQuote.orderId;
+  if(orderId&&!await state())return;
+  if(currentQuote.amountCents===0){m.textContent='Este plan no requiere pago.';return;}
+  if(currentQuote.plan==='RESIDENTIAL'&&currentQuote.paymentAvailable===false){m.textContent='Residencial: tarifa anual US$14.99. Las nuevas contrataciones permanecen deshabilitadas; no se generará ningún cobro.';return;}
+  if(currentQuote.paymentAvailable===false&&(!cardMethod||currentQuote.cardAvailable===false)){m.textContent='El pago aún no está disponible para este producto.';return;}
+  setMethods(true);
+  if(retryReady)cardMethod?.classList.add('hidden');
+ }catch{if(version===quoteVersion){setMethods(false);q.textContent='No se pudo consultar el importe. Vuelve a tu panel.';}}
+}
+refresh.onclick=reconcile;
+window.addEventListener('focus',()=>{if(orderId)reconcile();});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&orderId)reconcile();});
+init();
 </script></body></html>`;
 }

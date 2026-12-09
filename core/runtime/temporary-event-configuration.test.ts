@@ -13,8 +13,8 @@ test('missing or malformed event callback safely disables payment without crashi
  expect(temporaryYappyConfiguration({...env,AD507_YAPPY_SECRET:''})).toBeNull();
 });
 
-test('one-event trial does not enable general payments and requires its explicit scope',()=>{
+test('temporary event payments do not depend on the retired trial ID',()=>{
  const isolated={...env,AD507_COMMERCIAL_WORKFLOW_ENABLED:'false',AD507_YAPPY_PAYMENTS_ENABLED:'false'};
  expect(yappyPaymentsEnabled(isolated)).toBe(false);expect(temporaryYappyConfiguration(isolated)).not.toBeNull();
- for(const id of ['', 'bad-id'])expect(temporaryYappyConfiguration({...isolated,AD507_TEMPORARY_YAPPY_EVENT_ID:id})).toBeNull();
+ for(const id of [undefined, '', 'bad-id'])expect(temporaryYappyConfiguration({...isolated,AD507_TEMPORARY_YAPPY_EVENT_ID:id})).not.toBeNull();
 });

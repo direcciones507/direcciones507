@@ -44,7 +44,7 @@ body{margin:0;background:#eef3fa;color:#152c4a;font:16px/1.55 system-ui,-apple-s
 #temporary-event-error:not(:empty){padding:12px 16px;background:#edf5ff;border-left:4px solid #1760ce;border-radius:10px}
 #event-drafts a,.temporary-event-form a{overflow-wrap:anywhere}
 #event-after-save{background:#fff;border:1px solid #e0e8f3;border-radius:20px;padding:18px;margin-top:12px;display:grid;gap:10px}#event-after-save>*{margin:0}#event-after-save .event-link,#event-after-save button{width:100%;margin:0}#event-after-save label{margin:0}#event-after-save label input[type=tel]{margin-top:6px}
-#event-after-save[hidden]{display:none}
+#event-after-save[hidden],#event-after-save [hidden]{display:none!important}
 .temporary-event-form #event-live-preview{display:block;width:100%;height:560px;border:1px solid #a9b8cb;border-radius:18px;margin-top:14px}
 .event-palette-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .temporary-event-form .event-palette-option{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:4px 8px;border:1px solid #b9c9de;border-radius:12px;padding:10px;cursor:pointer;line-height:1.25}
@@ -121,7 +121,7 @@ ${pagaditoOptionStyles}
  <p id="temporary-event-error" role="alert" aria-live="polite"></p>
  <label>Duración de la dirección temporal <select name="durationDays" required><option value="">Selecciona duración</option>${Array.from({length:60},(_,i)=>`<option value="${i+1}">${i+1} ${i===0?"día":"días"}</option>`).join("")}</select></label>
  <button type="submit">Guardar borrador</button>
- </form><section id="event-after-save" hidden><a id="event-preview-link" target="_blank" rel="noopener" class="event-link">Ver vista previa privada</a>${adminExempt?'<p>Revisa y publica gratuitamente tu dirección temporal o de cortesía.</p><label class="event-review-check"><input id="event-reviewed" type="checkbox"> He revisado la vista previa</label><p id="event-quote" role="status">Publicación administrativa gratuita</p><button id="event-publish" type="button">Publicar gratuitamente</button>':`<p>Revisa la vista previa antes de pagar.</p><p id="event-quote" role="status"></p><label class="event-review-check"><input id="event-reviewed" type="checkbox"> He revisado la vista previa</label><label>Celular Yappy<input id="event-alias" type="tel" inputmode="numeric" maxlength="8"></label><div id="event-pay-container">${paymentsEnabled?'<btn-yappy theme="blue"></btn-yappy>':'<p>Cobros desactivados. Puedes guardar y revisar tu borrador.</p>'}</div>`}${certificationHtml}${pagaditoEnabled&&!adminExempt?pagaditoPaymentButton('event-pagadito')+pagaditoCertifiedBadge('m'):''}<button id="event-state" type="button">Consultar estado</button><p id="event-payment-message" role="status"></p></section></section>`;
+ </form><section id="event-after-save" hidden><a id="event-preview-link" target="_blank" rel="noopener" class="event-link">Ver vista previa privada</a>${adminExempt?'<p>Revisa y publica gratuitamente tu dirección temporal o de cortesía.</p><label class="event-review-check"><input id="event-reviewed" type="checkbox"> He revisado la vista previa</label><p id="event-quote" role="status">Publicación administrativa gratuita</p><button id="event-publish" type="button">Publicar gratuitamente</button>':`<p>Revisa la vista previa antes de pagar.</p><p id="event-quote" role="status"></p><label class="event-review-check"><input id="event-reviewed" type="checkbox"> He revisado la vista previa</label><div id="event-pay-container">${paymentsEnabled?'<label>Celular Yappy<input id="event-alias" type="tel" inputmode="numeric" maxlength="8"></label><btn-yappy theme="blue"></btn-yappy>':''}</div>`}${certificationHtml}${pagaditoEnabled&&!adminExempt?pagaditoPaymentButton('event-pagadito')+pagaditoCertifiedBadge('m'):''}<p id="event-payment-message" role="status"></p></section></section>`;
 }
 /** Bind only on authenticated pages; server must independently validate and check session + CSRF. */
 export const temporaryEventDraftClientScript=`${locationPickerScript}
@@ -129,9 +129,9 @@ export const temporaryEventDraftClientScript=`${locationPickerScript}
  const form=document.getElementById('temporary-event-draft');if(!form)return;
  const adminExempt=form.dataset.adminExempt==='true';
  const error=document.getElementById('temporary-event-error');let eventId=new URL(location.href).searchParams.get('draft');
- fetch('/v1/user/temporary-events',{cache:'no-store'}).then(r=>r.json()).then(data=>{const list=document.getElementById('event-drafts');for(const e of data.events||[]){const a=document.createElement('a');a.href='/panel/evento/nuevo?draft='+encodeURIComponent(e.id);a.textContent=e.title+' · '+(adminExempt&&e.status==='AWAITING_PAYMENT'?'Borrador':e.status);const p=document.createElement('p');p.append(a);list.append(p)}}).catch(()=>{});
+ fetch('/v1/user/temporary-events',{cache:'no-store'}).then(r=>r.json()).then(data=>{const list=document.getElementById('event-drafts');for(const e of data.events||[]){const a=document.createElement('a');a.href='/panel/evento/nuevo?draft='+encodeURIComponent(e.id);a.textContent=e.title+' · '+({DRAFT:'Borrador',AWAITING_PAYMENT:'Pago en revisión',ACTIVE:'Publicada',EXPIRED:'Finalizada',CANCELLED:'Cancelada'}[e.status]||'');const p=document.createElement('p');p.append(a);list.append(p)}}).catch(()=>{});
  const ajax={'Content-Type':'application/json','X-Requested-With':'XMLHttpRequest'};
- const state=async()=>{if(!eventId)return;const r=await fetch('/v1/user/temporary-events/'+eventId,{cache:'no-store'});const data=await r.json();if(!r.ok)throw Error('No se pudo recuperar el borrador');return {...data.event,quote:data.quote,photoSlots:data.photoSlots||[]}};
+ const state=async()=>{if(!eventId)return;const r=await fetch('/v1/user/temporary-events/'+eventId,{cache:'no-store'});const data=await r.json();if(!r.ok)throw Error('No se pudo recuperar el borrador');return {...data.event,quote:data.quote,paymentStatus:data.paymentStatus,photoSlots:data.photoSlots||[]}};
  const livePreview=document.getElementById('event-live-preview');
  const paletteNames=${JSON.stringify(Object.fromEntries(Object.entries(temporaryEventPalettes).map(([id,palette])=>[id,palette.name])))};
  let savedPhotoSlots=[];
@@ -195,8 +195,42 @@ export const temporaryEventDraftClientScript=`${locationPickerScript}
  duration.addEventListener('change',()=>{const a=form.elements.startsOn.value,n=Number(duration.value);if(!a){error.textContent='Selecciona primero la fecha inicial.';duration.value='';return;}if(!Number.isInteger(n)||n<1||n>60)return;const d=new Date(Date.parse(a+'T00:00:00Z')+(n-1)*86400000);form.elements.endsOn.value=d.toISOString().slice(0,10);error.textContent='';form.elements.endsOn.dispatchEvent(new Event('input',{bubbles:true}));updateQuote();});
  form.elements.startsOn.addEventListener('change',()=>{if(duration.value){const n=Number(duration.value),a=form.elements.startsOn.value;if(a){form.elements.endsOn.value=new Date(Date.parse(a+'T00:00:00Z')+(n-1)*86400000).toISOString().slice(0,10);}}syncDuration();updateQuote();});form.elements.endsOn.addEventListener('change',()=>{syncDuration();updateQuote();});
  let quoteReady=false,dirty=false;form.addEventListener('input',()=>{dirty=true;quoteReady=false;document.getElementById('event-reviewed').checked=false});
- const after=()=>{dirty=false;updateQuote();quoteReady=false;state().then(e=>{if(dirty)return;if(adminExempt){document.getElementById('event-quote').textContent='Publicación administrativa gratuita';quoteReady=true;return;}const q=e.quote;if(!q)throw Error('No se pudo verificar la cotización');document.getElementById('event-quote').textContent=q.days+' días · '+q.currency+' '+(q.amountCents/100).toFixed(2);quoteReady=true;}).catch(e=>error.textContent=e.message);document.getElementById('event-after-save').hidden=false;document.getElementById('event-preview-link').href='/v1/user/temporary-events/'+eventId+'/preview'};
- document.getElementById('event-state').onclick=async()=>{try{const e=await state();const m=document.getElementById('event-payment-message');m.textContent=e.status==='ACTIVE'?(adminExempt?'Dirección publicada gratuitamente.':'Pago confirmado. Dirección publicada.'):e.status==='EXPIRED'?'Evento finalizado.':'Estado: '+(adminExempt&&e.status==='AWAITING_PAYMENT'?'Borrador':e.status);if(e.status==='ACTIVE'){const a=document.createElement('a');a.href='/evento/'+e.slug;a.textContent=' Abrir evento';m.append(a)}}catch(e){error.textContent=e.message}};
+ const paymentMessage=document.getElementById('event-payment-message');
+ const setMethodsVisible=visible=>{
+  for(const el of document.querySelectorAll('#event-pay-container,#event-pagadito,#event-after-save>.pg-certified-badge,#event-after-save .event-review-check,#event-publish'))el.hidden=!visible;
+ };
+ let pollTimer,checks=0,paymentUncertain=false;
+ const renderPaymentState=e=>{
+  clearTimeout(pollTimer);
+  const stillDraft=e.status==='DRAFT'&&!e.payment_order_id;
+  setMethodsVisible(stillDraft&&!paymentUncertain);
+  if(e.status==='ACTIVE'||(e.status==='EXPIRED'&&e.paymentStatus==='PAID')){
+   paymentMessage.textContent=adminExempt?'Dirección publicada gratuitamente.':'Pago confirmado.';
+   if(e.status==='ACTIVE'){
+    const link=document.createElement('a');link.href='/evento/'+encodeURIComponent(e.slug);link.textContent=' Abrir dirección';paymentMessage.append(link);
+   }else paymentMessage.append(' El evento ya finalizó.');
+  }else if(!stillDraft&&!adminExempt){
+   paymentMessage.textContent=['FAILED','CANCELLED'].includes(e.paymentStatus)
+    ?'El pago no se completó. Comunícate con soporte antes de volver a pagar.'
+    :'Estamos verificando tu pago. Puedes regresar a esta página para ver la confirmación.';
+   if(e.status==='AWAITING_PAYMENT'&&!['FAILED','CANCELLED'].includes(e.paymentStatus))schedulePaymentCheck();
+  }
+ };
+ const reconcilePayment=async()=>{try{const e=await state();if(e)renderPaymentState(e);}catch{schedulePaymentCheck();}};
+ const schedulePaymentCheck=()=>{clearTimeout(pollTimer);if(checks++<12)pollTimer=setTimeout(reconcilePayment,5000);};
+ const after=()=>{
+  dirty=false;updateQuote();quoteReady=false;checks=0;
+  state().then(e=>{
+   if(dirty)return;
+   const q=e.quote;
+   if(adminExempt)document.getElementById('event-quote').textContent='Publicación administrativa gratuita';
+   else if(q)document.getElementById('event-quote').textContent=q.days+' días · '+q.currency+' '+(q.amountCents/100).toFixed(2);
+   quoteReady=!!(adminExempt||q);
+   renderPaymentState(e);
+  }).catch(e=>error.textContent=e.message);
+  document.getElementById('event-after-save').hidden=false;
+  document.getElementById('event-preview-link').href='/v1/user/temporary-events/'+eventId+'/preview';
+ };
  if(eventId)state().then(e=>{
   const section=document.getElementById('event-reschedule');
   if(section&&['ACTIVE','EXPIRED'].includes(e.status)&&e.admin_published_at&&!e.payment_order_id){
@@ -228,9 +262,41 @@ export const temporaryEventDraftClientScript=`${locationPickerScript}
    }
   }
   updatePreview();updatePreviewPhoto();if(adminExempt&&e.status==='ACTIVE')for(const key of ['startsOn','endsOn','timezone'])form.elements[key].readOnly=true;syncDuration();after()}).catch(e=>error.textContent=e.message);
- const publish=document.getElementById('event-publish');if(publish)publish.onclick=async()=>{if(dirty||!eventId||!document.getElementById('event-reviewed').checked){error.textContent='Guarda y revisa la vista previa antes de publicar.';return;}publish.disabled=true;try{const response=await fetch('/v1/user/temporary-events/'+eventId+'/publish',{method:'POST',headers:ajax,body:'{}'});const result=await response.json();if(!response.ok)throw Error(result.error);document.getElementById('event-state').click();}catch(e){error.textContent=e.message;}finally{publish.disabled=false;}};
- const pagadito=document.getElementById('event-pagadito');if(pagadito)pagadito.onclick=()=>{if(!quoteReady||dirty||!eventId||!document.getElementById('event-reviewed').checked){error.textContent='Guarda y revisa la vista previa antes de pagar.';return}location.assign('/panel/pagadito/temporal/'+encodeURIComponent(eventId));};
- const pay=document.querySelector('btn-yappy');if(pay)pay.addEventListener('eventClick',async()=>{if(!quoteReady||dirty||!eventId||!document.getElementById('event-reviewed').checked){error.textContent='Guarda y revisa la vista previa antes de pagar.';return}try{const r=await fetch('/v1/user/temporary-events/'+eventId+'/payment',{method:'POST',headers:ajax,body:JSON.stringify({alias:document.getElementById('event-alias').value})});const v=await r.json();if(!r.ok)throw Error(v.error);pay.eventPayment({transactionId:v.transactionId,token:v.token,documentName:v.documentName});document.getElementById('event-payment-message').textContent='Confirma en Yappy y consulta el estado.'}catch(e){error.textContent='No se pudo iniciar el pago: '+e.message}});
+ const publish=document.getElementById('event-publish');if(publish)publish.onclick=async()=>{if(dirty||!eventId||!document.getElementById('event-reviewed').checked){error.textContent='Guarda y revisa la vista previa antes de publicar.';return;}publish.disabled=true;try{const response=await fetch('/v1/user/temporary-events/'+eventId+'/publish',{method:'POST',headers:ajax,body:'{}'});const result=await response.json();if(!response.ok)throw Error(result.error);await reconcilePayment();}catch(e){error.textContent=e.message;}finally{publish.disabled=false;}};
+ const pagadito=document.getElementById('event-pagadito');if(pagadito)pagadito.onclick=()=>{if(paymentBusy||paymentUncertain)return;if(!quoteReady||dirty||!eventId||!document.getElementById('event-reviewed').checked){paymentMessage.textContent='Guarda y revisa la vista previa antes de pagar.';return}location.assign('/panel/pagadito/temporal/'+encodeURIComponent(eventId));};
+ let paymentBusy=false;
+ const bindYappy=pay=>{
+  const reset=()=>{if(!pay.isConnected)return;const replacement=pay.cloneNode(false);pay.replaceWith(replacement);bindYappy(replacement);};
+  for(const type of ['eventSuccess','eventError','eventClose'])pay.addEventListener(type,reconcilePayment);
+  pay.addEventListener('eventClick',async()=>{
+   if(paymentBusy)return;
+   if(!quoteReady||dirty||!eventId||!document.getElementById('event-reviewed').checked){paymentMessage.textContent='Guarda y revisa la vista previa antes de pagar.';reset();return;}
+   const alias=document.getElementById('event-alias').value.trim();
+   if(!/^6[0-9]{7}$/.test(alias)){paymentMessage.textContent='Escribe los ocho dígitos del celular registrado en Yappy.';reset();return;}
+   if(typeof pay.eventPayment!=='function'){paymentMessage.textContent='Yappy aún no está disponible. Intenta nuevamente.';reset();return;}
+   paymentBusy=true;checks=0;paymentMessage.textContent='Preparando tu pago…';
+   try{
+    const r=await fetch('/v1/user/temporary-events/'+eventId+'/payment',{method:'POST',headers:ajax,body:JSON.stringify({alias}),signal:AbortSignal.timeout(25000)});
+    const v=await r.json();
+    if(!r.ok){
+     if(r.status===400&&['INVALID_YAPPY_ALIAS','PRIMARY_PHOTO_REQUIRED'].includes(v.error)){
+      paymentMessage.textContent=v.error==='PRIMARY_PHOTO_REQUIRED'?'Guarda la foto principal antes de pagar.':'Revisa el número registrado en Yappy.';
+      reset();return;
+     }
+     throw Error();
+    }
+    pay.eventPayment({transactionId:v.transactionId,token:v.token,documentName:v.documentName});
+    paymentMessage.textContent='Confirma el pago en Yappy.';
+    schedulePaymentCheck();
+   }catch{
+    paymentUncertain=true;setMethodsVisible(false);reset();
+    paymentMessage.textContent='Estamos verificando si el pago se inició. Espera antes de volver a pagar.';
+    await reconcilePayment();
+   }finally{paymentBusy=false;}
+  });
+ };
+ const pay=document.querySelector('btn-yappy');if(pay)bindYappy(pay);
+ window.addEventListener('focus',()=>{if(eventId&&!dirty&&!paymentBusy)reconcilePayment();});
 
  form.addEventListener('submit',async ev=>{
   ev.preventDefault();error.textContent='';

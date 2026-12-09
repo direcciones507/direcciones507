@@ -29,14 +29,13 @@ function database(){
  }};return {sql,statements};
 }
 
-test('Temporal after-save link opens Sandbox and four quotes even when the certification fixture is already ACTIVE',async()=>{
+test('Temporal commerce hides certification while the isolated checkout remains accessible',async()=>{
  const {sql,statements}=database();
  const response=await handleTemporaryEventRoutes(request('/panel/evento/nuevo'),{enabled:true,sql,auth,certificationEnv:env,payment:{} as any});
  assert.equal(response?.status,200);const html=await response!.text();
  assert.match(html,/<section id="event-after-save" hidden>/);
  assert.match(html,/<btn-yappy theme="blue"><\/btn-yappy>/);
- assert.ok(html.includes('id="event-pagadito-test" class="event-link" href="'+pagePath+'"'));
- assert.ok(html.indexOf('id="event-pagadito-test"')>html.indexOf('id="event-pay-container"'));
+ assert.doesNotMatch(html,/event-pagadito-test|Sandbox/);
  const destination=await handlePagaditoSandboxPage(request(pagePath),{sql,auth,env});
  assert.equal(destination?.status,200);
  assert.match(await destination!.text(),/Solo certificación/);
@@ -98,7 +97,7 @@ test('ADMIN certification exception is limited to authorized test purchase; Yapp
  assert.equal((await handleAdminBillingGuard(request(pagePath),sql,adminAuth,{}))?.status,302);
  assert.equal((await handleAdminBillingGuard(request(pagePath),sql,{currentUser:async()=>({...admin,email:'other@example.test'})},env))?.status,302);
  const form=await handleTemporaryEventRoutes(request('/panel/evento/nuevo'),{enabled:true,sql,auth:adminAuth,certificationEnv:env});
- const html=await form!.text();assert.match(html,/event-pagadito-test/);assert.match(html,/Publicar gratuitamente/);assert.doesNotMatch(html,/<btn-yappy/);
+ const html=await form!.text();assert.doesNotMatch(html,/event-pagadito-test/);assert.match(html,/Publicar gratuitamente/);assert.doesNotMatch(html,/<btn-yappy/);
 });
 
 test('authorized checkout reaches only isolated certification relay; real cards and cross-origin requests are rejected',async()=>{

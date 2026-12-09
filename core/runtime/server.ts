@@ -127,10 +127,8 @@ startLegacyCore(withCoreSecurityHeaders(async req => {
   const pagaditoWebhook=await handlePagaditoWebhook(req,(() => {
     const env=process.env;
     const wsk=env.AD507_PAGADITO_PRODUCTION_WSK?.trim();
-    const certificatePem=env.AD507_PAGADITO_WEBHOOK_CERT_PEM?.trim();
-    const certificateUrl=env.AD507_PAGADITO_WEBHOOK_CERT_URL?.trim();
-    return env.AD507_PAGADITO_ENVIRONMENT==='production'&&wsk&&certificatePem&&certificateUrl
-      ? {wsk,certificatePem,certificateUrl}
+    return env.AD507_PAGADITO_ENVIRONMENT==='production'&&wsk
+      ? {wsk}
       : null;
   })(),async event=>{
     if(process.env.AD507_TEMPORARY_EVENTS_ENABLED==='true'&&await reconcileTemporaryPagaditoEvent(sql,event))return;

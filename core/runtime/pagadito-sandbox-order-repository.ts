@@ -1,3 +1,4 @@
+import {ANNUAL_POLICY} from './annual-service';
 import type {Sql} from 'postgres';
 import {createHash,randomBytes} from 'node:crypto';
 import {commercialQuote} from './commercial-policy';
@@ -30,6 +31,7 @@ export function createPagaditoOrderRepository(sql:Sql,environment:'sandbox'|'pro
         assertCountryCommerce(address.request_data?.countryCode??'PA');
         if(address.request_data?.migration||!isPayableClientRequest(address))throw Error('INVALID_PAYMENT_REQUEST');
         const plan=address.request_data?.plan;
+        if(environment==='production'&&plan!=='BUSINESS_PREMIUM_PRO')throw Error('PAYMENT_PRODUCT_NOT_AVAILABLE');
         const quote=commercialQuote(plan,mode);
         if(quote.amountCents<=0||plan==='RESIDENTIAL')throw Error('PAYMENT_PRODUCT_NOT_AVAILABLE');
         const operation=createHash('sha256').update('pagadito:'+paymentEnvironment+':'+userId+':'+addressId+':'+key).digest('hex');
@@ -55,6 +57,14 @@ export function createPagaditoOrderRepository(sql:Sql,environment:'sandbox'|'pro
           "INSERT INTO ad507.orders(user_id,address_id,amount_cents,provider,payment_plan,payment_environment,provider_order_id,operation_key) VALUES($1::uuid,$2::uuid,$3,'PAGADITO',$4,$5,$6,$7) RETURNING *",
           [userId,addressId,quote.amountCents,plan,paymentEnvironment,randomBytes(7).toString('hex'),operation]
         );
+        if(environment==='production'){
+          await tx.unsafe(
+            "INSERT INTO ad507.commercial_payment_terms(order_id,address_id,payment_environment,purpose,cycle,quote) VALUES($1::uuid,$2::uuid,'production','INITIAL',$2::text,$3::jsonb)",
+            [inserted[0].id,addressId,tx.json(quote)]
+          );
+          await tx.unsafe("UPDATE ad507.addresses SET request_data=jsonb_set(request_data,'{annualService}',$2::jsonb) WHERE id=$1::uuid",
+            [addressId,tx.json({policy:ANNUAL_POLICY,plan,mode,fullyPaid:mode==='ANNUAL',orderId:inserted[0].id,startsAt:null,endsAt:null,...(quote.offer?{offer:quote.offer}:{})})]);
+        }
         await tx.unsafe(
           "INSERT INTO ad507.audit_log(actor_user_id,actor_type,action,entity_type,entity_id) VALUES($1::uuid,'USER','PAGADITO_SANDBOX_ORDER_PREPARED','ORDER',$2)",
           [userId,inserted[0].id]

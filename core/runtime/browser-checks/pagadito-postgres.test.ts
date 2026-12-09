@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import postgres from 'postgres';
-import { createTemporaryPagaditoLedger } from '../pagadito-temporary-event-ledger';
+import { createTemporaryPagaditoLedger, reconcileTemporaryPagaditoEvent } from '../pagadito-temporary-event-ledger';
 import { createTemporaryEventPayment } from '../temporary-event-payment';
 import { temporaryEventQuote } from '../temporary-event-lifecycle';
 
@@ -50,7 +50,13 @@ test.skipIf(!process.env.PAGADITO_TEST_DATABASE_URL)('PostgreSQL serializes Temp
       currency:'USD', approved:true, authorization:'TEST-AUTH',
     } as const;
     await expect(ledger.confirm({...payment,amountCents:amount+1})).rejects.toThrow();
-    await Promise.all([ledger.confirm(payment),ledger.confirm(payment)]);
+    const eventNotice = {id:'synthetic-event',reference:payment.merchantTransactionId,
+      authorization:payment.authorization,amountCents:amount,currency:'USD',status:'COMPLETED'} as const;
+    const confirmed = await Promise.all([
+      reconcileTemporaryPagaditoEvent(sql,eventNotice), ledger.confirm(payment),
+    ]);
+    expect(confirmed[0]).toBe(true);
+    expect(await reconcileTemporaryPagaditoEvent(sql,eventNotice)).toBe(true);
     expect((await sql`SELECT status FROM ad507.temporary_events WHERE id=${event}`)[0].status).toBe('ACTIVE');
     expect((await sql`SELECT id FROM ad507.audit_log WHERE action='TEMPORARY_EVENT_PAGADITO_CONFIRMED'`)).toHaveLength(1);
 

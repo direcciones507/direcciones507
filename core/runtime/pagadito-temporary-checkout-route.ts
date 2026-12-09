@@ -152,11 +152,11 @@ function parseCheckout(value: Record<string,unknown> | null, amount: number) {
 }
 
 function renderCheckout(amount: number, nonce: string, title: string, images: string[]) {
-  const profiler = '<script nonce="'+nonce+'">'+pagaditoDeviceFingerprintScript+`
+  const profiler = '<!doctype html><html><body><script nonce="'+nonce+'">'+pagaditoDeviceFingerprintScript+`
     const session=String(cybs_dfprofiler('pagadito','LIVE'));
     const script=Array.from(document.scripts).find(item=>item.src.includes('h.online-metrix.net/fp/check.js')&&item.src.includes(session));
     script?.addEventListener('load',()=>parent.postMessage({pagaditoFingerprint:session},'https://direcciones.lat'));
-    </script>`;
+    </script></body></html>`;
   const escapedProfiler = JSON.stringify(profiler).replaceAll('<','\\u003c');
   return `<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <title>${title} · Direcciones LATAM</title>

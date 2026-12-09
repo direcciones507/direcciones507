@@ -1,3 +1,4 @@
+import {pagaditoCertifiedBadgeResponse} from '../pagadito-certified-badge';
 import {paymentPage} from '../payment-ui';
 import {handlePagaditoTemporaryCheckout} from '../pagadito-temporary-checkout-route';
 const id='11111111-1111-4111-8111-111111111111';
@@ -15,3 +16,12 @@ const card=await handlePagaditoTemporaryCheckout(new Request('https://direccione
 if(!card?.ok)throw Error('PAGADITO_VISUAL_FIXTURE_FAILED');
 await Bun.write('/tmp/ad507-pagadito-card.html',await card.text());
 await Bun.write('/tmp/ad507-pagadito-csp.txt',card.headers.get('content-security-policy')??'');
+
+for(const size of ['m','l']){
+ const badge=pagaditoCertifiedBadgeResponse(new Request('https://direcciones.lat/assets/pagadito-certified/'+size));
+ if(!badge?.ok)throw Error('PAGADITO_BADGE_FIXTURE_FAILED');
+ const body=await badge.text();
+ if(!body.includes('size='+size+'&amp;_idioma=es'))throw Error('PAGADITO_BADGE_SIZE_MISMATCH');
+ await Bun.write('/tmp/ad507-pagadito-badge-'+size+'.html',body);
+ await Bun.write('/tmp/ad507-pagadito-badge-csp.txt',badge.headers.get('content-security-policy')??'');
+}

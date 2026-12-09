@@ -505,6 +505,31 @@ try{
     await iconPage.locator('body.cinematic-ready').waitFor();
     const reject=iconPage.getByRole('button',{name:'Rechazar',exact:true});
     if(await reject.isVisible())await reject.click();
+    // The four navigation links are full cards in two columns only on phones.
+    const nav=iconPage.locator('.main-nav-grid');
+    const layout=async()=>nav.evaluate(el=>{
+     const ids=['btnGoogle','btnWaze','btnUber','btnWhats'];
+     const box=el.getBoundingClientRect();
+     return {display:getComputedStyle(el).display,items:ids.map(id=>{
+      const link=el.querySelector('#'+id),r=link.getBoundingClientRect(),s=getComputedStyle(link);
+      return {id,x:r.x,y:r.y,w:r.width,h:r.height,inside:r.left>=box.left-1&&r.right<=box.right+1,
+       radius:parseFloat(s.borderRadius),border:parseFloat(s.borderTopWidth),href:link.getAttribute('href')};
+     })};
+    });
+    if(viewport.width<768){
+     for(const width of [320,360,390,430]){
+      await iconPage.setViewportSize({width,height:844});
+      await iconPage.waitForFunction(()=>getComputedStyle(document.querySelector('.main-nav-grid')).display==='grid');
+      const {display,items}=await layout();
+      assert.equal(display,'grid');
+      assert.ok(items.every(x=>x.w>0&&x.h>=80&&x.radius>=12&&x.border>=1&&x.inside&&x.href&&x.href!=='#'),JSON.stringify(items));
+      const [a,b,c,d]=items;
+      assert.ok(Math.abs(a.y-b.y)<1&&Math.abs(c.y-d.y)<1&&c.y>a.y&&Math.abs(a.x-c.x)<1&&Math.abs(b.x-d.x)<1&&b.x>a.x,JSON.stringify(items));
+     }
+     await iconPage.setViewportSize(viewport);
+    }else{
+     assert.equal((await layout()).display,'flex','wide navigation remains unchanged');
+    }
     const contact=iconPage.locator('#btnSaveContact');
     assert.equal(await contact.getAttribute('href'),'/v1/addresses/AD507-N12345678/contact.vcf');
     const icon=contact.locator('i.fa-address-card');

@@ -842,3 +842,76 @@ body.public-card-motion[data-concept][data-historical-card] .card .identity-bloc
   }
   body.public-card-motion[data-concept="cinematic"] .card .white-sheet .public-lower-layout .main-nav-grid .nav-box-text h4 { font-size: .8125rem !important; }
 }
+
+/* Phone only: keep the existing social links, centered as brand icon circles. */
+@media screen and (max-width: 767px) {
+  body.public-card-motion[data-concept="cinematic"] .card .white-sheet .public-lower-layout .public-social-section {
+    margin-top: 24px !important;
+    padding-bottom: 16px;
+  }
+  body.public-card-motion[data-concept="cinematic"] .card .white-sheet .public-lower-layout .public-social-section #publicSocialTitle {
+    text-align: center !important;
+    margin: 0 0 22px !important;
+  }
+  body.public-card-motion[data-concept="cinematic"] .card .white-sheet .public-lower-layout .public-social-section #redes-container {
+    --mobile-social-size: clamp(48px, 14vw, 60px);
+    width: 100% !important;
+    justify-content: center !important;
+    align-items: center !important;
+    gap: clamp(12px, 4vw, 24px) !important;
+  }
+  body.public-card-motion[data-concept="cinematic"] .card .white-sheet .public-lower-layout #redes-container > a.btn-social-quad:not([hidden]):not([style*="display:none"]):not([style*="display: none"]) {
+    box-sizing: border-box;
+    flex: 0 0 var(--mobile-social-size) !important;
+    width: var(--mobile-social-size) !important;
+    height: var(--mobile-social-size) !important;
+    min-height: var(--mobile-social-size) !important;
+    justify-content: center !important;
+    align-items: center !important;
+    gap: 0 !important;
+    padding: 0 !important;
+    font-size: 0 !important;
+    line-height: 0 !important;
+    border: 0 !important;
+    border-radius: 50% !important;
+    background: #182a43 !important;
+    color: #fff !important;
+  }
+  body.public-card-motion[data-concept="cinematic"] .card .white-sheet .public-lower-layout #redes-container > a.btn-social-quad#btnInstagram {
+    background: linear-gradient(45deg,#feda75,#fa7e1e,#d62976,#962fbf,#4f5bd5) !important;
+  }
+  body.public-card-motion[data-concept="cinematic"] .card .white-sheet .public-lower-layout #redes-container > a.btn-social-quad#btnTikTok {
+    background: #000 !important;
+  }
+  body.public-card-motion[data-concept="cinematic"] .card .white-sheet .public-lower-layout #redes-container > a.btn-social-quad#btnFacebook {
+    background: #1877f2 !important;
+  }
+  body.public-card-motion[data-concept="cinematic"] .card .white-sheet .public-lower-layout #redes-container > a.btn-social-quad > svg.tablet-social-glyph,
+  body.public-card-motion[data-concept="cinematic"] .card .white-sheet .public-lower-layout #redes-container > a.btn-social-quad > i,
+  body.public-card-motion[data-concept="cinematic"] .card .white-sheet .public-lower-layout #redes-container > a.btn-social-quad > i > svg.wide-card-icon {
+    flex: 0 0 28px !important;
+    width: 28px !important;
+    height: 28px !important;
+    padding: 0 !important;
+    border: 0 !important;
+    background: transparent !important;
+    color: #fff !important;
+    fill: #fff !important;
+  }
+  /* The existing Facebook circle glyph is a knockout; invert its colors
+     inside the blue button so the f is white, not a second white circle. */
+  body.public-card-motion[data-concept="cinematic"] .card .white-sheet .public-lower-layout #redes-container > #btnFacebook > svg.tablet-social-glyph,
+  body.public-card-motion[data-concept="cinematic"] .card .white-sheet .public-lower-layout #redes-container > #btnFacebook > i,
+  body.public-card-motion[data-concept="cinematic"] .card .white-sheet .public-lower-layout #redes-container > #btnFacebook > i > svg.wide-card-icon {
+    flex: 0 0 var(--mobile-social-size) !important;
+    width: var(--mobile-social-size) !important;
+    height: var(--mobile-social-size) !important;
+    background: #fff !important;
+    fill: #1877f2 !important;
+    clip-path: circle(47%);
+  }
+  body.public-card-motion[data-concept="cinematic"] .card .white-sheet .public-lower-layout #redes-container > a.btn-social-quad:focus-visible {
+    outline: 3px solid #93c5fd;
+    outline-offset: 4px;
+  }
+}

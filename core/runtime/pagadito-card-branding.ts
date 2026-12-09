@@ -12,4 +12,5 @@ export const pagaditoOptionStyles = `
 .pg-card-brands{display:inline-flex;align-items:center;gap:5px;flex:none}
 .pg-card-brands>span{display:grid;place-items:center;background:#fff;border:1px solid #dbe4ed;border-radius:5px;height:29px;width:37px}
 .pg-card-brands svg{display:block}
+.pg-certified-badge{display:block;max-width:100%;border:0;margin:10px auto 0}
 `;

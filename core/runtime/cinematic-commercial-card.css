@@ -889,13 +889,12 @@ body.public-card-motion[data-concept][data-historical-card] .card .identity-bloc
   body.public-card-motion[data-concept="cinematic"] .card .white-sheet .public-lower-layout #redes-container > a.btn-social-quad > svg.tablet-social-glyph,
   body.public-card-motion[data-concept="cinematic"] .card .white-sheet .public-lower-layout #redes-container > a.btn-social-quad > i,
   body.public-card-motion[data-concept="cinematic"] .card .white-sheet .public-lower-layout #redes-container > a.btn-social-quad > i > svg.wide-card-icon {
-    flex: 0 0 28px !important;
-    width: 28px !important;
-    height: 28px !important;
+    flex: 0 0 36px !important;
+    width: 36px !important;
+    height: 36px !important;
     padding: 0 !important;
     border: 0 !important;
     background: transparent !important;
-    color: #fff !important;
     fill: #fff !important;
   }
   /* The existing Facebook circle glyph is a knockout; invert its colors

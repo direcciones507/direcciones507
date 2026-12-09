@@ -139,6 +139,7 @@ try {
         await page.locator(plan === 'PLACE' ? '#cover' : '#logo').setInputFiles({name:'map.png',mimeType:'image/png',buffer:png});
       }
       await page.locator('#requestTermsAccepted').check();
+      await page.getByRole('button',{name:'Vista previa',exact:true}).click();
       await page.locator('#send').click();
     }
     await Promise.race([saving, page.waitForTimeout(1500)]);

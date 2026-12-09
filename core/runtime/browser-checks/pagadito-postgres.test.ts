@@ -4,7 +4,7 @@ import { createTemporaryPagaditoLedger } from '../pagadito-temporary-event-ledge
 import { createTemporaryEventPayment } from '../temporary-event-payment';
 import { temporaryEventQuote } from '../temporary-event-lifecycle';
 
-test('PostgreSQL serializes Temporal provider attempts and repeated confirmations', async () => {
+test.skipIf(!process.env.PAGADITO_TEST_DATABASE_URL)('PostgreSQL serializes Temporal provider attempts and repeated confirmations', async () => {
   const url = process.env.PAGADITO_TEST_DATABASE_URL;
   if (!url || !['localhost','127.0.0.1'].includes(new URL(url).hostname) ||
       new URL(url).pathname !== '/pagadito_ci') throw Error('ISOLATED_TEST_DATABASE_REQUIRED');

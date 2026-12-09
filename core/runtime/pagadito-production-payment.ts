@@ -1,3 +1,4 @@
+import { PagaditoApiError } from './pagadito-rest-client';
 import type { createPagaditoRestClient } from './pagadito-rest-client';
 import type { PagaditoOrder, PagaditoVerifiedPayment } from './pagadito-order-reconciliation';
 import { reconcilePagaditoPayment } from './pagadito-order-reconciliation';
@@ -12,6 +13,7 @@ export type PagaditoProductionLedger = {
   reserve(): Promise<ReservedOrder>;
   /** Recheck the proof under an order lock and activate in the same transaction. */
   confirm(payment: PagaditoVerifiedPayment): Promise<void>;
+  reject?(orderId: string, code: 'PG402-01' | 'PG402-02'): Promise<void>;
 };
 
 /**
@@ -36,8 +38,9 @@ export async function executePagaditoProductionPayment(
       !Number.isSafeInteger(order.amountCents) || order.amountCents < 100)
     throw Error('INVALID_PAGADITO_ORDER');
 
+  let raw: unknown;
   try {
-    const raw = await client.createCustomer({
+    raw = await client.createCustomer({
       card,
       browserInfo,
       transaction: {
@@ -50,6 +53,19 @@ export async function executePagaditoProductionPayment(
         }],
       },
     });
+  } catch (error) {
+    if (error instanceof PagaditoApiError && error.code) {
+      try {
+        await ledger.reject?.(order.id, error.code);
+        return { orderId: order.id, status: 'REJECTED' as const };
+      } catch {
+        return { orderId: order.id, status: 'PENDING' as const };
+      }
+    }
+    return { orderId: order.id, status: 'PENDING' as const };
+  }
+
+  try {
     const payment = verifiedPagaditoResponse(raw, 'production');
     if (reconcilePagaditoPayment(order, payment).action !== 'MARK_PAID')
       return { orderId: order.id, status: 'PENDING' as const };

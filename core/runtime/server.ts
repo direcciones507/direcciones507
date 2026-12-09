@@ -121,7 +121,7 @@ startLegacyCore(withCoreSecurityHeaders(async req => {
     return new Response(result.body,{status:result.status,headers:result.headers});
   }
   if(sharedCommercialRoot(req,process.env)){const nonce=crypto.randomUUID().replaceAll('-','');return new Response(commercialEntryHtml(url.hostname==='direcciones.lat',url).replaceAll('<script>','<script nonce="'+nonce+'">'),{headers:{'content-type':'text/html; charset=utf-8','cache-control':'no-store','x-robots-tag':url.hostname==='direcciones.lat'&&url.pathname==='/'?'index, follow':'noindex, nofollow','content-security-policy':"default-src 'self'; img-src 'self' https: blob:; style-src 'unsafe-inline'; script-src 'nonce-"+nonce+"'; base-uri 'none'; frame-ancestors 'none'; connect-src 'self' https://ad507-core-production.up.railway.app https://*.google-analytics.com https://*.analytics.google.com; object-src 'none'"}});}
-  const pagaditoTemporary=await handlePagaditoTemporaryCheckout(req,{sql,auth,env:process.env});
+  const pagaditoTemporary=await handlePagaditoTemporaryCheckout(req,{sql,auth,env:process.env,activate:id=>requestRepository.activatePaid(id)});
   if(pagaditoTemporary)return pagaditoTemporary;
   const pagaditoWebhook=await handlePagaditoWebhook(req,(() => {
     const env=process.env;

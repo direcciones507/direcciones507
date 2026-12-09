@@ -1,3 +1,4 @@
+import {pagaditoCertifiedBadge,pagaditoCertifiedBadgeResponse} from './pagadito-certified-badge';
 import {pagaditoCardBrands,pagaditoOptionStyles} from './pagadito-card-branding';
 import { commercialQuote } from './commercial-policy';
 import { isPayableClientRequest } from './paid-activation-policy';
@@ -31,6 +32,8 @@ export async function handlePagaditoTemporaryCheckout(req: Request, ctx: {
   env: Env;
   auth: { currentUser(req: Request): Promise<{ id: string; email?: string; roles: unknown[] } | null> };
 }): Promise<Response | null> {
+  const badge = pagaditoCertifiedBadgeResponse(req);
+  if (badge) return badge;
   const url = new URL(req.url);
   const commercialMatch = commercialPath.exec(url.pathname);
   const match = commercialMatch ?? path.exec(url.pathname);
@@ -110,7 +113,7 @@ export async function handlePagaditoTemporaryCheckout(req: Request, ctx: {
       const nonce = crypto.randomUUID().replaceAll('-','');
       return new Response(renderCheckout(amount,nonce,commercialMatch ? 'Pagar con Pagadito' : 'Pagar Dirección Temporal',images), {headers:{
         ...headers, 'content-type':'text/html; charset=utf-8',
-        'content-security-policy':"default-src 'none'; script-src 'nonce-"+nonce+"' https://h.online-metrix.net; img-src https://h.online-metrix.net; connect-src 'self' https://h.online-metrix.net; style-src 'nonce-"+nonce+"'; frame-ancestors 'none'; frame-src about:; base-uri 'none'; form-action 'none'; object-src 'none'",
+        'content-security-policy':"default-src 'none'; script-src 'nonce-"+nonce+"' https://h.online-metrix.net; img-src https://h.online-metrix.net; connect-src 'self' https://h.online-metrix.net; style-src 'nonce-"+nonce+"'; frame-ancestors 'none'; frame-src 'self' about:; base-uri 'none'; form-action 'none'; object-src 'none'",
       }});
     }
 
@@ -186,7 +189,7 @@ function renderCheckout(amount: number, nonce: string, title: string, images: st
   </style>
   <main><a class="back" href="/panel">Volver a Mi Panel</a><section class="shell">
   <header><p class="brand">Direcciones LATAM</p><div class="summary"><h1>${title}</h1><p class="amount">USD ${(amount/100).toFixed(2)}</p></div>
-  <div class="trust">${pagaditoCardBrands}<span>Pago procesado por Pagadito</span></div></header>
+  <div class="trust">${pagaditoCardBrands}<span>Pago procesado por Pagadito</span></div>${pagaditoCertifiedBadge('l')}</header>
   <form><fieldset><legend>Datos de la tarjeta</legend><div class="grid">
   <label class="wide">Número de tarjeta <input name="number" autocomplete="cc-number" inputmode="numeric" required></label>
   <label>Vencimiento <input name="expirationDate" autocomplete="cc-exp" placeholder="MM/AAAA" required></label>

@@ -37,15 +37,15 @@ body{margin:0;background:#eef3fa;color:#152c4a;font:16px/1.55 system-ui,-apple-s
 .temporary-event-form input[type=file]:hover{background:#eaf3ff;border-color:#1760ce}
 .temporary-event-form input[type=file]::file-selector-button{background:#1760ce;color:#fff;border:0;border-radius:10px;padding:12px 15px;font:inherit;font-weight:700;margin-right:12px;cursor:pointer;transition:background .18s,transform .18s}
 .temporary-event-form input[type=file]:hover::file-selector-button{background:#104ba8}
-.temporary-event-form button,.temporary-event-form .event-link{padding:13px 19px;min-height:48px;border:1px solid transparent;border-radius:12px;background:#1760ce;color:#fff;font:inherit;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;margin:6px 0;text-decoration:none;transition:background .18s,box-shadow .18s,transform .18s}
-.temporary-event-form button:hover:not(:disabled),.temporary-event-form .event-link:hover{background:#104ba8;box-shadow:0 7px 17px rgba(23,96,206,.2);transform:translateY(-1px)}
-.temporary-event-form button:active:not(:disabled){background:#0b3a86;transform:translateY(1px);box-shadow:none}
+.temporary-event-form button:where(:not(.pg-payment-option)),.temporary-event-form .event-link{padding:13px 19px;min-height:48px;border:1px solid transparent;border-radius:12px;background:#1760ce;color:#fff;font:inherit;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;margin:6px 0;text-decoration:none;transition:background .18s,box-shadow .18s,transform .18s}
+.temporary-event-form button:where(:not(.pg-payment-option)):hover:not(:disabled),.temporary-event-form .event-link:hover{background:#104ba8;box-shadow:0 7px 17px rgba(23,96,206,.2);transform:translateY(-1px)}
+.temporary-event-form button:where(:not(.pg-payment-option)):active:not(:disabled){background:#0b3a86;transform:translateY(1px);box-shadow:none}
 .temporary-event-form button:disabled{opacity:.5;cursor:not-allowed}
 #temporary-event-error:not(:empty){padding:12px 16px;background:#edf5ff;border-left:4px solid #1760ce;border-radius:10px}
 #event-drafts a,.temporary-event-form a{overflow-wrap:anywhere}
 #event-after-save{background:#fff;border:1px solid #e0e8f3;border-radius:20px;padding:18px;margin-top:12px;display:grid;gap:10px}#event-after-save>*{margin:0}#event-after-save .event-link,#event-after-save button{width:100%;margin:0}#event-after-save label{margin:0}#event-after-save label input[type=tel]{margin-top:6px}
 #event-after-save[hidden]{display:none}
-.temporary-event-form iframe{display:block;width:100%;height:560px;border:1px solid #a9b8cb;border-radius:18px;margin-top:14px}
+.temporary-event-form #event-live-preview{display:block;width:100%;height:560px;border:1px solid #a9b8cb;border-radius:18px;margin-top:14px}
 .event-palette-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .temporary-event-form .event-palette-option{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:4px 8px;border:1px solid #b9c9de;border-radius:12px;padding:10px;cursor:pointer;line-height:1.25}
 .event-palette-option:has(input:checked){border-color:#1760ce;background:#edf5ff;box-shadow:0 0 0 1px #1760ce}
@@ -74,6 +74,9 @@ ${locationPickerStyles}
  .temporary-event-form .event-field-grid{grid-template-columns:minmax(0,1fr);gap:14px}
  .temporary-event-form :is(button[type=submit],.event-link){width:100%}
 }
+${pagaditoOptionStyles}
+#event-pagadito .pg-card-brands{gap:8px}
+#event-after-save>.pg-certified-badge{justify-self:center}
 </style><section class="temporary-event-form" aria-labelledby="temporary-heading">
  <a class="event-back-link" href="/panel">Volver a Mi panel</a><nav id="event-drafts" aria-label="Mis eventos"></nav>${adminExempt?'<div id="event-reschedule" hidden><label>Nueva fecha inicial <input id="event-reschedule-start" type="date"></label><label>Nueva fecha final <input id="event-reschedule-end" type="date"></label><button id="event-reschedule-button" type="button">Extender o reactivar con el mismo QR</button><p id="event-reschedule-status" role="status"></p></div>':''}<h2 id="temporary-heading">Crear Dirección Temporal</h2>
  <p>${adminExempt?'Crea y publica gratuitamente una dirección temporal o de cortesía de 1 a 60 días.':'Publica una fiesta o evento: 1–30 días por US$12.99; 31–60 días por US$19.99. El evento no se publica hasta confirmar el pago.'}</p>

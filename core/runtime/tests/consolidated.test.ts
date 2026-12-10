@@ -1929,5 +1929,14 @@ test('Premium Pro USD in eight markets: verified Yappy, Pagadito retry, publicat
   expect(html).toContain(detail.publicUrl!);
   expect(html).toContain('btnQR');
   expect(await sql.unsafe('SELECT id FROM ad507.orders WHERE address_id=$1',[request.id])).toHaveLength(1);
+  if(mode==='INSTALLMENTS'){
+   const second=createPagaditoProductionOrderLedger(sql,{userId:owner,addressId:request.id,key:slug+'-second',mode:'SECOND_INSTALLMENT',expectedAmountCents:1500},settle.confirm);
+   const installment=await second.reserve();
+   expect(installment.amountCents).toBe(1500);
+   await settle.confirm({merchantTransactionId:installment.merchantTransactionId!,approved:true,environment:'production',authorization:'fixture-second',amountCents:1500,currency:'USD'});
+   const renewed=await requests.read(owner,request.id);
+   expect(renewed.extras.annualService.fullyPaid).toBe(true);
+   expect(renewed.publicUrl).toBe(detail.publicUrl);
+  }
  }
 },45000);

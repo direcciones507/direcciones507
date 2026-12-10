@@ -71,7 +71,8 @@ const fixtures=path.join(root,'.legal-browser-fixtures');
    if(plan.startsWith('BUSINESS'))await page.locator('#logo').setInputFiles({name:'fixture.png',mimeType:'image/png',buffer:png});
    if(plan==='PLACE')await page.locator('#cover').setInputFiles({name:'fixture.png',mimeType:'image/png',buffer:png});
    const previewButton=page.getByRole('button',{name:'Vista previa',exact:true});
-   await previewButton.click();assert.equal(await page.locator('#send').isVisible(),false);
+   await previewButton.click();await page.locator('#send').waitFor();
+   await page.locator('#send').click();
    assert.equal(posts.length,before,'unchecked form must not send');
    if(['BUSINESS_PREMIUM','BUSINESS_PREMIUM_PRO'].includes(plan)){await page.locator('#namedCode').fill('Fixture-'+plan.replaceAll('_','-'));await page.locator('#name').focus();await page.getByRole('status').filter({hasText:'Código disponible:'}).waitFor();}
    await page.locator('#requestTermsAccepted').check();

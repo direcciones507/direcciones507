@@ -242,7 +242,7 @@ try{
     const url=new URL(route.request().url());
     if(url.pathname==='/panel')return route.fulfill({status:200,...fixtures.plan,body:fixtures.plan.html});
     if(url.pathname==='/v1/user/panel'){panelReads++;return route.fulfill({status:activeStatus,json:activeStatus===200?{ok:true,user:{email:'test@example.invalid'},addresses:[{id,source:'USER_REQUEST',name:'Solicitud de prueba',addressType:'BUSINESS',planCode:'BUSINESS_PREMIUM_PRO',planName:'Premium Pro',status:'PENDING_REVIEW',workflow:'PAYMENT_PENDING'}],orders:[],plans,actions:{prepareRequest:true,submitRequest:true}}:{ok:false,error:status===401?'UNAUTHENTICATED':'USER_PANEL_UNAVAILABLE'}});}
-    if(url.pathname==='/v1/user/code-availability')return route.fulfill({json:{ok:true,available:true,code:url.searchParams.get('name')}});
+    if(url.pathname==='/v1/user/code-availability')return url.searchParams.get('name')==='codigo-ocupado'?route.fulfill({status:409,json:{ok:false,error:'CANONICAL_CODE_COLLISION'}}):route.fulfill({json:{ok:true,available:true,code:url.searchParams.get('name')}});
     if(url.pathname==='/v1/user/requests'&&route.request().method()==='POST'){
      savedRequests++;
      return route.fulfill({json:{request:{id,status:'DRAFT',workflow:'PAYMENT_PENDING'},paymentUrl:'/panel/payments/'+id}});
@@ -334,8 +334,20 @@ try{
       await form.locator('#reference').fill('Referencia de prueba');
       await form.locator('#coordinates').fill('8.1, -80.1');
       await form.locator('#logo').setInputFiles({name:'logo.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aXYsAAAAASUVORK5CYII=','base64')});
-      await form.locator('#namedCode').fill('premium-pro-prueba');
+      await form.locator('#namedCode').fill('codigo-ocupado');
       await form.locator('#countryCode').selectOption(viewport.width<700?'CR':'PA');
+      await page.locator('#message').evaluate(el=>el.textContent='Dirección o solicitud retirada de Mi cuenta.');
+      await preview.click();
+      await pay.waitFor();
+      await page.waitForFunction(()=>document.querySelector('#message')?.textContent?.includes('Este código ya existe'));
+      assert.match(await form.locator('#preview').textContent(),/Dirección de prueba/);
+      assert.doesNotMatch(await page.locator('#message').textContent(),/retirada/);
+      await form.locator('#requestTermsAccepted').check();
+      await pay.click();
+      await page.waitForFunction(()=>document.querySelector('#message')?.textContent?.includes('Este código ya existe'));
+      assert.equal(savedRequests,0);
+      await form.locator('#requestTermsAccepted').uncheck();
+      await form.locator('#namedCode').fill('premium-pro-prueba');
       await preview.click();
       await pay.waitFor();
       await pay.click();

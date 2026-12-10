@@ -11,7 +11,11 @@ export function pagaditoDeclineReference(code:PagaditoDeclineCode|PagaditoTermin
  return 'PAGADITO:REJECTED:'+code;
 }
 
-export function pagaditoDeclined(order:{status:string;provider_reference?:string|null;confirmed_at?:unknown}|null|undefined){
+export function pagaditoDeclined(order:Record<string,unknown>|null|undefined){
  return !!order&&order.status==='FAILED'&&!order.confirmed_at&&
   ((['PG402-01','PG402-02',...pagaditoTerminalStatuses] as const).some(code=>order.provider_reference===pagaditoDeclineReference(code)));
+}
+
+export function pagaditoUnsent(order:Record<string,unknown>|null|undefined){
+ return !!order&&order.provider==='PAGADITO'&&order.status==='PENDING'&&order.provider_reference===null&&!order.confirmed_at;
 }

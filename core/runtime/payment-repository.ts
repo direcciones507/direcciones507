@@ -1,7 +1,7 @@
 import {createAdvertisingRepository,confirmPlaceAdvertising} from './place-advertising';
 import {commercialQuote,FOUNDERS_OFFER,matchesStoredQuote} from './commercial-policy';
 import {ANNUAL_POLICY,annualPlans,applyAnnualRenewal,applyCommercialRefund} from './annual-service';
-import {pagaditoDeclined} from './pagadito-decline';
+import {pagaditoDeclined,pagaditoUnsent} from './pagadito-decline';
 import { assertCountryCommerce } from './country-configuration';
 import type { createPayPalSandboxProvider } from './paypal-provider';
 import type { Sql } from 'postgres';
@@ -176,7 +176,7 @@ export function createPaymentRepository(sql:Sql,config:YappyConfiguration|{provi
             // Reuse the unclaimed order; claimProviderOrder prevents concurrent dispatch.
             return {required:true,order:prior};
           }
-          if(active.length!==1||!(prior.provider==='PAGADITO'&&resumeOrderId===prior.id&&pagaditoDeclined(prior))&&!await retryVerified(tx,prior))throw Error('PAYMENT_ALREADY_EXISTS');
+          if(active.length!==1||!(prior.provider==='PAGADITO'&&resumeOrderId===prior.id&&(pagaditoDeclined(prior)||pagaditoUnsent(prior)))&&!await retryVerified(tx,prior))throw Error('PAYMENT_ALREADY_EXISTS');
           if(prior.payment_plan!==plan||!await validOrder(tx,prior))throw Error('PAYMENT_AMOUNT_CHANGED');
           // Keep the purchase, stored price/terms and request data. Rotate only
           // the closed provider attempt and retain its full binding in the ledger.
@@ -279,7 +279,8 @@ export function createPaymentRepository(sql:Sql,config:YappyConfiguration|{provi
       const resumeAllowed=row.provider==='YAPPY'&&row.status==='PENDING'&&row.provider_reference===null&&!row.confirmed_at;
       const {provider,provider_reference,provider_order_id,request_data,address_status,source,address_type,review_decision,publication_receipt,...payment}=row;
       const cardDeclined=provider==='PAGADITO'&&isPayableClientRequest({...row,status:address_status})&&pagaditoDeclined(row);
-      return {...payment,retryAllowed,resumeAllowed,cardDeclined,activationPending:row.status==='PAID'&&address_type==='BUSINESS'&&address_status==='DRAFT'};
+      const cardUnsent=isPayableClientRequest({...row,status:address_status})&&pagaditoUnsent(row);
+      return {...payment,retryAllowed,resumeAllowed,cardDeclined,cardUnsent,activationPending:row.status==='PAID'&&address_type==='BUSINESS'&&address_status==='DRAFT'};
     },
     async confirm(query:URLSearchParams) {
       requireYappy();

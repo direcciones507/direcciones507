@@ -1,4 +1,4 @@
-import {pagaditoDeclined,pagaditoDeclineMessage} from './pagadito-decline';
+import {pagaditoDeclined,pagaditoUnsent,pagaditoDeclineMessage} from './pagadito-decline';
 import {pagaditoCertifiedBadge,pagaditoCertifiedBadgeResponse} from './pagadito-certified-badge';
 import {pagaditoCardBrands,pagaditoOptionStyles} from './pagadito-card-branding';
 import { commercialQuote } from './commercial-policy';
@@ -79,7 +79,7 @@ export async function handlePagaditoTemporaryCheckout(req: Request, ctx: {
       }
       if (mode === 'STATUS' && req.method === 'GET') {
         const read = async () => (await ctx.sql.unsafe(`
-          SELECT o.status,o.confirmed_at,o.provider_reference,a.id AS address_id,a.status AS address_status,a.address_type
+          SELECT o.provider,o.status,o.confirmed_at,o.provider_reference,a.id AS address_id,a.status AS address_status,a.address_type
           FROM ad507.orders o JOIN ad507.addresses a ON a.id=o.address_id
           WHERE o.id=$1::uuid AND o.user_id=$2::uuid AND o.provider='PAGADITO'
             AND o.payment_environment='production' AND a.source='USER_REQUEST'
@@ -92,7 +92,7 @@ export async function handlePagaditoTemporaryCheckout(req: Request, ctx: {
           catch { /* Keep the verified receipt and let the next status check retry publication. */ }
         }
         return Response.json({
-          status:order.status,cardDeclined:pagaditoDeclined(order),
+          status:order.status,cardDeclined:pagaditoDeclined(order),cardUnsent:pagaditoUnsent(order),
           activationPending:order.status==='PAID'&&order.address_type==='BUSINESS'&&order.address_status==='DRAFT',
         },{headers});
       }
@@ -134,7 +134,7 @@ export async function handlePagaditoTemporaryCheckout(req: Request, ctx: {
           const [prior] = await ctx.sql.unsafe(`SELECT id,provider,status,confirmed_at,provider_reference,amount_cents FROM ad507.orders
             WHERE address_id=$1::uuid AND user_id=$2::uuid AND payment_environment='production'
             ORDER BY created_at DESC LIMIT 1`,[id,user.id]);
-          if(prior?.provider==='PAGADITO'&&pagaditoDeclined(prior))amount=prior.amount_cents;
+          if(prior?.provider==='PAGADITO'&&(pagaditoDeclined(prior)||pagaditoUnsent(prior)))amount=prior.amount_cents;
           else existingOrderId = prior?.id;
         }
       } else return reply(400,'INVALID_PAYMENT_MODE');

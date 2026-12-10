@@ -36,11 +36,11 @@ const advertising=params.get('advertising')==='1',renewal=params.get('renewal')=
 const paymentAction=advertising?'advertising':second?'installment':renewal?'renewal':'payment';
 const modeSelect=$('purchaseMode'),terms=$('purchaseTerms'),aliasInput=$('alias'),adFields=$('advertisingFields');
 const quoteUrl='/v1/user/requests/'+addressId+'/'+paymentAction;
-let cardDeclined=false;
+let cardRetry=false;
 let orderId=params.get('order'),key=crypto.randomUUID(),busy=false,blocked=!!orderId,quoteVersion=0,retryReady=false,pollTimer=null,polls=0,currentQuote=null;
 const setMethods=visible=>{
  checkout.classList.toggle('hidden',!visible||currentQuote?.paymentAvailable===false);
- cardMethod?.classList.toggle('hidden',!visible||(retryReady&&!cardDeclined)||currentQuote?.cardAvailable===false);
+ cardMethod?.classList.toggle('hidden',!visible||(retryReady&&!cardRetry)||currentQuote?.cardAvailable===false);
 };
 try{aliasInput.value=sessionStorage.getItem('ad507YappyAlias:'+addressId)||'';}catch{}
 aliasInput.oninput=()=>{try{sessionStorage.setItem('ad507YappyAlias:'+addressId,aliasInput.value);}catch{}};
@@ -70,8 +70,8 @@ async function state(){
  if(!r.ok)throw Error();
  const payment=v.payment;
  blocked=true;
- cardDeclined=paymentAction==='payment'&&payment.cardDeclined===true;
- const retry=cardDeclined||payment.resumeAllowed===true||(paymentAction==='payment'&&payment.retryAllowed===true);
+ cardRetry=paymentAction==='payment'&&(payment.cardDeclined===true||payment.cardUnsent===true);
+ const retry=cardRetry||payment.resumeAllowed===true||(paymentAction==='payment'&&payment.retryAllowed===true);
  if(retry&&!retryReady)key=crypto.randomUUID();
  retryReady=retry;
  setMethods(false);adFields.classList.add('hidden');modeSelect.disabled=true;clearTimeout(pollTimer);
@@ -80,7 +80,7 @@ async function state(){
   showConfirmation(payment);
   if(payment.activationPending)waitForPayment();
  }else if(retryReady){
-  blocked=false;m.textContent=cardDeclined?'Pago rechazado. Puedes intentar nuevamente con otra tarjeta o utilizar Yappy.':payment.resumeAllowed===true?'Tu pago aún no se ha enviado a Yappy. Puedes continuar con el pago.':'El intento anterior terminó sin pago. Puedes volver a intentar con Yappy.';
+  blocked=false;m.textContent=payment.cardDeclined?'Pago rechazado. Puedes intentar nuevamente con otra tarjeta o utilizar Yappy.':payment.cardUnsent?'El pago aún no se envió a Pagadito. Puedes elegir cómo pagar.':payment.resumeAllowed===true?'Tu pago aún no se ha enviado a Yappy. Puedes continuar con el pago.':'El intento anterior terminó sin pago. Puedes volver a intentar con Yappy.';
  }else if(payment.status==='PENDING'){
   m.textContent='Pago pendiente de confirmación. Espera antes de volver a pagar.';
   waitForPayment();
@@ -166,7 +166,7 @@ async function init(){
   if(currentQuote.plan==='RESIDENTIAL'&&currentQuote.paymentAvailable===false){m.textContent='Residencial: tarifa anual US$14.99. Las nuevas contrataciones permanecen deshabilitadas; no se generará ningún cobro.';return;}
   if(currentQuote.paymentAvailable===false&&(!cardMethod||currentQuote.cardAvailable===false)){m.textContent='El pago aún no está disponible para este producto.';return;}
   setMethods(true);
-  if(retryReady&&!cardDeclined)cardMethod?.classList.add('hidden');
+  if(retryReady&&!cardRetry)cardMethod?.classList.add('hidden');
  }catch{if(version===quoteVersion){setMethods(false);q.textContent='No se pudo consultar el importe. Vuelve a tu panel.';}}
 }
 refresh.onclick=reconcile;

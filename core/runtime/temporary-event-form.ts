@@ -75,6 +75,8 @@ ${locationPickerStyles}
  .temporary-event-form :is(button[type=submit],.event-link){width:100%}
 }
 ${pagaditoOptionStyles}
+#event-pay-container{display:grid;gap:12px}
+#event-pay-container btn-yappy{display:block;width:100%;min-height:52px}
 #event-pagadito .pg-card-brands{gap:8px}
 #event-after-save>.pg-certified-badge{justify-self:center}
 </style><section class="temporary-event-form" aria-labelledby="temporary-heading">

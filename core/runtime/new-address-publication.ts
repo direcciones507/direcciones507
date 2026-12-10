@@ -656,7 +656,8 @@ export function renderNewPublicAddress(record:NonNullable<Awaited<ReturnType<typ
   template=template.replace("if(window.location.protocol === 'file:') return;","return; // New records do not write historical counters.");
   template=template.replace("document.getElementById('btnStats').addEventListener('click', async function(){","document.getElementById('btnStats').hidden=true; document.getElementById('btnStats').addEventListener('click', async function(){return;");
   if(!privatePreview)template=template.replace('</body>','<script>'+cookieConsentSource+'</script><script>'+publicAnalyticsScript(record.code)+'</script></body>');
-  else template=template.replace('</head>','<style>#btnQR,#btnShare,#btnStats,.premium-qr-postal-row #btnQR{display:none!important}</style></head>');
+  else template=template.replace('</head>','<style>#btnQR,#btnShare,#btnStats{display:none!important}</style></head>')
+    .replace(/const qrUrl = "https:\/\/api\.qrserver\.com[^\n]+\n\s*document\.getElementById\('qrImg'\)\.src = qrUrl;/,'');
   // Keep the existing presentation for new commercial cards, including classic mode.
   if(!record.extras.historical && (record.type==='BUSINESS'||record.type==='PLACE'))template=continuousGallery(publicCardPresentation(template));
   if(record.type==='BUSINESS'&&(!record.extras.historical||cinematic&&record.extras.historicalContact)&&configuredPublicCode(record.code)){

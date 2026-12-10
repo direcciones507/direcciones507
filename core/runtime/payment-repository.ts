@@ -116,6 +116,15 @@ export function createPaymentRepository(sql:Sql,config:YappyConfiguration|{provi
       const rows=await sql.unsafe("UPDATE ad507.orders SET provider_reference='INITIALIZING:'||provider_order_id,updated_at=now() WHERE id=$1::uuid AND provider='YAPPY' AND payment_environment=$2 AND status='PENDING' AND provider_reference IS NULL RETURNING id",[orderId,config.environment]);
       if(!rows.length)throw Error('PAYMENT_ALREADY_INITIALIZED');
     },
+    // Called only when merchant validation failed before the order endpoint was contacted.
+    async releaseUndispatchedProviderOrder(orderId:string,providerOrderId:string) {
+      requireYappy();
+      if(!uuid.test(orderId))throw Error('PAYMENT_NOT_FOUND');
+      await sql.begin(async tx=>{
+        const rows=await tx.unsafe("UPDATE ad507.orders SET provider_reference=NULL,updated_at=now() WHERE id=$1::uuid AND provider='YAPPY' AND payment_environment=$2 AND status='PENDING' AND provider_order_id=$3 AND provider_reference='INITIALIZING:'||provider_order_id RETURNING id",[orderId,config.environment,providerOrderId]);
+        if(rows.length)await tx.unsafe("INSERT INTO ad507.audit_log(actor_type,action,entity_type,entity_id,metadata) VALUES('SYSTEM','YAPPY_ORDER_NOT_DISPATCHED','ORDER',$1,$2::jsonb)",[orderId,tx.json({providerOrderId})]);
+      });
+    },
     async completeProviderOrder(orderId:string,reference:string) {
       requireYappy();
       if(!uuid.test(orderId)||!reference||reference.length>300||reference.startsWith('INITIALIZING:'))throw Error('INVALID_PROVIDER_REFERENCE');
@@ -144,7 +153,7 @@ export function createPaymentRepository(sql:Sql,config:YappyConfiguration|{provi
       const rows=await sql.unsafe("UPDATE ad507.orders SET provider_reference=$2,updated_at=now() WHERE id=$1::uuid AND provider='YAPPY' AND payment_environment=$3 AND status='PENDING' AND (provider_reference IS NULL OR provider_reference=$2) RETURNING id",[orderId,reference,config.environment]);
       if(!rows.length)throw Error('PAYMENT_PROVIDER_REFERENCE_CONFLICT');
     },
-    async prepare(userId:string,addressId:string,key:string,mode='ANNUAL') {
+    async prepare(userId:string,addressId:string,key:string,mode='ANNUAL',resumeOrderId?:string) {
       requireYappy();
       if(!/^[A-Za-z0-9_-]{16,128}$/.test(key))throw Error('INVALID_IDEMPOTENCY_KEY');
       const result=await sql.begin(async tx=>{
@@ -158,6 +167,14 @@ export function createPaymentRepository(sql:Sql,config:YappyConfiguration|{provi
         const active=await tx.unsafe("SELECT * FROM ad507.orders WHERE address_id=$1::uuid AND payment_environment=$2 FOR UPDATE",[addressId,config.environment]);
         if(active.length){
           const prior=active[0];
+          if(active.length===1&&resumeOrderId===prior.id&&prior.user_id===userId&&prior.provider==='YAPPY'&&prior.status==='PENDING'&&prior.provider_reference===null&&!prior.confirmed_at){
+            if(prior.payment_plan!==plan||!await validOrder(tx,prior))throw Error('PAYMENT_AMOUNT_CHANGED');
+            // An explicit resume must preserve the original mode, including stored legacy prices.
+            const [terms]=options.commercialEnabled?await tx.unsafe('SELECT quote FROM ad507.commercial_payment_terms WHERE order_id=$1::uuid',[prior.id]):[];
+            if((terms?.quote?.mode??'ANNUAL')!==mode)throw Error('PAYMENT_AMOUNT_CHANGED');
+            // Reuse the unclaimed order; claimProviderOrder prevents concurrent dispatch.
+            return {required:true,order:prior};
+          }
           if(active.length!==1||!await retryVerified(tx,prior))throw Error('PAYMENT_ALREADY_EXISTS');
           if(prior.payment_plan!==plan||!await validOrder(tx,prior))throw Error('PAYMENT_AMOUNT_CHANGED');
           // Keep the purchase, stored price/terms and request data. Rotate only
@@ -258,8 +275,9 @@ export function createPaymentRepository(sql:Sql,config:YappyConfiguration|{provi
         catch(error) { console.error('PAID_ADDRESS_RECONCILIATION_FAILED',rows[0].id,error instanceof Error?error.message:'unknown'); }
       }
       const retryAllowed=isPayableClientRequest({...row,status:row.address_status})&&await retryVerified(sql,row);
+      const resumeAllowed=row.provider==='YAPPY'&&row.status==='PENDING'&&row.provider_reference===null&&!row.confirmed_at;
       const {provider,provider_reference,provider_order_id,request_data,address_status,source,address_type,review_decision,publication_receipt,...payment}=row;
-      return {...payment,retryAllowed,activationPending:row.status==='PAID'&&address_type==='BUSINESS'&&address_status==='DRAFT'};
+      return {...payment,retryAllowed,resumeAllowed,activationPending:row.status==='PAID'&&address_type==='BUSINESS'&&address_status==='DRAFT'};
     },
     async confirm(query:URLSearchParams) {
       requireYappy();

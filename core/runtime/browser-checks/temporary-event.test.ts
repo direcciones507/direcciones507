@@ -163,9 +163,22 @@ test('four palettes preview without reload, survive publication and can be edite
    await page.goto(draftUrl);
    await page.waitForFunction(()=>Boolean(document.querySelector<HTMLInputElement>('[name=title]')?.value));
    await preview.locator('.photos img').waitFor();
-   await select(name,palette,primary);
-   await page.getByRole('button',{name:'Guardar borrador'}).click();
-   await page.waitForFunction(()=>document.getElementById('temporary-event-error')?.textContent?.startsWith('Borrador guardado. Continúa'));
+   await page.getByRole('button',{name:'Pagar',exact:true}).waitFor();
+   const previousPalette=(await repository.getOwned(owner,id))?.palette;
+   if(previousPalette===palette){
+    const puts:string[]=[];
+    const track=(request:any)=>{if(request.method()==='PUT'&&request.url().includes('/v1/user/temporary-events/'))puts.push(request.url());};
+    page.on('request',track);
+    await select(name,palette,primary);
+    await page.getByRole('button',{name:'Pagar',exact:true}).click();
+    expect(await page.locator('#event-after-save').isVisible()).toBe(true);
+    expect(puts).toHaveLength(0);
+    page.off('request',track);
+   }else{
+    await select(name,palette,primary);
+    await page.getByRole('button',{name:'Guardar borrador'}).click();
+    await page.waitForFunction(()=>document.getElementById('temporary-event-error')?.textContent?.startsWith('Borrador guardado. Continúa'));
+   }
    await page.goto(draftUrl);
    await page.waitForFunction(value=>document.querySelector<HTMLInputElement>('[name=palette]:checked')?.value===value,palette);
    expect((await repository.getOwned(owner,id))?.palette).toBe(palette);

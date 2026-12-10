@@ -69,16 +69,16 @@ async function state(){
  if(!r.ok)throw Error();
  const payment=v.payment;
  blocked=true;
- const retry=paymentAction==='payment'&&payment.retryAllowed===true;
+ const retry=payment.resumeAllowed===true||(paymentAction==='payment'&&payment.retryAllowed===true);
  if(retry&&!retryReady)key=crypto.randomUUID();
  retryReady=retry;
  setMethods(false);adFields.classList.add('hidden');modeSelect.disabled=true;clearTimeout(pollTimer);
- refresh.classList.toggle('hidden',payment.status!=='PENDING');
+ refresh.classList.toggle('hidden',payment.status!=='PENDING'&&!payment.activationPending);
  if(payment.status==='PAID'){
   showConfirmation(payment);
   if(payment.activationPending)waitForPayment();
  }else if(retryReady){
-  blocked=false;m.textContent='El intento anterior terminó sin pago. Puedes volver a intentar con Yappy.';
+  blocked=false;m.textContent=payment.resumeAllowed===true?'Tu pago aún no se ha enviado a Yappy. Puedes continuar con el pago.':'El intento anterior terminó sin pago. Puedes volver a intentar con Yappy.';
  }else if(payment.status==='PENDING'){
   m.textContent='Pago pendiente de confirmación. Espera antes de volver a pagar.';
   waitForPayment();
@@ -88,9 +88,10 @@ async function state(){
 async function reconcile(){
  if(busy)return;
  try{
+  if(!orderId){blocked=false;await init();return;}
   if(await state()){
    if(!currentQuote)await init();
-   else{resetYappy();setMethods(true);cardMethod?.classList.add('hidden');}
+   else{resetYappy();setMethods(true);cardMethod?.classList.add('hidden');if(advertising)adFields.classList.remove('hidden');}
   }
  }catch{setMethods(false);m.textContent='Aún estamos verificando el pago. Puedes volver a Mi cuenta mientras tanto.';refresh.classList.remove('hidden');waitForPayment();}
 }
@@ -113,7 +114,7 @@ function bindYappy(button){
    }
    m.textContent='Preparando tu pago…';
    const {r,v}=await json(quoteUrl,{method:'POST',headers:{'content-type':'application/json','idempotency-key':key},
-    body:JSON.stringify({alias,mode:mode()==='SECOND_INSTALLMENT'||mode()==='RENEWAL'?'ANNUAL':mode(),legalAcceptance:{accepted:true,version:'${LEGAL_VERSION}'},...(advertising?{advertising:ad}:{})})});
+    body:JSON.stringify({alias,mode:mode()==='SECOND_INSTALLMENT'||mode()==='RENEWAL'?'ANNUAL':mode(),...(paymentAction==='payment'&&orderId&&retryReady?{resumeOrderId:orderId}:{}),legalAcceptance:{accepted:true,version:'${LEGAL_VERSION}'},...(advertising?{advertising:ad}:{})})});
    if(v.orderId){
     orderId=v.orderId;const url=new URL(location.href);url.searchParams.set('order',orderId);history.replaceState(null,'',url);
    }
@@ -129,7 +130,7 @@ function bindYappy(button){
   }catch(error){
    blocked=true;setMethods(false);reset();
    m.textContent=error.message==='PAYMENT_SECURITY_REVIEW_REQUIRED'?'Tu dirección necesita una revisión antes de pagar. Consulta Mi cuenta.':'Estamos verificando si tu pago se inició. Espera antes de volver a pagar.';
-   if(orderId){refresh.classList.remove('hidden');waitForPayment();}
+   refresh.classList.remove('hidden');waitForPayment();
   }finally{busy=false;modeSelect.disabled=blocked||!!orderId;}
  });
  for(const type of ['eventSuccess','eventError','eventClose'])button.addEventListener(type,reconcile);

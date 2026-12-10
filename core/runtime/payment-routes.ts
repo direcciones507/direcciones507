@@ -35,9 +35,10 @@ export async function handlePaymentRoutes(req:Request,context:Context):Promise<R
     if(req.method==='GET')return respond(200,{ok:true,quote:await (quote![2]==='renewal'?context.repository.quoteRenewal(user.id,quote![1]):context.repository.quote(user.id,quote![1],url.searchParams.get('mode')||'ANNUAL'))});
     if(!req.headers.get('content-type')?.startsWith('application/json'))throw Error('INVALID_PAYMENT_REQUEST');
     const body=JSON.parse((await readRequestBody(req,quote![2]==='advertising'?8192:1024)).toString('utf8'));
-    if(!body||typeof body.alias!=='string'||Object.keys(body).some(key=>!['alias','mode','advertising','legalAcceptance'].includes(key))||body.mode!==undefined&&!['ANNUAL','INSTALLMENTS','PLACE_AD_30','PLACE_AD_365'].includes(body.mode)||!/^6[0-9]{7}$/.test(body.alias))throw Error('INVALID_PAYMENT_REQUEST');
+    if(!body||typeof body.alias!=='string'||Object.keys(body).some(key=>!['alias','mode','advertising','legalAcceptance','resumeOrderId'].includes(key))||body.mode!==undefined&&!['ANNUAL','INSTALLMENTS','PLACE_AD_30','PLACE_AD_365'].includes(body.mode)||!/^6[0-9]{7}$/.test(body.alias))throw Error('INVALID_PAYMENT_REQUEST');
+    if(body.resumeOrderId!==undefined&&(quote![2]!=='payment'||typeof body.resumeOrderId!=='string'||!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(body.resumeOrderId)))throw Error('INVALID_PAYMENT_REQUEST');
     const acceptance=requireLegalAcceptance(body);
-    const intent=await (quote![2]==='advertising'?context.repository.prepareAdvertising(user.id,quote![1],req.headers.get('idempotency-key')??'',body.mode||'PLACE_AD_30',body.advertising):quote![2]==='installment'?context.repository.prepareSecond(user.id,quote![1],req.headers.get('idempotency-key')??''):quote![2]==='renewal'?context.repository.prepareRenewal(user.id,quote![1],req.headers.get('idempotency-key')??''):context.repository.prepare(user.id,quote![1],req.headers.get('idempotency-key')??'',body.mode||'ANNUAL'));
+    const intent=await (quote![2]==='advertising'?context.repository.prepareAdvertising(user.id,quote![1],req.headers.get('idempotency-key')??'',body.mode||'PLACE_AD_30',body.advertising):quote![2]==='installment'?context.repository.prepareSecond(user.id,quote![1],req.headers.get('idempotency-key')??''):quote![2]==='renewal'?context.repository.prepareRenewal(user.id,quote![1],req.headers.get('idempotency-key')??''):context.repository.prepare(user.id,quote![1],req.headers.get('idempotency-key')??'',body.mode||'ANNUAL',body.resumeOrderId));
     if(!intent.required)return respond(200,{ok:true,required:false,amountCents:0});
     publicOrderId=String(intent.order.id);
     await context.repository.acceptPurchase(user.id,publicOrderId,acceptance);
@@ -45,7 +46,16 @@ export async function handlePaymentRoutes(req:Request,context:Context):Promise<R
     // Claim before network I/O: a second POST must not send another provider order.
     // On an uncertain failure keep the intent for reconciliation, never replace it.
     await context.repository.claimProviderOrder(intent.order.id);
-    const button=await context.provider.createOrder({providerOrderId:intent.order.provider_order_id,amountCents:intent.order.amount_cents},body.alias);
+    let button;
+    try {
+      button=await context.provider.createOrder({providerOrderId:intent.order.provider_order_id,amountCents:intent.order.amount_cents},body.alias);
+    }catch(error){
+      if(error instanceof Error&&error.message==='YAPPY_PROVIDER_UNCONFIRMED_BEFORE_ORDER'){
+        await context.repository.releaseUndispatchedProviderOrder(intent.order.id,intent.order.provider_order_id);
+        throw Error('YAPPY_PROVIDER_UNCONFIRMED');
+      }
+      throw error;
+    }
     // Replace the initialization marker through a backend-only method.
     await context.repository.completeProviderOrder(intent.order.id,button.transactionId);
     return respond(200,{ok:true,required:true,orderId:intent.order.id,amountCents:intent.order.amount_cents,button});

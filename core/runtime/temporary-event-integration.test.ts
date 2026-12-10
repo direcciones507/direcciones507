@@ -90,6 +90,13 @@ test('native PostgreSQL: owner workflow, R2 adapter, verified Yappy, QR, expirat
    const receipt=new URLSearchParams({orderId:o.provider_order_id,status,domain:config.domain});receipt.set('hash',createHmac('sha256','test-secret').update(o.provider_order_id+status+config.domain).digest('hex'));
    await isolatedPayment.confirm(receipt);await isolatedPayment.confirm(receipt);
    expect((await repository.getOwned(owner,failed.id))?.status).toBe('AWAITING_PAYMENT');expect(await repository.getPublic(failed.slug)).toBeNull();
+   const retried=await isolatedPayment.initialize(owner,failed.id,'60000000');
+   expect(retried.orderId).toBe(o.id);
+   const [next]=await sql.unsafe('SELECT * FROM ad507.temporary_event_orders WHERE event_id=$1',[failed.id]);
+   expect(next.provider_order_id).not.toBe(o.provider_order_id);
+   expect(next.status).toBe('PENDING');
+   await expect(isolatedPayment.confirm(receipt)).rejects.toThrow('PAYMENT_NOT_FOUND');
+   await expect(isolatedPayment.initialize(owner,failed.id,'60000000')).rejects.toThrow('EVENT_NOT_PAYABLE');
   }
 
   expect((await handleTemporaryEventRoutes(request(base+'/payment','POST',{alias:'60000000'}),ctx))?.status).toBe(200);expect(providerCalls).toBe(2);

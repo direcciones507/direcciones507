@@ -21,7 +21,7 @@ function codeAllocator(request:{existing?:string;row?:any}={}){
 test('all seven new foreign countries reserve distinct canonical codes using only PostgreSQL',async()=>{
  const codes:string[]=[];
  for(const country of FREE_LAUNCH_COUNTRIES.filter(c=>c!=='PA')){
-  for(const [type,plan] of [['BUSINESS','BUSINESS_FREE'],['PLACE','PLACE']] as const){
+  for(const [type,plan] of [['BUSINESS','BUSINESS_FREE'],['BUSINESS','BUSINESS_PREMIUM_PRO'],['PLACE','PLACE']] as const){
    const {canonical,getExternalCalls,queries}=codeAllocator();
    const code=await canonical.reserve({id,countryCode:country,type,plan,name:'Test',requestedName:''});
    expect(code).toMatch(new RegExp('^AD'+COUNTRIES[country].prefix+'-N[0-9]{8}$'));
@@ -35,7 +35,7 @@ test('all seven new foreign countries reserve distinct canonical codes using onl
 });
 test('foreign paid/residential, unknown and future countries fail before reserving or publishing anything',async()=>{
  for(const country of FREE_LAUNCH_COUNTRIES.filter(c=>c!=='PA')){
-  for(const [type,plan] of [['BUSINESS','BUSINESS_PREMIUM'],['BUSINESS','BUSINESS_PREMIUM_PRO'],['RESIDENTIAL','RESIDENTIAL']] as const){
+  for(const [type,plan] of [['BUSINESS','BUSINESS_PREMIUM'],['RESIDENTIAL','RESIDENTIAL']] as const){
    const {canonical,queries,getExternalCalls}=codeAllocator();
    await expect(canonical.reserve({id,countryCode:country,type,plan,name:'Test',requestedName:''})).rejects.toThrow('COUNTRY_NOT_ENABLED');
    expect(queries).toHaveLength(0);expect(getExternalCalls()).toBe(0);
@@ -48,7 +48,7 @@ test('foreign paid/residential, unknown and future countries fail before reservi
 });
 test('foreign publication requires reviewed request with a free plan, without external publisher',async()=>{
  for(const country of FREE_LAUNCH_COUNTRIES.filter(c=>c!=='PA')){
-  for(const [type,plan] of [['BUSINESS','BUSINESS_FREE'],['PLACE','PLACE']] as const){
+  for(const [type,plan] of [['BUSINESS','BUSINESS_FREE'],['BUSINESS','BUSINESS_PREMIUM_PRO'],['PLACE','PLACE']] as const){
    const {canonical,queries,getExternalCalls}=codeAllocator({row:{id,address_type:type,country_code:country,request_data:{countryCode:country,plan}}});
    const code='AD'+COUNTRIES[country].prefix+'-N12345678';
    const publication=await canonical.publish({id,code,type});

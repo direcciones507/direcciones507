@@ -1,4 +1,5 @@
 import {pagaditoDeclined,pagaditoUnsent} from './pagadito-decline';
+import {verifiedYappyDecline} from './payment-repository';
 import {ANNUAL_POLICY} from './annual-service';
 import type {Sql} from 'postgres';
 import {createHash,randomBytes} from 'node:crypto';
@@ -29,7 +30,7 @@ export function createPagaditoOrderRepository(sql:Sql,environment:'sandbox'|'pro
         );
         if(!rows.length)throw Error('PAYMENT_NOT_FOUND');
         const address=rows[0];
-        assertCountryCommerce(address.request_data?.countryCode??'PA');
+        assertCountryCommerce(address.country_code??address.request_data?.countryCode??'PA',address.request_data?.plan);
         if(address.request_data?.migration||!isPayableClientRequest(address))throw Error('INVALID_PAYMENT_REQUEST');
         const plan=address.request_data?.plan;
         if(environment==='production'&&plan!=='BUSINESS_PREMIUM_PRO')throw Error('PAYMENT_PRODUCT_NOT_AVAILABLE');
@@ -56,9 +57,16 @@ export function createPagaditoOrderRepository(sql:Sql,environment:'sandbox'|'pro
         if(other.length){
           const prior=other[0];
           const [terms]=await tx.unsafe("SELECT quote FROM ad507.commercial_payment_terms WHERE order_id=$1::uuid AND purpose='INITIAL'",[prior.id]);
-          if(environment==='production'&&other.length===1&&prior.user_id===userId&&prior.provider==='PAGADITO'&&(pagaditoDeclined(prior)||pagaditoUnsent(prior))&&
-             prior.payment_plan===plan&&prior.amount_cents===quote.amountCents&&terms?.quote?.mode===mode)
-            return {required:true,order:prior,reused:true};
+          if(environment==='production'&&other.length===1&&prior.user_id===userId&&
+             prior.payment_plan===plan&&prior.amount_cents===quote.amountCents&&terms?.quote?.mode===mode){
+            if(prior.provider==='PAGADITO'&&(pagaditoDeclined(prior)||pagaditoUnsent(prior)))
+              return {required:true,order:prior,reused:true};
+            if(await verifiedYappyDecline(tx,prior)){
+              const [switched]=await tx.unsafe("UPDATE ad507.orders SET provider='PAGADITO',status='PENDING',provider_reference=NULL,provider_order_id=$2,operation_key=$3,updated_at=now() WHERE id=$1::uuid RETURNING *",[prior.id,randomBytes(7).toString('hex'),operation]);
+              await tx.unsafe("INSERT INTO ad507.audit_log(actor_user_id,actor_type,action,entity_type,entity_id,before_json) VALUES($1::uuid,'USER','PAYMENT_PROVIDER_SWITCHED','ORDER',$2,$3::jsonb)",[userId,prior.id,tx.json({provider:'YAPPY',providerOrderId:prior.provider_order_id,status:prior.status})]);
+              return {required:true,order:switched,reused:true};
+            }
+          }
           throw Error('PAYMENT_ALREADY_EXISTS');
         }
         const inserted=await tx.unsafe(

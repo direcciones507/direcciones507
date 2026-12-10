@@ -70,7 +70,7 @@ async function state(){
  if(!r.ok)throw Error();
  const payment=v.payment;
  blocked=true;
- cardRetry=paymentAction==='payment'&&(payment.cardDeclined===true||payment.cardUnsent===true);
+ cardRetry=paymentAction==='payment'&&(payment.cardDeclined===true||payment.cardUnsent===true||payment.cardSwitchAllowed===true);
  const retry=cardRetry||payment.resumeAllowed===true||(paymentAction==='payment'&&payment.retryAllowed===true);
  if(retry&&!retryReady)key=crypto.randomUUID();
  retryReady=retry;
@@ -80,7 +80,7 @@ async function state(){
   showConfirmation(payment);
   if(payment.activationPending)waitForPayment();
  }else if(retryReady){
-  blocked=false;m.textContent=payment.cardDeclined?'Pago rechazado. Puedes intentar nuevamente con otra tarjeta o utilizar Yappy.':payment.cardUnsent?'El pago aún no se envió a Pagadito. Puedes elegir cómo pagar.':payment.resumeAllowed===true?'Tu pago aún no se ha enviado a Yappy. Puedes continuar con el pago.':'El intento anterior terminó sin pago. Puedes volver a intentar con Yappy.';
+  blocked=false;m.textContent=payment.cardDeclined?'Pago rechazado. Puedes intentar nuevamente con otra tarjeta o utilizar Yappy.':payment.cardUnsent?'El pago aún no se envió a Pagadito. Puedes elegir cómo pagar.':payment.resumeAllowed===true?'Tu pago aún no se ha enviado a Yappy. Puedes continuar con el pago.':'El intento anterior terminó sin pago. Puedes volver a intentar.';
  }else if(payment.status==='PENDING'){
   m.textContent='Pago pendiente de confirmación. Espera antes de volver a pagar.';
   waitForPayment();
@@ -109,7 +109,7 @@ function bindYappy(button){
   busy=true;modeSelect.disabled=true;polls=0;
   try{
    if(orderId&&!await state())return;
-   setMethods(true);cardMethod?.classList.add('hidden');
+   setMethods(true);if(!cardRetry)cardMethod?.classList.add('hidden');
    const ad=advertising?{title:$('adTitle').value.trim(),text:$('adText').value.trim(),mediaId:$('adMedia').value,link:$('adLink').value.trim()}:null;
    if(ad&&(!ad.title||!ad.text||!ad.mediaId||!ad.link.startsWith('https://'))){
     m.textContent='Completa el contenido, el enlace HTTPS y la foto de la publicidad.';reset();return;

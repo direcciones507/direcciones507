@@ -74,7 +74,7 @@ test('ADMIN, citizen and both commercial entries reuse one form with valid scrip
  expect(adminCreationHtml()).toContain("fetch('/v1/admin/requests'");expect(userPanelHtml).toContain("fetch('/v1/user/requests'");
 });
 
-test('eight-country free launch enables Business Free and Place only, preserving Panama paid',()=>{
+test('eight-country launch enables Business Free, Place and Premium Pro, preserving Panama paid',()=>{
  expect(FREE_LAUNCH_COUNTRIES).toEqual(['PA','CR','CO','GT','SV','HN','NI','MX']);
  for(const code of FREE_LAUNCH_COUNTRIES){
   expect(freeCountryPublicationAllowed(code,'BUSINESS','BUSINESS_FREE')).toBe(true);
@@ -85,7 +85,8 @@ test('eight-country free launch enables Business Free and Place only, preserving
  for(const code of FREE_LAUNCH_COUNTRIES.filter(c=>c!=='PA')){
   for(const [type,plan] of [['BUSINESS','BUSINESS_PREMIUM'],['BUSINESS','BUSINESS_PREMIUM_PRO'],['RESIDENTIAL','RESIDENTIAL']]){
    expect(freeCountryPublicationAllowed(code,type,plan)).toBe(false);
-   expect(()=>assertCountryPublication(code,type,plan)).toThrow('COUNTRY_NOT_ENABLED');
+   if(plan==='BUSINESS_PREMIUM_PRO')expect(()=>assertCountryPublication(code,type,plan)).not.toThrow();
+   else expect(()=>assertCountryPublication(code,type,plan)).toThrow('COUNTRY_NOT_ENABLED');
   }
   expect(()=>assertCountryCommerce(code)).toThrow('COUNTRY_NOT_ENABLED');
   expect(paymentMethods(code)).toEqual([]);

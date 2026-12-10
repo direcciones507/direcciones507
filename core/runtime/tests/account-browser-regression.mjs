@@ -242,12 +242,13 @@ try{
     const url=new URL(route.request().url());
     if(url.pathname==='/panel')return route.fulfill({status:200,...fixtures.plan,body:fixtures.plan.html});
     if(url.pathname==='/v1/user/panel'){panelReads++;return route.fulfill({status:activeStatus,json:activeStatus===200?{ok:true,user:{email:'test@example.invalid'},addresses:[{id,source:'USER_REQUEST',name:'Solicitud de prueba',addressType:'BUSINESS',planCode:'BUSINESS_PREMIUM_PRO',planName:'Premium Pro',status:'PENDING_REVIEW',workflow:'PAYMENT_PENDING'}],orders:[],plans,actions:{prepareRequest:true,submitRequest:true}}:{ok:false,error:status===401?'UNAUTHENTICATED':'USER_PANEL_UNAVAILABLE'}});}
+    if(url.pathname==='/v1/user/code-availability')return route.fulfill({json:{ok:true,available:true,code:url.searchParams.get('name')}});
     if(url.pathname==='/v1/user/requests'&&route.request().method()==='POST'){
      savedRequests++;
      return route.fulfill({json:{request:{id,status:'DRAFT',workflow:'PAYMENT_PENDING'},paymentUrl:'/panel/payments/'+id}});
     }
     if(url.pathname==='/panel/payments/'+id)return route.fulfill({contentType:'text/html',body:fixtures.paymentWithCard.html});
-    if(url.pathname==='/v1/user/requests/'+id+'/payment')return route.fulfill({json:{quote:{mode:'ANNUAL',amountCents:4999}}});
+    if(url.pathname==='/v1/user/requests/'+id+'/payment')return route.fulfill({json:{quote:{mode:'ANNUAL',amountCents:2499}}});
     if(url.pathname==='/v1/user/requests/'+id)return route.fulfill({json:{request:{id,name:'Solicitud de prueba',type:'BUSINESS',status:'PENDING_REVIEW',countryCode:'PA',latitude:8,longitude:-80,extras:{plan:'BUSINESS_PREMIUM_PRO',workflow:'PAYMENT_PENDING'},media:[]}}});
     if(url.pathname==='/auth/google/login'){
      assert.equal(url.searchParams.get('country'),'PA');
@@ -333,9 +334,13 @@ try{
       await form.locator('#reference').fill('Referencia de prueba');
       await form.locator('#coordinates').fill('8.1, -80.1');
       await form.locator('#logo').setInputFiles({name:'logo.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aXYsAAAAASUVORK5CYII=','base64')});
-      await form.locator('#requestTermsAccepted').check();
+      await form.locator('#namedCode').fill('premium-pro-prueba');
+      await form.locator('#countryCode').selectOption(viewport.width<700?'CR':'PA');
       await preview.click();
       await pay.waitFor();
+      await pay.click();
+      assert.equal(savedRequests,0);
+      await form.locator('#requestTermsAccepted').check();
       assert.equal(savedRequests,0);
       await form.locator('#reference').fill('Referencia actualizada');
       assert.equal(await pay.isVisible(),false);

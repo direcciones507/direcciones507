@@ -1,10 +1,11 @@
+import {assertCountryCommerce} from './country-configuration';
 import {temporaryPaymentCountryAllowed} from './country-configuration';
 import {pagaditoDeclined,pagaditoUnsent,pagaditoDeclineMessage} from './pagadito-decline';
 import {pagaditoCertifiedBadge,pagaditoCertifiedBadgeResponse} from './pagadito-certified-badge';
 import {pagaditoCardBrands,pagaditoOptionStyles} from './pagadito-card-branding';
 import { commercialQuote } from './commercial-policy';
 import { isPayableClientRequest } from './paid-activation-policy';
-import { createPaymentRepository } from './payment-repository';
+import { createPaymentRepository, verifiedYappyDecline } from './payment-repository';
 import { createPagaditoProductionOrderLedger } from './pagadito-production-order-ledger';
 import { createPagaditoCommercialSettlement } from './pagadito-commercial-settlement';
 import type { Sql } from 'postgres';
@@ -73,10 +74,11 @@ export async function handlePagaditoTemporaryCheckout(req: Request, ctx: {
     if (commercialMatch) {
       if (!['STATUS','RECOVER'].includes(mode)) {
         const [address] = await ctx.sql.unsafe(
-          "SELECT a.country_code FROM ad507.addresses a JOIN ad507.address_ownership o ON o.address_id=a.id WHERE a.id=$1::uuid AND o.user_id=$2::uuid AND o.ownership_role='OWNER'",
+          "SELECT a.country_code,a.request_data->>'plan' AS plan FROM ad507.addresses a JOIN ad507.address_ownership o ON o.address_id=a.id WHERE a.id=$1::uuid AND o.user_id=$2::uuid AND o.ownership_role='OWNER'",
           [id,user.id],
         );
-        if (address?.country_code !== 'PA') return reply(404,'PAYMENT_NOT_FOUND');
+        if(!address)return reply(404,'PAYMENT_NOT_FOUND');
+        try{assertCountryCommerce(address.country_code??'PA',address.plan);}catch{return reply(404,'PAYMENT_NOT_FOUND');}
       }
       if (mode === 'STATUS' && req.method === 'GET') {
         const read = async () => (await ctx.sql.unsafe(`
@@ -132,10 +134,10 @@ export async function handlePagaditoTemporaryCheckout(req: Request, ctx: {
           return reply(404,'PAYMENT_NOT_FOUND');
         amount = commercialQuote(address.request_data.plan,mode).amountCents;
         {
-          const [prior] = await ctx.sql.unsafe(`SELECT id,provider,status,confirmed_at,provider_reference,amount_cents FROM ad507.orders
+          const [prior] = await ctx.sql.unsafe(`SELECT id,provider,status,confirmed_at,provider_reference,provider_order_id,amount_cents FROM ad507.orders
             WHERE address_id=$1::uuid AND user_id=$2::uuid AND payment_environment='production'
             ORDER BY created_at DESC LIMIT 1`,[id,user.id]);
-          if(prior?.provider==='PAGADITO'&&(pagaditoDeclined(prior)||pagaditoUnsent(prior)))amount=prior.amount_cents;
+          if(prior&&(prior.provider==='PAGADITO'&&(pagaditoDeclined(prior)||pagaditoUnsent(prior))||await verifiedYappyDecline(ctx.sql,prior)))amount=prior.amount_cents;
           else existingOrderId = prior?.id;
         }
       } else return reply(400,'INVALID_PAYMENT_MODE');

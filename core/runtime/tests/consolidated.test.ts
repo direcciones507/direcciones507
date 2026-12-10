@@ -1878,3 +1878,65 @@ test('business content is owned, publishes only active offers and revokes replac
   const final = (await newPublicAddress(sql, code!, origin))!;
   expect(renderNewPublicAddress(final)).not.toContain('business-content-actions');
 });
+
+
+test('Premium Pro USD in eight markets: verified Yappy, Pagadito retry, publication and canonical QR URL',async()=>{
+ const {createRequestRepository}=await import('../request-repository');
+ const {createNewAddressPublication,handleNewPublicRoutes}=await import('../new-address-publication');
+ const {createPaymentRepository}=await import('../payment-repository');
+ const {createPagaditoCommercialSettlement}=await import('../pagadito-commercial-settlement');
+ const {createPagaditoProductionOrderLedger}=await import('../pagadito-production-order-ledger');
+ const {executePagaditoProductionPayment}=await import('../pagadito-production-payment');
+ const {PagaditoApiError}=await import('../pagadito-rest-client');
+ const {INITIAL_COUNTRIES}=await import('../country-configuration');
+ const {createHmac}=await import('node:crypto');
+ const run=crypto.randomUUID(),owner=crypto.randomUUID();
+ await sql.unsafe('INSERT INTO ad507.users(id,email) VALUES($1,$2)',[owner,'pro-'+run+'@example.test']);
+ await sql.unsafe("INSERT INTO ad507.user_roles(user_id,role) VALUES($1,'CLIENT')",[owner]);
+ const http=(async(url:any)=>String(url).includes('action=list')?Response.json({ok:true,codes:[{codigo:'AD507-0038'}]}):new Response(null,{status:200})) as typeof fetch;
+ const r2={accountId:'a'.repeat(32),bucket:'direcciones507-media',accessKeyId:'fixture',secretAccessKey:'fixture',configurationVerified:true as const};
+ const requests=createRequestRepository(sql,{canonical:createNewAddressPublication(sql,{namespaceExclusive:true,fetch:http}),r2,fetch:http,paymentEnvironment:'production',paidWorkflow:true});
+ const activate=(id:string)=>requests.activatePaid(id);
+ const config={environment:'production' as const,merchantId:'fixture',domain:'https://direcciones.lat',ipnUrl:'https://direcciones.lat/v1/payments/yappy/ipn',secret:Buffer.from('premium-fixture.key').toString('base64')};
+ const yappy=createPaymentRepository(sql,config,{commercialEnabled:true,onVerifiedPayment:activate});
+ const settle=createPagaditoCommercialSettlement(sql,activate);
+ const png=await(await import('sharp')).default({create:{width:12,height:12,channels:3,background:'blue'}}).png().toBuffer();
+ for(const [index,countryCode] of INITIAL_COUNTRIES.entries()){
+  const slug='pro-'+countryCode.toLowerCase()+'-'+run;
+  const mode=index%2?'INSTALLMENTS':'ANNUAL',amount=mode==='ANNUAL'?2499:1500;
+  const request=await requests.submit(owner,slug,{type:'BUSINESS',plan:'BUSINESS_PREMIUM_PRO',countryCode,name:'Pro '+slug,namedCode:slug,reference:'Synthetic',latitude:8.13,longitude:-80.13},[{role:'logo',mime:'image/png',bytes:png}]);
+  expect(request.workflow).toBe('PAYMENT_PENDING');
+  const {order}=await yappy.prepare(owner,request.id,slug,mode);
+  expect(order.amount_cents).toBe(amount);
+  await yappy.registerProviderOrder(order.id,'fixture-'+slug);
+  const proof=(status:string)=>new URLSearchParams({orderId:order.provider_order_id,status,domain:config.domain,hash:createHmac('sha256','premium-fixture').update(order.provider_order_id+status+config.domain).digest('hex')});
+  if(index%2){
+   const card=createPagaditoProductionOrderLedger(sql,{userId:owner,addressId:request.id,key:slug+'-card',mode,expectedAmountCents:amount},settle.confirm);
+   await expect(card.reserve()).rejects.toThrow('PAYMENT_ALREADY_EXISTS');
+   await yappy.confirm(proof('C'));
+   const declined=await executePagaditoProductionPayment({environment:'production',createCustomer:async()=>{throw new PagaditoApiError(402,'PG402-02');}} as any,card,{} as any,{deviceFingerprintID:'fixture',customerIp:'192.0.2.1'});
+   expect(declined.status).toBe('REJECTED');
+   const retry=await card.reserve();
+   expect(retry.id).toBe(order.id);
+   await settle.confirm({merchantTransactionId:retry.merchantTransactionId!,approved:true,environment:'production',authorization:'fixture-card',amountCents:amount,currency:'USD'});
+  }else await yappy.confirm(proof('E'));
+  const detail=await requests.read(owner,request.id);
+  expect(detail.status).toBe('ACTIVE');
+  expect(detail.publicUrl).toBe('https://direcciones.lat/'+slug+'/');
+  const publicPage=await handleNewPublicRoutes(new Request(detail.publicUrl!),{enabled:true,sql,r2:null});
+  expect(publicPage?.status).toBe(200);
+  const html=await publicPage!.text();
+  expect(html).toContain(detail.publicUrl!);
+  expect(html).toContain('btnQR');
+  expect(await sql.unsafe('SELECT id FROM ad507.orders WHERE address_id=$1',[request.id])).toHaveLength(1);
+  if(mode==='INSTALLMENTS'){
+   const second=createPagaditoProductionOrderLedger(sql,{userId:owner,addressId:request.id,key:slug+'-second',mode:'SECOND_INSTALLMENT',expectedAmountCents:1500},settle.confirm);
+   const installment=await second.reserve();
+   expect(installment.amountCents).toBe(1500);
+   await settle.confirm({merchantTransactionId:installment.merchantTransactionId!,approved:true,environment:'production',authorization:'fixture-second',amountCents:1500,currency:'USD'});
+   const renewed=await requests.read(owner,request.id);
+   expect(renewed.extras.annualService.fullyPaid).toBe(true);
+   expect(renewed.publicUrl).toBe(detail.publicUrl);
+  }
+ }
+},45000);

@@ -1,4 +1,4 @@
-/** Shared country policy for the existing commercial workflow. Only free commerce is enabled in the initial eight countries; foreign paid commerce stays closed. */
+/** Shared country policy for the commercial workflow. */
 export type CountryCode='PA'|'CO'|'CR'|'GT'|'SV'|'HN'|'NI'|'MX'|'PE'|'EC';
 type Rollout='PANAMA_FIRST'|'NEXT'|'PREPARED'|'FUTURE';
 const country=(name:string,prefix:string,rollout:Rollout,labels:string[],currency:string,pricing:'EXISTING_PANAMA_AUTHORITY'|'UNCONFIGURED'='UNCONFIGURED')=>Object.freeze({name,prefix,title:prefix==='507'?'Direcciones507':'Direcciones LATAM',rollout,locationLabels:Object.freeze(labels),localCurrency:currency,officialCurrency:'USD' as const,pricing,internationalCardPaymentsEnabled:false as const});
@@ -60,11 +60,11 @@ export function freeCountryPublicationAllowed(country:unknown,type:unknown,plan:
 export function assertCountryPublication(country:unknown,type:unknown,plan:unknown) {
  const c=requestCountry(country);
  if(c==='PA')return; // Preserve existing Panama pricing and paid orders.
- if(!freeCountryPublicationAllowed(c,type,plan))throw Error('COUNTRY_NOT_ENABLED');
+ if(!(type==='BUSINESS'&&plan==='BUSINESS_PREMIUM_PRO')&&!freeCountryPublicationAllowed(c,type,plan))throw Error('COUNTRY_NOT_ENABLED');
 }
-/** Payments and pricing outside Panama remain disabled. */
-export function assertCountryCommerce(code:unknown='PA') {
- if(requestCountry(code)!=='PA')throw Error('COUNTRY_NOT_ENABLED');
+/** The existing USD Premium Pro checkout is shared by the launched markets. */
+export function assertCountryCommerce(code:unknown='PA',plan?:unknown) {
+ if(requestCountry(code)!=='PA'&&plan!=='BUSINESS_PREMIUM_PRO')throw Error('COUNTRY_NOT_ENABLED');
 }
 export function codeMatchesCountry(code:string,country:unknown='PA') {
  const prefix=countryConfiguration(country).prefix;

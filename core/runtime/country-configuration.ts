@@ -47,6 +47,10 @@ export function requestCountry(code:unknown='PA'):CountryCode {
  if(!INITIAL_COUNTRIES.includes(code as CountryCode))throw Error('INVALID_COUNTRY');
  return code as CountryCode;
 }
+/** Temporal commerce uses the existing shared USD checkout in the eight launched countries. */
+export function temporaryPaymentCountryAllowed(code:unknown):boolean {
+ return typeof code==='string'&&INITIAL_COUNTRIES.includes(code as CountryCode);
+}
 export const FREE_LAUNCH_COUNTRIES=Object.freeze(['PA','CR','CO','GT','SV','HN','NI','MX'] as const);
 export function freeCountryPublicationAllowed(country:unknown,type:unknown,plan:unknown):boolean {
  return typeof country==='string'&&FREE_LAUNCH_COUNTRIES.some(c=>c===country)&&

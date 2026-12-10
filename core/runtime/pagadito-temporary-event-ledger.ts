@@ -1,3 +1,4 @@
+import {temporaryPaymentCountryAllowed} from './country-configuration';
 import {pagaditoDeclined,pagaditoDeclineReference,pagaditoTerminalStatus} from './pagadito-decline';
 import { randomBytes,randomUUID } from 'node:crypto';
 import type { Sql } from 'postgres';
@@ -28,7 +29,7 @@ export function createTemporaryPagaditoLedger(
           [eventId, userId],
         );
         const event = events[0];
-        if (!event || event.country_code !== 'PA' || !['DRAFT','AWAITING_PAYMENT'].includes(event.status) || eventIsExpired(dbDate(event.ends_on), event.event_timezone, new Date()))
+        if (!event || !temporaryPaymentCountryAllowed(event.country_code) || !['DRAFT','AWAITING_PAYMENT'].includes(event.status) || eventIsExpired(dbDate(event.ends_on), event.event_timezone, new Date()))
           throw Error('EVENT_NOT_PAYABLE');
 
         const media = await tx.unsafe('SELECT slot FROM ad507.temporary_event_media WHERE event_id=$1', [eventId]);

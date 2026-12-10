@@ -3,9 +3,9 @@ import {pagaditoOptionStyles,pagaditoPaymentButton} from './pagadito-card-brandi
 import {temporaryEventPalettes} from './temporary-event-palettes';
 import {renderTemporaryEventPage} from './temporary-event-page';
 import {locationPickerMarkup,locationPickerScript,locationPickerStyles} from './location-picker';
-import {INITIAL_COUNTRIES,countryConfiguration} from './country-configuration';
+import {INITIAL_COUNTRIES,countryConfiguration,temporaryPaymentCountryAllowed} from './country-configuration';
 /** Dirección Temporal: draft-only form UI. Route integration must enforce authenticated owner and CSRF. */
-export function renderTemporaryEventDraftForm(action='/v1/user/temporary-events',paymentsEnabled=false,adminExempt=false,certification:{href?:string;unavailable?:boolean}={},pagaditoEnabled=false):string {
+export function renderTemporaryEventDraftForm(action='/v1/user/temporary-events',paymentsEnabled=false,adminExempt=false,certification:{href?:string;unavailable?:boolean}={},pagaditoEnabled=false,initialCountry='PA'):string {
  if(!/^\/v1\/user\/[a-z0-9/-]+$/.test(action))throw Error('INVALID_FORM_ACTION');
  if(certification.href&&!/^\/panel\/pagadito\/sandbox\/[a-f0-9-]{36}$/.test(certification.href))throw Error('INVALID_CERTIFICATION_LINK');
  const certificationHtml=certification.href?`<a id="event-pagadito-test" class="event-link" href="${certification.href}">Pagadito (Prueba)</a><p>Sandbox: no se realizan cobros reales ni se publica la dirección temporal.</p>`:certification.unavailable?'<p role="status">Prueba Pagadito no disponible: la solicitud de certificación requiere revisión. Contacta al administrador.</p>':'';
@@ -84,7 +84,7 @@ ${pagaditoOptionStyles}
  <p>${adminExempt?'Crea y publica gratuitamente una dirección temporal o de cortesía de 1 a 60 días.':'Publica una fiesta o evento: 1–30 días por US$12.99; 31–60 días por US$19.99. El evento no se publica hasta confirmar el pago.'}</p>
  <form id="temporary-event-draft" data-action="${action}" data-admin-exempt="${adminExempt}" novalidate>
  <fieldset aria-label="Información del evento"><div class="event-field-grid"><h3 class="event-section-heading">Información del evento</h3>
- <label>País <select name="countryCode" required>${INITIAL_COUNTRIES.map(code=>`<option value="${code}">${countryConfiguration(code).name}</option>`).join('')}</select></label>
+ <label>País <select name="countryCode" required>${INITIAL_COUNTRIES.map(code=>`<option value="${code}"${code===initialCountry?' selected':''}>${countryConfiguration(code).name}</option>`).join('')}</select></label>
  <label>Nombre del evento <input name="title" required minlength="3" maxlength="160" autocomplete="off"></label>
  <label>Descripción <textarea name="description" maxlength="5000"></textarea></label>
  <label>Fecha inicial <input name="startsOn" type="date" required></label>
@@ -204,20 +204,21 @@ export const temporaryEventDraftClientScript=`${locationPickerScript}
   for(const el of document.querySelectorAll('#event-pay-container,#event-pagadito,#event-after-save>.pg-certified-badge,#event-after-save .event-review-check,#event-publish'))el.hidden=!visible;
  };
  let pollTimer,checks=0,paymentDispatched=false;
+ const paymentCountries=${JSON.stringify(INITIAL_COUNTRIES.filter(temporaryPaymentCountryAllowed))};
  const renderPaymentState=e=>{
   clearTimeout(pollTimer);
   const stillDraft=e.status==='DRAFT'&&!e.payment_order_id;
   const retry=e.paymentRetryAllowed===true;
   editableDraft=stillDraft||(adminExempt&&e.status==='ACTIVE');
   if(stillDraft||retry)paymentDispatched=false;
-  setMethodsVisible((adminExempt||e.country_code==='PA')&&(stillDraft||retry)&&!paymentDispatched);
+  setMethodsVisible((adminExempt||paymentCountries.includes(e.country_code))&&(stillDraft||retry)&&!paymentDispatched);
   const pending=e.status==='AWAITING_PAYMENT'&&!retry&&e.paymentStatus==='PENDING';
   document.getElementById('event-refresh-payment').hidden=!pending;
   if(!adminExempt){
    draftButton.hidden=!editableDraft&&!retry;
    draftButton.textContent=retry?'Volver a pagar':dirty?'Guardar cambios':'Pagar';
   }
-  if(stillDraft||retry)paymentMessage.textContent=retry?(e.paymentDeclined?'Pago rechazado. Puedes intentar nuevamente con otra tarjeta o utilizar Yappy.':'Puedes volver a pagar.'):e.country_code!=='PA'&&!adminExempt?'Los métodos de pago aún no están disponibles para este país.':'';
+  if(stillDraft||retry)paymentMessage.textContent=retry?(e.paymentDeclined?'Pago rechazado. Puedes intentar nuevamente con otra tarjeta o utilizar Yappy.':'Puedes volver a pagar.'):!paymentCountries.includes(e.country_code)&&!adminExempt?'Los métodos de pago aún no están disponibles para este país.':'';
   if(e.status==='ACTIVE'||(e.status==='EXPIRED'&&e.paymentStatus==='PAID')){
    paymentMessage.textContent=adminExempt?'Dirección publicada gratuitamente.':'Pago confirmado.';
    if(e.status==='ACTIVE'){

@@ -70,9 +70,10 @@ test('native PostgreSQL: owner workflow, R2 adapter, verified Yappy, QR, expirat
   await repository.savePhoto(owner,legacy.id,1,'temporary-events/legacy.webp',1);
   await expect(payment.initialize(owner,legacy.id,'60000000')).rejects.toThrow('EVENT_NOT_PAYABLE');
   expect(providerCalls).toBe(0);
-  await sql.unsafe("UPDATE ad507.temporary_events SET country_code='CR' WHERE id=$1",[id]);
+  // Reject countries not launched; retain the same signed provider flow for Costa Rica.
+  await sql.unsafe("UPDATE ad507.temporary_events SET country_code='PE' WHERE id=$1",[id]);
   await expect(payment.initialize(owner,id,'60000000')).rejects.toThrow('EVENT_NOT_PAYABLE');expect(providerCalls).toBe(0);
-  await sql.unsafe("UPDATE ad507.temporary_events SET country_code='PA' WHERE id=$1",[id]);
+  await sql.unsafe("UPDATE ad507.temporary_events SET country_code='CR' WHERE id=$1",[id]);
   const extended=await repository.createDraft(owner,{...eventFixture,startsOn:'2030-12-15',endsOn:'2031-02-12'});
   expect((await repository.getOwned(owner,extended.id))?.price_cents).toBe(1999);
   await repository.savePhoto(owner,extended.id,1,'temporary-events/extended.webp',1);

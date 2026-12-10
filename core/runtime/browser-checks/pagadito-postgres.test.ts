@@ -35,7 +35,7 @@ test.skipIf(!process.env.PAGADITO_TEST_DATABASE_URL)('PostgreSQL serializes Temp
         (id,owner_user_id,slug,title,responsible_name,responsible_email,responsible_phone,
          country_code,region,municipality,locality,starts_on,ends_on,event_timezone)
         VALUES (${id},${owner},${id},'Temporal CI','Test','test@example.invalid','60000000',
-        'PA','Veraguas','Santiago','Santiago',${start},${end},'America/Panama')`;
+        'CR','San José','San José','Carmen',${start},${end},'America/Costa_Rica')`;
       await sql`INSERT INTO ad507.temporary_event_media(event_id,slot,object_key,mime_type,byte_size)
         VALUES (${id},1,'fixture','image/webp',10)`;
     }

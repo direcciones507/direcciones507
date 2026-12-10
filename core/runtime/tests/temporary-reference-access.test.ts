@@ -7,11 +7,13 @@ test('temporary creation entry uses its existing route only when the service is 
  try{
   for(const enabled of [false,true]){
    process.env.AD507_TEMPORARY_EVENTS_ENABLED=String(enabled);
-   const html=latamWelcome('PA',COUNTRIES,INITIAL_COUNTRIES);
-   const card=html.match(/<article class="latam-plan-card"[^>]*data-latam-plan="TEMPORARY_ADDRESS"[\s\S]*?<\/article>/)![0];
-   expect(card.includes('href="/panel/evento/nuevo"')).toBe(enabled);
-   expect(card.includes('aria-disabled="true"')).toBe(!enabled);
-   expect(card).not.toContain('/auth/google/login');
+   for(const country of INITIAL_COUNTRIES){
+    const html=latamWelcome(country,COUNTRIES,INITIAL_COUNTRIES);
+    const card=html.match(/<article class="latam-plan-card"[^>]*data-latam-plan="TEMPORARY_ADDRESS"[\s\S]*?<\/article>/)![0];
+    expect(card.includes('href="/panel/evento/nuevo?country='+country+'"')).toBe(enabled);
+    expect(card.includes('aria-disabled="true"')).toBe(!enabled);
+    expect(card).not.toContain('/auth/google/login');
+   }
   }
  }finally{if(previous===undefined)delete process.env.AD507_TEMPORARY_EVENTS_ENABLED;else process.env.AD507_TEMPORARY_EVENTS_ENABLED=previous;}
 });

@@ -51,10 +51,10 @@ test('Android and desktop: save, recover, upload, private preview, tap-to-advanc
   await page.goto(draftUrl);await page.waitForFunction(()=>document.querySelector<HTMLInputElement>('[name=title]')?.value==='Fiesta de Santiago');
   await page.waitForFunction(()=>document.getElementById('event-quote')?.textContent?.includes('USD 12.99'));
   await page.locator('[name=startsOn]').fill('2030-12-15');await page.locator('[name=endsOn]').fill('2031-02-12');
-  await page.getByRole('button',{name:'Guardar borrador'}).click();
+  await page.getByRole('button',{name:'Guardar cambios'}).click();
   await page.waitForFunction(()=>document.getElementById('event-quote')?.textContent==='60 días · USD 19.99');
   expect((await sql.unsafe('SELECT price_cents FROM ad507.temporary_events'))[0].price_cents).toBe(1999);
-  await page.locator('[name=endsOn]').fill('2031-02-13');await page.getByRole('button',{name:'Guardar borrador'}).click();
+  await page.locator('[name=endsOn]').fill('2031-02-13');await page.getByRole('button',{name:'Guardar cambios'}).click();
   // The required duration selector rejects an out-of-range end date before submit.
   expect(await page.locator('[name=durationDays]').evaluate((el:HTMLSelectElement)=>el.validity.valueMissing)).toBe(true);
   expect((await sql.unsafe('SELECT ends_on::text FROM ad507.temporary_events'))[0].ends_on).toBe('2031-02-12');
@@ -176,7 +176,7 @@ test('four palettes preview without reload, survive publication and can be edite
     page.off('request',track);
    }else{
     await select(name,palette,primary);
-    await page.getByRole('button',{name:'Guardar borrador'}).click();
+    await page.getByRole('button',{name:'Guardar cambios'}).click();
     await page.waitForFunction(()=>document.getElementById('temporary-event-error')?.textContent?.startsWith('Borrador guardado. Continúa'));
    }
    await page.goto(draftUrl);

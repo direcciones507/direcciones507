@@ -5,6 +5,7 @@ import {createHmac} from 'node:crypto';
 import sharp from 'sharp';
 import {prepareTemporaryEvents} from './scripts/prepare-temporary-events';
 import {createTemporaryEventRepository} from './temporary-event-repository';
+import {createTemporaryPagaditoLedger} from './pagadito-temporary-event-ledger';
 import {createTemporaryEventPayment} from './temporary-event-payment';
 import {createTemporaryEventMedia} from './temporary-event-media';
 import {createYappyProvider} from './yappy-provider';
@@ -88,8 +89,22 @@ test('native PostgreSQL: owner workflow, R2 adapter, verified Yappy, QR, expirat
    await isolatedPayment.initialize(owner,failed.id,'60000000');
    const o=(await sql.unsafe('SELECT * FROM ad507.temporary_event_orders WHERE event_id=$1',[failed.id]))[0];expect(o.amount_cents).toBe(1299);
    const receipt=new URLSearchParams({orderId:o.provider_order_id,status,domain:config.domain});receipt.set('hash',createHmac('sha256','test-secret').update(o.provider_order_id+status+config.domain).digest('hex'));
+   const card=createTemporaryPagaditoLedger(sql,owner,failed.id,1299);
+   await expect(card.reserve()).rejects.toThrow('EVENT_NOT_PAYABLE');
    await isolatedPayment.confirm(receipt);await isolatedPayment.confirm(receipt);
    expect((await repository.getOwned(owner,failed.id))?.status).toBe('AWAITING_PAYMENT');expect(await repository.getPublic(failed.slug)).toBeNull();
+   if(status==='C'){
+    const [first,second]=await Promise.allSettled([card.reserve(),card.reserve()]);
+    expect([first,second].filter(result=>result.status==='fulfilled')).toHaveLength(1);
+    const reserved=first.status==='fulfilled'?first.value:second.status==='fulfilled'?second.value:null;
+    expect(reserved?.id).toBe(o.id);
+    await expect(isolatedPayment.confirm(receipt)).rejects.toThrow('PAYMENT_NOT_FOUND');
+    await expect(isolatedPayment.initialize(owner,failed.id,'60000000')).rejects.toThrow('EVENT_NOT_PAYABLE');
+    const verified={merchantTransactionId:o.id,authorization:'fixture-card',amountCents:1299,currency:'USD',environment:'production',approved:true} as const;
+    await card.confirm(verified);await card.confirm(verified);
+    expect((await repository.getOwned(owner,failed.id))?.status).toBe('ACTIVE');
+    continue;
+   }
    const retried=await isolatedPayment.initialize(owner,failed.id,'60000000');
    expect(retried.orderId).toBe(o.id);
    const [next]=await sql.unsafe('SELECT * FROM ad507.temporary_event_orders WHERE event_id=$1',[failed.id]);

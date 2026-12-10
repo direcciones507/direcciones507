@@ -12,10 +12,11 @@ import { pagaditoDeviceFingerprintScript } from './pagadito-device-fingerprint';
 import { executePagaditoProductionPayment } from './pagadito-production-payment';
 import { createTemporaryPagaditoLedger } from './pagadito-temporary-event-ledger';
 import { readRequestBody } from './request-body';
+import { temporaryYappyRetryAllowed } from './temporary-event-payment';
 import { dbDate } from './temporary-event-repository';
 import { eventIsExpired, temporaryEventQuote } from './temporary-event-lifecycle';
 
-const origin = 'https://direcciones.lat';
+const checkoutHosts = new Set(['direcciones.lat','direcciones507.com','www.direcciones.lat','www.direcciones507.com']);
 const commercialPath = /^\/panel\/pagadito\/comercial\/([a-f0-9-]{36})$/;
 const path = /^\/panel\/pagadito\/temporal\/([a-f0-9-]{36})$/;
 type Env = Record<string, string | undefined>;
@@ -42,7 +43,7 @@ export async function handlePagaditoTemporaryCheckout(req: Request, ctx: {
   const reply = (status: number, error: string) => Response.json({error}, {status, headers});
   const env = ctx.env;
 
-  if (url.hostname !== 'direcciones.lat' || !pagaditoCommercialEnabled(env) ||
+  if (!checkoutHosts.has(url.hostname) || !pagaditoCommercialEnabled(env) ||
       (!commercialMatch && env.AD507_TEMPORARY_EVENTS_ENABLED !== 'true'))
     return reply(404,'CHECKOUT_NOT_AVAILABLE');
 
@@ -54,7 +55,7 @@ export async function handlePagaditoTemporaryCheckout(req: Request, ctx: {
       return reply(403,'ACCESS_REQUIRED');
 
     if (req.method !== 'GET' && req.method !== 'POST') return reply(405,'METHOD_NOT_ALLOWED');
-    if (req.method === 'POST' && (req.headers.get('origin') !== origin ||
+    if (req.method === 'POST' && (req.headers.get('origin') !== 'https://' + url.host ||
         req.headers.get('content-type')?.split(';')[0] !== 'application/json'))
       return reply(403,'ORIGIN_DENIED');
 
@@ -68,6 +69,13 @@ export async function handlePagaditoTemporaryCheckout(req: Request, ctx: {
     let images: string[] = [];
     let existingOrderId: string | undefined;
     if (commercialMatch) {
+      if (!['STATUS','RECOVER'].includes(mode)) {
+        const [address] = await ctx.sql.unsafe(
+          "SELECT a.country_code FROM ad507.addresses a JOIN ad507.address_ownership o ON o.address_id=a.id WHERE a.id=$1::uuid AND o.user_id=$2::uuid AND o.ownership_role='OWNER'",
+          [id,user.id],
+        );
+        if (address?.country_code !== 'PA') return reply(404,'PAYMENT_NOT_FOUND');
+      }
       if (mode === 'STATUS' && req.method === 'GET') {
         const read = async () => (await ctx.sql.unsafe(`
           SELECT o.status,o.confirmed_at,a.id AS address_id,a.status AS address_status,a.address_type
@@ -130,13 +138,15 @@ export async function handlePagaditoTemporaryCheckout(req: Request, ctx: {
       } else return reply(400,'INVALID_PAYMENT_MODE');
     } else {
       const event = (await ctx.sql.unsafe(
-        'SELECT starts_on,ends_on,event_timezone,status,country_code FROM ad507.temporary_events WHERE id=$1::uuid AND owner_user_id=$2::uuid',
+        'SELECT starts_on,ends_on,event_timezone,status,country_code,payment_order_id FROM ad507.temporary_events WHERE id=$1::uuid AND owner_user_id=$2::uuid',
         [match[1], user.id],
       ))[0];
       if (!event || event.country_code !== 'PA') return reply(404,'EVENT_NOT_FOUND');
-      if(req.method==='GET'&&['AWAITING_PAYMENT','ACTIVE'].includes(event.status))
+      const [prior] = event.payment_order_id ? await ctx.sql.unsafe('SELECT * FROM ad507.temporary_event_orders WHERE id=$1 AND event_id=$2',[event.payment_order_id,id]) : [];
+      const retry = event.status === 'AWAITING_PAYMENT' && await temporaryYappyRetryAllowed(ctx.sql,prior);
+      if(req.method==='GET'&&!retry&&['AWAITING_PAYMENT','ACTIVE'].includes(event.status))
         return new Response(null,{status:303,headers:{...headers,location:'/panel/evento/nuevo?draft='+id}});
-      if (event.status !== 'DRAFT' || eventIsExpired(dbDate(event.ends_on),event.event_timezone,new Date()))
+      if ((event.status !== 'DRAFT' && !retry) || eventIsExpired(dbDate(event.ends_on),event.event_timezone,new Date()))
         return reply(409,'EVENT_NOT_PAYABLE');
 
       amount = temporaryEventQuote(dbDate(event.starts_on),dbDate(event.ends_on)).amountCents;

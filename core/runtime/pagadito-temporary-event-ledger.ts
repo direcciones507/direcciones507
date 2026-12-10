@@ -3,6 +3,7 @@ import type { Sql } from 'postgres';
 import type { PagaditoProductionLedger } from './pagadito-production-payment';
 import { eventNotification, eventRecord } from './temporary-event-ledger';
 import { eventIsExpired, temporaryEventQuote } from './temporary-event-lifecycle';
+import { temporaryYappyRetryAllowed } from './temporary-event-payment';
 import { dbDate } from './temporary-event-repository';
 
 const pending = 'PAGADITO:PENDING';
@@ -20,14 +21,13 @@ export function createTemporaryPagaditoLedger(
       if (!uuid.test(userId) || !uuid.test(eventId)) throw Error('EVENT_NOT_FOUND');
 
       return sql.begin(async tx => {
-        // Yappy takes this same event row lock and requires DRAFT before creating an order.
+        // Both providers take this event row lock before reserving an attempt.
         const events = await tx.unsafe(
           'SELECT * FROM ad507.temporary_events WHERE id=$1::uuid AND owner_user_id=$2::uuid FOR UPDATE',
           [eventId, userId],
         );
         const event = events[0];
-        if (!event || event.country_code !== 'PA' || event.status !== 'DRAFT' ||
-            event.payment_order_id || eventIsExpired(dbDate(event.ends_on), event.event_timezone, new Date()))
+        if (!event || event.country_code !== 'PA' || !['DRAFT','AWAITING_PAYMENT'].includes(event.status) || eventIsExpired(dbDate(event.ends_on), event.event_timezone, new Date()))
           throw Error('EVENT_NOT_PAYABLE');
 
         const media = await tx.unsafe('SELECT slot FROM ad507.temporary_event_media WHERE event_id=$1', [eventId]);
@@ -36,10 +36,31 @@ export function createTemporaryPagaditoLedger(
         const quote = temporaryEventQuote(dbDate(event.starts_on), dbDate(event.ends_on));
         if (quote.amountCents !== expectedAmountCents) throw Error('PAYMENT_AMOUNT_CHANGED');
 
-        const orders = await tx.unsafe(`
+        const providerOrderId = 'p' + randomBytes(7).toString('hex');
+        let orders;
+        if (event.payment_order_id) {
+          const [prior] = await tx.unsafe(
+            'SELECT * FROM ad507.temporary_event_orders WHERE id=$1 AND event_id=$2 FOR UPDATE',
+            [event.payment_order_id,eventId],
+          );
+          if (event.status !== 'AWAITING_PAYMENT' || !await temporaryYappyRetryAllowed(tx,prior) ||
+              prior.currency !== 'USD' || prior.amount_cents !== quote.amountCents)
+            throw Error('EVENT_NOT_PAYABLE');
+          await eventRecord(tx, prior.id, 'TEMPORARY_EVENT_PAYMENT_RETRY_PREPARED', {
+            providerOrderId:prior.provider_order_id,providerReference:prior.provider_reference,
+            status:prior.status,nextProviderOrderId:providerOrderId,
+          });
+          orders = await tx.unsafe(
+            "UPDATE ad507.temporary_event_orders SET provider_order_id=$2,environment='production',provider_reference=$3,status='PENDING' WHERE id=$1 RETURNING id",
+            [prior.id,providerOrderId,pending],
+          );
+        } else {
+          if (event.status !== 'DRAFT') throw Error('EVENT_NOT_PAYABLE');
+          orders = await tx.unsafe(`
           INSERT INTO ad507.temporary_event_orders(event_id,provider_order_id,environment,provider_reference,amount_cents)
           VALUES($1::uuid,$2,'production',$3,$4) ON CONFLICT(event_id) DO NOTHING RETURNING id
-        `, [eventId, 'p' + randomBytes(7).toString('hex'), pending, quote.amountCents]);
+        `, [eventId, providerOrderId, pending, quote.amountCents]);
+        }
         if (!orders.length) throw Error('EVENT_NOT_PAYABLE');
         const orderId = String(orders[0].id);
         await tx.unsafe(`

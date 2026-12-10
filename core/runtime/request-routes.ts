@@ -1,4 +1,5 @@
 import QRCode from 'qrcode';
+import {renderNewPublicAddress} from './new-address-publication';
 import {readRequestBody} from './request-body';
 export {readRequestBody} from './request-body';
 import {annualServiceDisconnected,ANNUAL_POLICY} from './annual-service';
@@ -38,6 +39,7 @@ export async function handleRequestRoutes(req:Request,context:{enabled:boolean;s
   const edit=url.pathname.match(/^\/v1\/(user|admin)\/requests\/([a-f0-9-]{36})\/(edit|history|location-approve|location-reject)$/);
   const availability=url.pathname==='/v1/user/code-availability';
   const residential=url.pathname.match(/^\/v1\/user\/requests\/([a-f0-9-]{36})\/residential(\/qr\.png)?$/);
+  const preview=url.pathname.match(/^\/v1\/user\/requests\/([a-f0-9-]{36})\/preview$/);
   const userDetail=url.pathname.match(/^\/v1\/user\/requests\/([a-f0-9-]{36})$/);
   const userArchive=url.pathname.match(/^\/v1\/user\/requests\/([a-f0-9-]{36})\/archive$/);
   const userMedia=url.pathname.match(/^\/v1\/user\/requests\/([a-f0-9-]{36})\/media\/([a-f0-9-]{36})$/);
@@ -45,7 +47,7 @@ export async function handleRequestRoutes(req:Request,context:{enabled:boolean;s
   const bridge=url.pathname.match(/^\/v1\/admin\/requests\/([a-f0-9-]{36})\/bridge$/);
   const detail=url.pathname.match(/^\/v1\/admin\/requests\/([a-f0-9-]{36})$/)||userDetail;
   const media=url.pathname.match(/^\/v1\/admin\/requests\/([a-f0-9-]{36})\/media\/([a-f0-9-]{36})$/)||userMedia;
-  if(!submit&&!action&&!detail&&!media&&!bridge&&!edit&&!userArchive&&!availability&&!residential)return null;
+  if(!preview&&!submit&&!action&&!detail&&!media&&!bridge&&!edit&&!userArchive&&!availability&&!residential)return null;
   const respond=(status:number,value:unknown)=>Response.json(value,{status,headers:{'cache-control':'no-store','x-content-type-options':'nosniff'}});
   if(!context.enabled)return respond(503,{ok:false,error:'USER_PANEL_SUBMISSION_NOT_ENABLED'});
   if(req.method!==(submit||action||userArchive||(edit&&edit[3]!=='history')?'POST':'GET'))return respond(405,{ok:false,error:'METHOD_NOT_ALLOWED'});
@@ -56,7 +58,7 @@ export async function handleRequestRoutes(req:Request,context:{enabled:boolean;s
     if(req.headers.get('sec-fetch-site')==='cross-site'||(req.method==='POST'&&req.headers.get('origin')!==requestOrigin)||(req.headers.has('origin')&&req.headers.get('origin')!==requestOrigin))return respond(403,{ok:false,error:'ORIGIN_DENIED'});
     const user=await context.auth.currentUser(req);if(!user)return respond(401,{ok:false,error:'UNAUTHENTICATED'});
     const canCreateCommercial=adminCreate&&user.roles.includes('COMMERCIAL');
-    if(!((submit&&!adminCreate||userDetail||userMedia||userArchive||availability||residential||edit?.[1]==='user')?(user.roles.includes('CLIENT')||user.roles.includes('ADMIN')):user.roles.includes('ADMIN'))&&!canCreateCommercial)return respond(403,{ok:false,error:'FORBIDDEN'});
+    if(!((submit&&!adminCreate||preview||userDetail||userMedia||userArchive||availability||residential||edit?.[1]==='user')?(user.roles.includes('CLIENT')||user.roles.includes('ADMIN')):user.roles.includes('ADMIN'))&&!canCreateCommercial)return respond(403,{ok:false,error:'FORBIDDEN'});
     const now=Date.now();for(const [id,item]of limits)if(now-item.at>60000)limits.delete(id);
     const item=limits.get(user.id);if(item&&++item.count>20||!item&&limits.size>=1024)return respond(429,{ok:false,error:'RATE_LIMITED'});if(!item)limits.set(user.id,{at:now,count:1});
     if(availability){
@@ -92,6 +94,18 @@ export async function handleRequestRoutes(req:Request,context:{enabled:boolean;s
       const escape=(value:unknown)=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]!));
       const map=row.latitude!=null&&row.longitude!=null?'https://www.google.com/maps/search/?api=1&amp;query='+encodeURIComponent(row.latitude+','+row.longitude):null;
       return new Response('<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Dirección residencial privada</title></head><body><main><h1>'+escape(row.name)+'</h1><p>'+escape(row.reference)+'</p>'+(map?'<a href="'+map+'">Ver ubicación</a>':'')+'<p><a href="/panel">Volver a Mi panel</a></p></main></body></html>',{headers:{...headers,'content-type':'text/html; charset=utf-8'}});
+    }
+    if(preview){
+      const id=preview[1],draft=await context.repository.read(user.id,id);
+      if(draft.type!=='BUSINESS'||draft.status!=='DRAFT'||draft.extras?.plan!=='BUSINESS_PREMIUM_PRO'||draft.extras?.workflow!=='PAYMENT_PENDING'||draft.extras?.migration)throw Error('REQUEST_NOT_FOUND');
+      const code=draft.publicCode||'BORRADOR';
+      const html=renderNewPublicAddress({code,type:'BUSINESS',name:draft.name,reference:draft.reference,description:draft.description,commercialDescription:draft.commercialDescription,
+        coordinates:{latitude:draft.latitude==null?null:Number(draft.latitude),longitude:draft.longitude==null?null:Number(draft.longitude)},phone:draft.phone,landlinePhone:draft.landlinePhone,hours:draft.hours,
+        plan:{code:'BUSINESS_PREMIUM_PRO',name:'Premium Pro'},capabilities:{},socials:draft.socials,
+        media:draft.media.filter(m=>m.status==='READY').map(m=>({type:m.type,url:'/v1/user/requests/'+id+'/media/'+m.id})),
+        url:requestOrigin+url.pathname,advertising:null,businessContent:undefined,publication:null,
+        extras:{publicCode:code,historical:false,countryCode:draft.countryCode,postalCode:draft.extras.postalCode??null,territory:draft.extras.territory??null}},true);
+      return new Response(html,{headers:{'content-type':'text/html; charset=utf-8','cache-control':'private, no-store','x-robots-tag':'noindex, nofollow','referrer-policy':'no-referrer','x-content-type-options':'nosniff','content-security-policy':"frame-ancestors 'none'; base-uri 'none'; form-action 'none'"}});
     }
     if(detail)return respond(200,{ok:true,request:await context.repository.read(user.id,detail[1])});
     if(media){

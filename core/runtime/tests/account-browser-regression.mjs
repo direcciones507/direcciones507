@@ -249,7 +249,8 @@ try{
     }
     if(url.pathname==='/panel/payments/'+id)return route.fulfill({contentType:'text/html',body:fixtures.paymentWithCard.html});
     if(url.pathname==='/v1/user/requests/'+id+'/payment')return route.fulfill({json:{quote:{mode:'ANNUAL',amountCents:2499}}});
-    if(url.pathname==='/v1/user/requests/'+id)return route.fulfill({json:{request:{id,name:'Solicitud de prueba',type:'BUSINESS',status:'PENDING_REVIEW',countryCode:'PA',latitude:8,longitude:-80,extras:{plan:'BUSINESS_PREMIUM_PRO',workflow:'PAYMENT_PENDING'},media:[]}}});
+    if(url.pathname==='/v1/user/requests/'+id+'/preview')return route.fulfill({contentType:'text/html',body:fixtures.premiumDraftPreview.html});
+    if(url.pathname==='/v1/user/requests/'+id)return route.fulfill({json:{request:{id,name:'Solicitud de prueba',type:'BUSINESS',status:savedRequests?'DRAFT':'PENDING_REVIEW',countryCode:'PA',latitude:8,longitude:-80,extras:{plan:'BUSINESS_PREMIUM_PRO',workflow:'PAYMENT_PENDING'},media:[]}}});
     if(url.pathname==='/auth/google/login'){
      assert.equal(url.searchParams.get('country'),'PA');
      // Simulates only the callback destination; actual provider auth needs a private session.
@@ -311,7 +312,7 @@ try{
       const {x,width,height,y}=el.getBoundingClientRect();
       return {id:el.id,type:el.type,label:el.textContent,secondary:el.classList.contains('secondary'),x,width,height,y};
      }));
-     assert.equal(buttons[0].label,'Vista previa');
+     assert.equal(buttons[0].label,plan==='BUSINESS_PREMIUM_PRO'?'Guardar cambios':'Vista previa');
      assert.equal(buttons[0].type,'submit');
      assert.equal(buttons[1].id,'cancel');
      assert.equal(buttons[1].secondary,true);
@@ -328,8 +329,7 @@ try{
      }
      if(screenshotDir)await form.screenshot({path:screenshotDir+'/'+plan.toLowerCase()+'-'+viewport.width+'.png'});
      if(plan==='BUSINESS_PREMIUM_PRO'){
-      const preview=form.getByRole('button',{name:'Vista previa',exact:true});
-      const pay=form.getByRole('button',{name:'Ir a pagar',exact:true});
+      const save=form.getByRole('button',{name:'Guardar cambios',exact:true});
       await form.locator('#name').fill('Dirección de prueba');
       await form.locator('#reference').fill('Referencia de prueba');
       await form.locator('#coordinates').fill('8.1, -80.1');
@@ -337,29 +337,21 @@ try{
       await form.locator('#namedCode').fill('codigo-ocupado');
       await form.locator('#countryCode').selectOption(viewport.width<700?'CR':'PA');
       await page.locator('#message').evaluate(el=>el.textContent='Dirección o solicitud retirada de Mi cuenta.');
-      await preview.click();
-      await pay.waitFor();
-      await page.waitForFunction(()=>document.querySelector('#message')?.textContent?.includes('Este código ya existe'));
-      assert.match(await form.locator('#preview').textContent(),/Dirección de prueba/);
-      assert.doesNotMatch(await page.locator('#message').textContent(),/retirada/);
+      await save.click();
+      await page.waitForFunction(()=>document.querySelector('#message')?.textContent?.includes('Acepta las condiciones'));
+      assert.equal(savedRequests,0);
       await form.locator('#requestTermsAccepted').check();
-      await pay.click();
+      await save.click();
       await page.waitForFunction(()=>document.querySelector('#message')?.textContent?.includes('Este código ya existe'));
       assert.equal(savedRequests,0);
-      await form.locator('#requestTermsAccepted').uncheck();
       await form.locator('#namedCode').fill('premium-pro-prueba');
-      await preview.click();
-      await pay.waitFor();
-      await pay.click();
-      assert.equal(savedRequests,0);
-      await form.locator('#requestTermsAccepted').check();
-      assert.equal(savedRequests,0);
-      await form.locator('#reference').fill('Referencia actualizada');
-      assert.equal(await pay.isVisible(),false);
-      await preview.click();
-      await pay.waitFor();
-      assert.match(await form.locator('#preview').textContent(),/Referencia actualizada/);
-      await pay.click();
+      await save.click();
+      const detail=page.locator('#requestDetail');
+      const [popup]=await Promise.all([page.waitForEvent('popup'),detail.getByRole('link',{name:'Ver vista previa',exact:true}).click()]);
+      await popup.locator('#nombre').filter({hasText:'Dirección guardada de prueba'}).waitFor();
+      assert.match(popup.url(),/\/preview$/);
+      await popup.close();
+      await detail.getByRole('link',{name:'Ir al pago',exact:true}).click();
       await page.waitForURL('**/panel/payments/'+id);
       await page.getByRole('heading',{name:'Pago de tu dirección'}).waitFor();
       await page.getByRole('button',{name:/Pagar con Visa o Mastercard/}).waitFor();

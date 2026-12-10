@@ -7,6 +7,7 @@ import sharp from 'sharp';
 import {handleTemporaryEventRoutes} from '../temporary-event-routes';
 import {createTemporaryEventMedia} from '../temporary-event-media';
 import {renderTemporaryEventPage} from '../temporary-event-page';
+import {renderTemporaryEventDraftForm} from '../temporary-event-form';
 function adapter(executor:any):any{const sql:any={};sql.unsafe=(q:string,args:any[]=[])=>executor.query(q,args).then((r:any)=>r.rows);sql.begin=(fn:any)=>executor.transaction((tx:any)=>fn(adapter(tx)));return sql}
 test('Android and desktop: save, recover, upload, private preview, tap-to-advance gallery and reduced motion',async()=>{
  const db=new PGlite(),sql=adapter(db),owner='11111111-1111-4111-8111-111111111111';
@@ -223,3 +224,20 @@ test('four palettes preview without reload, survive publication and can be edite
   await context.close();
  }finally{await browser.close();server.stop(true);await db.close()}
 },60000);
+
+test('Temporal payment methods leave breathing room below the Yappy phone field',async()=>{
+ const browser=await chromium.launch({executablePath:process.env.AD507_CHROMIUM_PATH,headless:true,args:['--no-sandbox']});
+ try{
+  for(const width of [360,393,1440]){
+   const page=await browser.newPage({viewport:{width,height:900}});
+   await page.setContent(renderTemporaryEventDraftForm('/v1/user/temporary-events',true,false,{},true));
+   await page.locator('#event-after-save').evaluate(el=>el.removeAttribute('hidden'));
+   const phone=await page.locator('#event-alias').boundingBox(),yappy=await page.locator('#event-pay-container btn-yappy').boundingBox(),card=await page.locator('#event-pagadito').boundingBox();
+   expect(phone).not.toBeNull();expect(yappy).not.toBeNull();expect(card).not.toBeNull();
+   expect(yappy!.y-phone!.y-phone!.height).toBeGreaterThanOrEqual(12);
+   expect(card!.y-yappy!.y-yappy!.height).toBeGreaterThanOrEqual(10);
+   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+   await page.close();
+  }
+ }finally{await browser.close();}
+},30000);

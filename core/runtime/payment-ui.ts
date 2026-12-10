@@ -114,7 +114,7 @@ function bindYappy(button){
    }
    m.textContent='Preparando tu pago…';
    const {r,v}=await json(quoteUrl,{method:'POST',headers:{'content-type':'application/json','idempotency-key':key},
-    body:JSON.stringify({alias,mode:mode()==='SECOND_INSTALLMENT'||mode()==='RENEWAL'?'ANNUAL':mode(),legalAcceptance:{accepted:true,version:'${LEGAL_VERSION}'},...(advertising?{advertising:ad}:{})})});
+    body:JSON.stringify({alias,mode:mode()==='SECOND_INSTALLMENT'||mode()==='RENEWAL'?'ANNUAL':mode(),...(paymentAction==='payment'&&orderId&&retryReady?{resumeOrderId:orderId}:{}),legalAcceptance:{accepted:true,version:'${LEGAL_VERSION}'},...(advertising?{advertising:ad}:{})})});
    if(v.orderId){
     orderId=v.orderId;const url=new URL(location.href);url.searchParams.set('order',orderId);history.replaceState(null,'',url);
    }

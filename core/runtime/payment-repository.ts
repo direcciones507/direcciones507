@@ -153,7 +153,7 @@ export function createPaymentRepository(sql:Sql,config:YappyConfiguration|{provi
       const rows=await sql.unsafe("UPDATE ad507.orders SET provider_reference=$2,updated_at=now() WHERE id=$1::uuid AND provider='YAPPY' AND payment_environment=$3 AND status='PENDING' AND (provider_reference IS NULL OR provider_reference=$2) RETURNING id",[orderId,reference,config.environment]);
       if(!rows.length)throw Error('PAYMENT_PROVIDER_REFERENCE_CONFLICT');
     },
-    async prepare(userId:string,addressId:string,key:string,mode='ANNUAL') {
+    async prepare(userId:string,addressId:string,key:string,mode='ANNUAL',resumeOrderId?:string) {
       requireYappy();
       if(!/^[A-Za-z0-9_-]{16,128}$/.test(key))throw Error('INVALID_IDEMPOTENCY_KEY');
       const result=await sql.begin(async tx=>{
@@ -167,8 +167,11 @@ export function createPaymentRepository(sql:Sql,config:YappyConfiguration|{provi
         const active=await tx.unsafe("SELECT * FROM ad507.orders WHERE address_id=$1::uuid AND payment_environment=$2 FOR UPDATE",[addressId,config.environment]);
         if(active.length){
           const prior=active[0];
-          if(active.length===1&&prior.user_id===userId&&prior.provider==='YAPPY'&&prior.status==='PENDING'&&prior.provider_reference===null&&!prior.confirmed_at){
+          if(active.length===1&&resumeOrderId===prior.id&&prior.user_id===userId&&prior.provider==='YAPPY'&&prior.status==='PENDING'&&prior.provider_reference===null&&!prior.confirmed_at){
             if(prior.payment_plan!==plan||!await validOrder(tx,prior))throw Error('PAYMENT_AMOUNT_CHANGED');
+            // An explicit resume must preserve the original mode, including stored legacy prices.
+            const [terms]=options.commercialEnabled?await tx.unsafe('SELECT quote FROM ad507.commercial_payment_terms WHERE order_id=$1::uuid',[prior.id]):[];
+            if((terms?.quote?.mode??'ANNUAL')!==mode)throw Error('PAYMENT_AMOUNT_CHANGED');
             // Reuse the unclaimed order; claimProviderOrder prevents concurrent dispatch.
             return {required:true,order:prior};
           }

@@ -836,6 +836,9 @@ test('payment preparation reuses orders: immutable amount, ownership, late IPN a
     const [a,b]=await Promise.all([repo.prepare(clientId,address,'payment-test-key-0001'),repo.prepare(clientId,address,'payment-test-key-0001')]);
     expect(a.order.id).toBe(b.order.id);expect(a.order.amount_cents).toBe(2999);
     await expect(repo.prepare(clientId,address,'payment-test-key-0002')).rejects.toThrow('PAYMENT_ALREADY_EXISTS');
+    expect((await repo.read(clientId,a.order.id)).resumeAllowed).toBe(true);
+    await expect(repo.prepare(clientId,address,'payment-resume-wrong-id', 'ANNUAL',crypto.randomUUID())).rejects.toThrow('PAYMENT_ALREADY_EXISTS');
+    expect((await repo.prepare(clientId,address,'payment-resume-key-0001','ANNUAL',a.order.id)).order.id).toBe(a.order.id);
     await expect(repo.read(adminId,a.order.id)).rejects.toThrow('PAYMENT_NOT_FOUND');
     await expect(repo.confirm(signed(a.order.provider_order_id,'E'))).rejects.toThrow('PAYMENT_PROVIDER_REFERENCE_REQUIRED');
     await repo.registerProviderOrder(a.order.id,'isolated-provider-transaction');
@@ -1674,6 +1677,8 @@ test('Yappy signed terminal attempts retry atomically without changing purchase 
   const before=(await sql.unsafe('SELECT request_data FROM ad507.addresses WHERE id=$1::uuid',[id]))[0].request_data;
   await expect(repo.prepare(clientId,id,'pending-'+crypto.randomUUID())).rejects.toThrow('PAYMENT_ALREADY_EXISTS');
   expect((await repo.read(clientId,first.order.id)).retryAllowed).toBe(false);
+  await expect(repo.prepare(clientId,id,'wrong-mode-'+crypto.randomUUID(),'ANNUAL',first.order.id)).rejects.toThrow('PAYMENT_AMOUNT_CHANGED');
+  expect((await repo.prepare(clientId,id,'resume-'+crypto.randomUUID(),'INSTALLMENTS',first.order.id)).order.id).toBe(first.order.id);
   await repo.registerProviderOrder(first.order.id,'retry-reference-'+crypto.randomUUID());
   const forged=signed(first.order.provider_order_id,status);forged.set('hash','0'.repeat(64));await expect(repo.confirm(forged)).rejects.toThrow('INVALID_PAYMENT_SIGNATURE');
   await repo.confirm(signed(first.order.provider_order_id,status));

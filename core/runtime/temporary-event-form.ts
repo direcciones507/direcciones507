@@ -121,7 +121,7 @@ ${pagaditoOptionStyles}
  <p id="temporary-event-error" role="alert" aria-live="polite"></p>
  <label>Duración de la dirección temporal <select name="durationDays" required><option value="">Selecciona duración</option>${Array.from({length:60},(_,i)=>`<option value="${i+1}">${i+1} ${i===0?"día":"días"}</option>`).join("")}</select></label>
  <button type="submit">Guardar borrador</button>
- </form><section id="event-after-save" hidden><a id="event-preview-link" target="_blank" rel="noopener" class="event-link">Ver vista previa privada</a>${adminExempt?'<p>Revisa y publica gratuitamente tu dirección temporal o de cortesía.</p><label class="event-review-check"><input id="event-reviewed" type="checkbox"> He revisado la vista previa</label><p id="event-quote" role="status">Publicación administrativa gratuita</p><button id="event-publish" type="button">Publicar gratuitamente</button>':`<p>Revisa la vista previa antes de pagar.</p><p id="event-quote" role="status"></p><label class="event-review-check"><input id="event-reviewed" type="checkbox"> He revisado la vista previa</label><div id="event-pay-container">${paymentsEnabled?'<label>Celular Yappy<input id="event-alias" type="tel" inputmode="numeric" maxlength="8"></label><btn-yappy theme="blue"></btn-yappy>':''}</div>`}${certificationHtml}${pagaditoEnabled&&!adminExempt?pagaditoPaymentButton('event-pagadito')+pagaditoCertifiedBadge('m'):''}<p id="event-payment-message" role="status"></p></section></section>`;
+ </form><section id="event-after-save" hidden><a id="event-preview-link" target="_blank" rel="noopener" class="event-link">Ver vista previa privada</a>${adminExempt?'<p>Revisa y publica gratuitamente tu dirección temporal o de cortesía.</p><label class="event-review-check"><input id="event-reviewed" type="checkbox"> He revisado la vista previa</label><p id="event-quote" role="status">Publicación administrativa gratuita</p><button id="event-publish" type="button">Publicar gratuitamente</button>':`<p>Revisa la vista previa antes de pagar.</p><p id="event-quote" role="status"></p><label class="event-review-check"><input id="event-reviewed" type="checkbox"> He revisado la vista previa</label><div id="event-pay-container">${paymentsEnabled?'<label>Celular Yappy<input id="event-alias" type="tel" inputmode="numeric" maxlength="8"></label><btn-yappy theme="blue"></btn-yappy>':''}</div>`}${certificationHtml}${pagaditoEnabled&&!adminExempt?pagaditoPaymentButton('event-pagadito')+pagaditoCertifiedBadge('m'):''}<button id="event-refresh-payment" type="button" hidden>Actualizar confirmación</button><p id="event-payment-message" role="status"></p></section></section>`;
 }
 /** Bind only on authenticated pages; server must independently validate and check session + CSRF. */
 export const temporaryEventDraftClientScript=`${locationPickerScript}
@@ -196,7 +196,7 @@ export const temporaryEventDraftClientScript=`${locationPickerScript}
  form.elements.startsOn.addEventListener('change',()=>{if(duration.value){const n=Number(duration.value),a=form.elements.startsOn.value;if(a){form.elements.endsOn.value=new Date(Date.parse(a+'T00:00:00Z')+(n-1)*86400000).toISOString().slice(0,10);}}syncDuration();updateQuote();});form.elements.endsOn.addEventListener('change',()=>{syncDuration();updateQuote();});
  const draftButton=form.querySelector('button[type="submit"]');
  let quoteReady=false,dirty=false,editableDraft=true;
- form.addEventListener('input',()=>{dirty=true;quoteReady=false;document.getElementById('event-reviewed').checked=false;if(editableDraft)draftButton.textContent='Guardar borrador';});
+ form.addEventListener('input',()=>{if(!editableDraft)return;dirty=true;quoteReady=false;document.getElementById('event-reviewed').checked=false;if(editableDraft)draftButton.textContent=eventId?'Guardar cambios':'Guardar borrador';});
  const paymentMessage=document.getElementById('event-payment-message');
  const setMethodsVisible=visible=>{
   for(const el of document.querySelectorAll('#event-pay-container,#event-pagadito,#event-after-save>.pg-certified-badge,#event-after-save .event-review-check,#event-publish'))el.hidden=!visible;
@@ -208,10 +208,14 @@ export const temporaryEventDraftClientScript=`${locationPickerScript}
   const retry=e.paymentRetryAllowed===true;
   editableDraft=stillDraft||(adminExempt&&e.status==='ACTIVE');
   if(stillDraft||retry)paymentDispatched=false;
-  setMethodsVisible((stillDraft||retry)&&!paymentDispatched);
-  if(retry){const card=document.getElementById('event-pagadito');if(card)card.hidden=true;for(const badge of document.querySelectorAll('#event-after-save>.pg-certified-badge'))badge.hidden=true;}
-  if(!adminExempt){draftButton.hidden=!editableDraft;draftButton.textContent=dirty?'Guardar borrador':'Pagar';}
-  if(stillDraft||retry)paymentMessage.textContent=retry?'Puedes volver a intentar el pago con Yappy.':'';
+  setMethodsVisible((adminExempt||e.country_code==='PA')&&(stillDraft||retry)&&!paymentDispatched);
+  const pending=e.status==='AWAITING_PAYMENT'&&!retry&&e.paymentStatus==='PENDING';
+  document.getElementById('event-refresh-payment').hidden=!pending;
+  if(!adminExempt){
+   draftButton.hidden=!editableDraft&&!retry;
+   draftButton.textContent=retry?'Volver a pagar':dirty?'Guardar cambios':'Pagar';
+  }
+  if(stillDraft||retry)paymentMessage.textContent=retry?'Puedes volver a pagar.':e.country_code!=='PA'&&!adminExempt?'Los métodos de pago aún no están disponibles para este país.':'';
   if(e.status==='ACTIVE'||(e.status==='EXPIRED'&&e.paymentStatus==='PAID')){
    paymentMessage.textContent=adminExempt?'Dirección publicada gratuitamente.':'Pago confirmado.';
    if(e.status==='ACTIVE'){
@@ -225,6 +229,7 @@ export const temporaryEventDraftClientScript=`${locationPickerScript}
   }
  };
  const reconcilePayment=async()=>{try{const e=await state();if(e)renderPaymentState(e);}catch{schedulePaymentCheck();}};
+ document.getElementById('event-refresh-payment').onclick=()=>{checks=0;void reconcilePayment();};
  const schedulePaymentCheck=()=>{clearTimeout(pollTimer);if(checks++<12)pollTimer=setTimeout(reconcilePayment,5000);};
  const after=()=>{
   dirty=false;updateQuote();quoteReady=false;checks=0;
@@ -310,7 +315,7 @@ export const temporaryEventDraftClientScript=`${locationPickerScript}
  form.addEventListener('submit',async ev=>{
   ev.preventDefault();error.textContent='';
   if(draftButton.hidden)return;
-  if(eventId&&!dirty&&quoteReady&&!adminExempt){document.getElementById('event-after-save').scrollIntoView({behavior:'auto',block:'start'});return;}
+  if(eventId&&!dirty&&!adminExempt){document.getElementById('event-after-save').scrollIntoView({behavior:'auto',block:'start'});return;}
   if(!form.reportValidity())return;
   const values=Object.fromEntries(new FormData(form).entries());
   const start=Date.parse(String(values.startsOn)+'T00:00:00Z');

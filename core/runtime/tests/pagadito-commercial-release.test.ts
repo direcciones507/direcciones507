@@ -28,13 +28,18 @@ test('Pagadito public buttons remain gated and point to the selected purchase mo
 });
 
 test('public release still requires an authenticated owner and never reserves on unauthenticated requests',async()=>{
- const url='https://direcciones.lat/panel/pagadito/temporal/'+id;
- let reads=0;
- const sql={unsafe:async()=>{reads++;return [];}} as unknown as Parameters<typeof handlePagaditoTemporaryCheckout>[1]['sql'];
- const ctx={env,sql,activate:async()=>{throw Error('unexpected activation');},auth:{currentUser:async()=>null}};
- expect((await handlePagaditoTemporaryCheckout(new Request(url),ctx))?.status).toBe(403);
- expect(reads).toBe(0);
- const account={...ctx,auth:{currentUser:async()=>({id,email:'another-customer@example.invalid',roles:['CLIENT']})}};
- expect((await handlePagaditoTemporaryCheckout(new Request(url),account))?.status).toBe(404);
- expect(reads).toBe(1);
+ for(const host of ['direcciones.lat','direcciones507.com']){
+  const url='https://'+host+'/panel/pagadito/temporal/'+id;
+  let reads=0;
+  const sql={unsafe:async()=>{reads++;return [];}} as unknown as Parameters<typeof handlePagaditoTemporaryCheckout>[1]['sql'];
+  const ctx={env,sql,activate:async()=>{throw Error('unexpected activation');},auth:{currentUser:async()=>null}};
+  expect((await handlePagaditoTemporaryCheckout(new Request(url),ctx))?.status).toBe(403);
+  expect(reads).toBe(0);
+  const account={...ctx,auth:{currentUser:async()=>({id,email:'another-customer@example.invalid',roles:['CLIENT']})}};
+  expect((await handlePagaditoTemporaryCheckout(new Request(url),account))?.status).toBe(404);
+  expect(reads).toBe(1);
+  const crossOrigin = new Request(url,{method:'POST',headers:{origin:host==='direcciones.lat'?'https://direcciones507.com':'https://direcciones.lat','content-type':'application/json'}});
+  expect((await handlePagaditoTemporaryCheckout(crossOrigin,account))?.status).toBe(403);
+  expect(reads).toBe(1);
+ }
 });

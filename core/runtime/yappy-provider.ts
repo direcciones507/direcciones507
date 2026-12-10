@@ -19,8 +19,12 @@ export function createYappyProvider(config:YappyConfiguration,http:typeof fetch=
   return {
     async createOrder(order:{providerOrderId:string;amountCents:number},alias:string) {
       if(!/^[A-Za-z0-9]{1,15}$/.test(order.providerOrderId)||!/^[6][0-9]{7}$/.test(alias)||!Number.isSafeInteger(order.amountCents)||order.amountCents<=0)throw Error('INVALID_YAPPY_ORDER');
-      const auth=await post('/payments/validate/merchant',{merchantId:config.merchantId,urlDomain:config.domain});
-      if(typeof auth.body?.token!=='string'||!auth.body.token||!Number.isFinite(Number(auth.body.epochTime)))throw Error('YAPPY_PROVIDER_UNCONFIRMED');
+      // Merchant validation cannot create a payment order. Only this stage is safe to retry without provider reconciliation.
+      let auth;
+      try {
+        auth=await post('/payments/validate/merchant',{merchantId:config.merchantId,urlDomain:config.domain});
+        if(typeof auth.body?.token!=='string'||!auth.body.token||!Number.isFinite(Number(auth.body.epochTime)))throw Error();
+      }catch{throw Error('YAPPY_PROVIDER_UNCONFIRMED_BEFORE_ORDER');}
       const amount=money(order.amountCents);
       const result=await post('/payments/payment-wc',{merchantId:config.merchantId,orderId:order.providerOrderId,domain:config.domain,paymentDate:auth.body.epochTime,aliasYappy:alias,ipnUrl:config.ipnUrl,discount:'0.00',taxes:'0.00',subtotal:amount,total:amount},auth.body.token);
       const body=result.body;

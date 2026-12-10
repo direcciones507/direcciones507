@@ -45,7 +45,16 @@ export async function handlePaymentRoutes(req:Request,context:Context):Promise<R
     // Claim before network I/O: a second POST must not send another provider order.
     // On an uncertain failure keep the intent for reconciliation, never replace it.
     await context.repository.claimProviderOrder(intent.order.id);
-    const button=await context.provider.createOrder({providerOrderId:intent.order.provider_order_id,amountCents:intent.order.amount_cents},body.alias);
+    let button;
+    try {
+      button=await context.provider.createOrder({providerOrderId:intent.order.provider_order_id,amountCents:intent.order.amount_cents},body.alias);
+    }catch(error){
+      if(error instanceof Error&&error.message==='YAPPY_PROVIDER_UNCONFIRMED_BEFORE_ORDER'){
+        await context.repository.releaseUndispatchedProviderOrder(intent.order.id,intent.order.provider_order_id);
+        throw Error('YAPPY_PROVIDER_UNCONFIRMED');
+      }
+      throw error;
+    }
     // Replace the initialization marker through a backend-only method.
     await context.repository.completeProviderOrder(intent.order.id,button.transactionId);
     return respond(200,{ok:true,required:true,orderId:intent.order.id,amountCents:intent.order.amount_cents,button});

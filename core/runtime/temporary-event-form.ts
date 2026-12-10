@@ -131,7 +131,7 @@ export const temporaryEventDraftClientScript=`${locationPickerScript}
  const error=document.getElementById('temporary-event-error');let eventId=new URL(location.href).searchParams.get('draft');
  fetch('/v1/user/temporary-events',{cache:'no-store'}).then(r=>r.json()).then(data=>{const list=document.getElementById('event-drafts');for(const e of data.events||[]){const a=document.createElement('a');a.href='/panel/evento/nuevo?draft='+encodeURIComponent(e.id);a.textContent=e.title+' · '+({DRAFT:'Borrador',AWAITING_PAYMENT:'Pago en revisión',ACTIVE:'Publicada',EXPIRED:'Finalizada',CANCELLED:'Cancelada'}[e.status]||'');const p=document.createElement('p');p.append(a);list.append(p)}}).catch(()=>{});
  const ajax={'Content-Type':'application/json','X-Requested-With':'XMLHttpRequest'};
- const state=async()=>{if(!eventId)return;const r=await fetch('/v1/user/temporary-events/'+eventId,{cache:'no-store'});const data=await r.json();if(!r.ok)throw Error('No se pudo recuperar el borrador');return {...data.event,quote:data.quote,paymentStatus:data.paymentStatus,photoSlots:data.photoSlots||[]}};
+ const state=async()=>{if(!eventId)return;const r=await fetch('/v1/user/temporary-events/'+eventId,{cache:'no-store'});const data=await r.json();if(!r.ok)throw Error('No se pudo recuperar el borrador');return {...data.event,quote:data.quote,paymentStatus:data.paymentStatus,paymentRetryAllowed:data.paymentRetryAllowed,photoSlots:data.photoSlots||[]}};
  const livePreview=document.getElementById('event-live-preview');
  const paletteNames=${JSON.stringify(Object.fromEntries(Object.entries(temporaryEventPalettes).map(([id,palette])=>[id,palette.name])))};
  let savedPhotoSlots=[];
@@ -194,7 +194,9 @@ export const temporaryEventDraftClientScript=`${locationPickerScript}
  const syncDuration=()=>{const a=form.elements.startsOn.value,b=form.elements.endsOn.value;const n=(Date.parse(b+'T00:00:00Z')-Date.parse(a+'T00:00:00Z'))/86400000+1;duration.value=Number.isInteger(n)&&n>=1&&n<=60?String(n):'';};
  duration.addEventListener('change',()=>{const a=form.elements.startsOn.value,n=Number(duration.value);if(!a){error.textContent='Selecciona primero la fecha inicial.';duration.value='';return;}if(!Number.isInteger(n)||n<1||n>60)return;const d=new Date(Date.parse(a+'T00:00:00Z')+(n-1)*86400000);form.elements.endsOn.value=d.toISOString().slice(0,10);error.textContent='';form.elements.endsOn.dispatchEvent(new Event('input',{bubbles:true}));updateQuote();});
  form.elements.startsOn.addEventListener('change',()=>{if(duration.value){const n=Number(duration.value),a=form.elements.startsOn.value;if(a){form.elements.endsOn.value=new Date(Date.parse(a+'T00:00:00Z')+(n-1)*86400000).toISOString().slice(0,10);}}syncDuration();updateQuote();});form.elements.endsOn.addEventListener('change',()=>{syncDuration();updateQuote();});
- let quoteReady=false,dirty=false;form.addEventListener('input',()=>{dirty=true;quoteReady=false;document.getElementById('event-reviewed').checked=false});
+ const draftButton=form.querySelector('button[type="submit"]');
+ let quoteReady=false,dirty=false,editableDraft=true;
+ form.addEventListener('input',()=>{dirty=true;quoteReady=false;document.getElementById('event-reviewed').checked=false;if(editableDraft)draftButton.textContent='Guardar borrador';});
  const paymentMessage=document.getElementById('event-payment-message');
  const setMethodsVisible=visible=>{
   for(const el of document.querySelectorAll('#event-pay-container,#event-pagadito,#event-after-save>.pg-certified-badge,#event-after-save .event-review-check,#event-publish'))el.hidden=!visible;
@@ -203,13 +205,19 @@ export const temporaryEventDraftClientScript=`${locationPickerScript}
  const renderPaymentState=e=>{
   clearTimeout(pollTimer);
   const stillDraft=e.status==='DRAFT'&&!e.payment_order_id;
-  setMethodsVisible(stillDraft&&!paymentDispatched);
+  const retry=e.paymentRetryAllowed===true;
+  editableDraft=stillDraft||(adminExempt&&e.status==='ACTIVE');
+  if(stillDraft||retry)paymentDispatched=false;
+  setMethodsVisible((stillDraft||retry)&&!paymentDispatched);
+  if(retry){const card=document.getElementById('event-pagadito');if(card)card.hidden=true;for(const badge of document.querySelectorAll('#event-after-save>.pg-certified-badge'))badge.hidden=true;}
+  if(!adminExempt){draftButton.hidden=!editableDraft;draftButton.textContent=dirty?'Guardar borrador':'Pagar';}
+  if(stillDraft||retry)paymentMessage.textContent=retry?'Puedes volver a intentar el pago con Yappy.':'';
   if(e.status==='ACTIVE'||(e.status==='EXPIRED'&&e.paymentStatus==='PAID')){
    paymentMessage.textContent=adminExempt?'Dirección publicada gratuitamente.':'Pago confirmado.';
    if(e.status==='ACTIVE'){
     const link=document.createElement('a');link.href='/evento/'+encodeURIComponent(e.slug);link.textContent=' Abrir dirección';paymentMessage.append(link);
    }else paymentMessage.append(' El evento ya finalizó.');
-  }else if(!stillDraft&&!adminExempt){
+  }else if(!stillDraft&&!retry&&!adminExempt){
    paymentMessage.textContent=['FAILED','CANCELLED'].includes(e.paymentStatus)
     ?'El pago no se completó. Comunícate con soporte antes de volver a pagar.'
     :'Estamos verificando tu pago. Puedes regresar a esta página para ver la confirmación.';
@@ -301,7 +309,9 @@ export const temporaryEventDraftClientScript=`${locationPickerScript}
 
  form.addEventListener('submit',async ev=>{
   ev.preventDefault();error.textContent='';
-  if(form.querySelector('button[type="submit"]').hidden||!form.reportValidity())return;
+  if(draftButton.hidden)return;
+  if(eventId&&!dirty&&quoteReady&&!adminExempt){document.getElementById('event-after-save').scrollIntoView({behavior:'auto',block:'start'});return;}
+  if(!form.reportValidity())return;
   const values=Object.fromEntries(new FormData(form).entries());
   const start=Date.parse(String(values.startsOn)+'T00:00:00Z');
   const end=Date.parse(String(values.endsOn)+'T00:00:00Z');

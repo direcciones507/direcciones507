@@ -9,7 +9,7 @@ test.skipIf(!process.env.PAGADITO_TEST_DATABASE_URL)('PostgreSQL serializes Temp
   if (!url || !['localhost','127.0.0.1'].includes(new URL(url).hostname) ||
       new URL(url).pathname !== '/pagadito_ci') throw Error('ISOLATED_TEST_DATABASE_REQUIRED');
   const sql = postgres(url, { max: 8 });
-  const owner = crypto.randomUUID(), event = crypto.randomUUID(), shared = crypto.randomUUID();
+  const owner = crypto.randomUUID(), event = crypto.randomUUID(), shared = crypto.randomUUID(), switched=crypto.randomUUID();
   try {
     await sql.unsafe(`
       CREATE SCHEMA ad507;
@@ -30,7 +30,7 @@ test.skipIf(!process.env.PAGADITO_TEST_DATABASE_URL)('PostgreSQL serializes Temp
     await sql`INSERT INTO ad507.users VALUES (${owner})`;
     const start = new Date(Date.now()+5*86400000).toISOString().slice(0,10);
     const end = new Date(Date.now()+6*86400000).toISOString().slice(0,10);
-    for (const id of [event,shared]) {
+    for (const id of [event,shared,switched]) {
       await sql`INSERT INTO ad507.temporary_events
         (id,owner_user_id,slug,title,responsible_name,responsible_email,responsible_phone,
          country_code,region,municipality,locality,starts_on,ends_on,event_timezone)
@@ -45,8 +45,14 @@ test.skipIf(!process.env.PAGADITO_TEST_DATABASE_URL)('PostgreSQL serializes Temp
     expect(reservations.filter(r=>r.status==='fulfilled')).toHaveLength(1);
     const reserved = reservations.find(r=>r.status==='fulfilled');
     if (!reserved || reserved.status!=='fulfilled') throw Error('NO_RESERVATION');
+    await ledger.reject!(reserved.value.id,'PG402-02',reserved.value.id);
+    expect((await sql`SELECT status FROM ad507.temporary_event_orders WHERE event_id=${event}`)[0].status).toBe('FAILED');
+    const retry=await ledger.reserve();
+    expect(retry.id).toBe(reserved.value.id);
+    expect(retry.merchantTransactionId).not.toBe(retry.id);
+    await expect(ledger.reject!(retry.id,'PG402-02',retry.id)).rejects.toThrow('PAGADITO_ORDER_NOT_RESERVED');
     const payment = {
-      merchantTransactionId:reserved.value.id, environment:'production', amountCents:amount,
+      merchantTransactionId:retry.merchantTransactionId!, environment:'production', amountCents:amount,
       currency:'USD', approved:true, authorization:'TEST-AUTH',
     } as const;
     await expect(ledger.confirm({...payment,amountCents:amount+1})).rejects.toThrow();
@@ -69,6 +75,14 @@ test.skipIf(!process.env.PAGADITO_TEST_DATABASE_URL)('PostgreSQL serializes Temp
     expect(providers.filter(r=>r.status==='fulfilled')).toHaveLength(1);
     expect((await sql`SELECT id FROM ad507.temporary_event_orders WHERE event_id=${shared}`)).toHaveLength(1);
     expect(yappyCalls).toBe(providers[1].status==='fulfilled'?1:0);
+    const switchLedger=createTemporaryPagaditoLedger(sql,owner,switched,amount);
+    const switchOrder=await switchLedger.reserve();
+    const rejection={...eventNotice,reference:switchOrder.id,authorization:'',status:'FAILED'};
+    expect(await reconcileTemporaryPagaditoEvent(sql,{...rejection,amountCents:amount+1})).toBe(false);
+    expect(await reconcileTemporaryPagaditoEvent(sql,rejection)).toBe(true);
+    const priorYappyCalls=yappyCalls;
+    await yappy.initialize(owner,switched,'60000000');
+    expect(yappyCalls).toBe(priorYappyCalls+1);
   } finally {
     await sql.end();
   }

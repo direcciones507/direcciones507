@@ -1,4 +1,5 @@
-import { randomBytes } from 'node:crypto';
+import {pagaditoDeclined,pagaditoDeclineReference,pagaditoTerminalStatus} from './pagadito-decline';
+import { randomBytes,randomUUID } from 'node:crypto';
 import type { Sql } from 'postgres';
 import type { PagaditoProductionLedger } from './pagadito-production-payment';
 import { eventNotification, eventRecord } from './temporary-event-ledger';
@@ -38,21 +39,24 @@ export function createTemporaryPagaditoLedger(
 
         const providerOrderId = 'p' + randomBytes(7).toString('hex');
         let orders;
+        let attempt: string | undefined;
         if (event.payment_order_id) {
           const [prior] = await tx.unsafe(
             'SELECT * FROM ad507.temporary_event_orders WHERE id=$1 AND event_id=$2 FOR UPDATE',
             [event.payment_order_id,eventId],
           );
-          if (event.status !== 'AWAITING_PAYMENT' || !await temporaryYappyRetryAllowed(tx,prior) ||
+          if (event.status !== 'AWAITING_PAYMENT' || !(pagaditoDeclined(prior)||await temporaryYappyRetryAllowed(tx,prior)) ||
               prior.currency !== 'USD' || prior.amount_cents !== quote.amountCents)
             throw Error('EVENT_NOT_PAYABLE');
           await eventRecord(tx, prior.id, 'TEMPORARY_EVENT_PAYMENT_RETRY_PREPARED', {
             providerOrderId:prior.provider_order_id,providerReference:prior.provider_reference,
             status:prior.status,nextProviderOrderId:providerOrderId,
           });
+          const [previousCard] = await tx.unsafe("SELECT 1 FROM ad507.audit_log WHERE entity_type='TEMPORARY_EVENT_ORDER' AND entity_id=$1 AND action='TEMPORARY_EVENT_PAGADITO_REJECTED' LIMIT 1",[prior.id]);
+          if(previousCard||pagaditoDeclined(prior))attempt=randomUUID();
           orders = await tx.unsafe(
             "UPDATE ad507.temporary_event_orders SET provider_order_id=$2,environment='production',provider_reference=$3,status='PENDING' WHERE id=$1 RETURNING id",
-            [prior.id,providerOrderId,pending],
+            [prior.id,providerOrderId,attempt?pending+':'+attempt:pending],
           );
         } else {
           if (event.status !== 'DRAFT') throw Error('EVENT_NOT_PAYABLE');
@@ -72,8 +76,22 @@ export function createTemporaryPagaditoLedger(
         return {
           id: orderId, ownerId: userId, provider: 'PAGADITO', environment: 'production',
           currency: 'USD', status: 'PENDING', amountCents: quote.amountCents,
-          description: 'Direccion Temporal',
+          description: 'Direccion Temporal',merchantTransactionId:attempt,
         };
+      });
+    },
+
+    async reject(orderId,code,attempt){
+      await sql.begin(async tx=>{
+        const [order]=await tx.unsafe(`
+          UPDATE ad507.temporary_event_orders
+          SET status='FAILED',provider_reference=$3
+          WHERE id=$1::uuid AND event_id=$2::uuid AND status='PENDING' AND confirmed_at IS NULL
+            AND environment='production' AND (provider_reference=$4 OR (provider_reference=$5 AND id=$6::uuid))
+          RETURNING id
+        `,[orderId,eventId,pagaditoDeclineReference(code),pending+':'+attempt,pending,attempt]);
+        if(!order)throw Error('PAGADITO_ORDER_NOT_RESERVED');
+        await eventRecord(tx,orderId,'TEMPORARY_EVENT_PAGADITO_REJECTED',{attempt,code});
       });
     },
 
@@ -83,17 +101,20 @@ export function createTemporaryPagaditoLedger(
         throw Error('INVALID_PAGADITO_CONFIRMATION');
 
       await sql.begin(async tx => {
+        await tx.unsafe('SELECT id FROM ad507.temporary_events WHERE id=$1::uuid FOR UPDATE',[eventId]);
         const orders = await tx.unsafe(`
           SELECT * FROM ad507.temporary_event_orders
-          WHERE id=$1::uuid AND event_id=$2::uuid AND environment='production' FOR UPDATE
-        `, [payment.merchantTransactionId, eventId]);
+          WHERE event_id=$2::uuid AND environment='production'
+            AND (id=$1::uuid OR provider_reference=$3 OR provider_reference=$4) FOR UPDATE
+        `, [payment.merchantTransactionId, eventId,pending+':'+payment.merchantTransactionId,paidPrefix+payment.merchantTransactionId+':'+payment.authorization]);
         const order = orders[0];
         if (!order || order.amount_cents !== payment.amountCents || order.currency !== payment.currency)
           throw Error('INVALID_PAGADITO_CONFIRMATION');
 
-        const reference = paidPrefix + payment.authorization;
+        const legacy = order.id===payment.merchantTransactionId;
+        const reference = paidPrefix + (legacy?'':payment.merchantTransactionId+':') + payment.authorization;
         if (order.status === 'PAID' && order.provider_reference === reference) return;
-        if (order.status !== 'PENDING' || order.provider_reference !== pending)
+        if (order.status !== 'PENDING' || (order.provider_reference !== pending+':'+payment.merchantTransactionId && !(legacy&&order.provider_reference===pending)))
           throw Error('INVALID_PAGADITO_CONFIRMATION');
 
         const events = await tx.unsafe(`
@@ -125,13 +146,29 @@ export function createTemporaryPagaditoLedger(
 
 /** Try a signed webhook against a Pagadito-owned Temporal order only. */
 export async function reconcileTemporaryPagaditoEvent(sql: Sql, event: import('./pagadito-webhook-verification').PagaditoStatusEvent) {
-  if (event.status !== 'COMPLETED' || !uuid.test(event.reference)) return false;
+  if (!uuid.test(event.reference)) return false;
+  const status=event.status;
+  if(pagaditoTerminalStatus(status)){
+    return sql.begin(async tx=>{
+      const [order]=await tx.unsafe(`
+        UPDATE ad507.temporary_event_orders SET status='FAILED',provider_reference=$4
+        WHERE status='PENDING' AND confirmed_at IS NULL AND environment='production'
+          AND amount_cents=$2 AND currency=$3
+          AND ((id=$1::uuid AND provider_reference=$5) OR provider_reference=$6)
+        RETURNING id
+      `,[event.reference,event.amountCents,event.currency,pagaditoDeclineReference(status),pending,pending+':'+event.reference]);
+      if(!order)return false;
+      await eventRecord(tx,order.id,'TEMPORARY_EVENT_PAGADITO_REJECTED',{attempt:event.reference,code:event.status,eventId:event.id});
+      return true;
+    });
+  }
+  if(event.status!=='COMPLETED')return false;
   const rows = await sql.unsafe(`
     SELECT o.event_id,e.owner_user_id
     FROM ad507.temporary_event_orders o JOIN ad507.temporary_events e ON e.id=o.event_id
-    WHERE o.id=$1::uuid AND o.environment='production'
-      AND (o.provider_reference=$2 OR o.provider_reference LIKE $3)
-  `, [event.reference,pending,paidPrefix+'%']);
+    WHERE o.environment='production' AND ((o.id=$1::uuid AND o.provider_reference IN ($2,$3))
+      OR o.provider_reference IN ($4,$5))
+  `, [event.reference,pending,paidPrefix+event.authorization,pending+':'+event.reference,paidPrefix+event.reference+':'+event.authorization]);
   const row=rows[0];
   if (!row) return false;
   await createTemporaryPagaditoLedger(sql,row.owner_user_id,row.event_id,event.amountCents).confirm({

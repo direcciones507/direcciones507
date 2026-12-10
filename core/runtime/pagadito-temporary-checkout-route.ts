@@ -1,3 +1,4 @@
+import {temporaryPaymentCountryAllowed} from './country-configuration';
 import {pagaditoDeclined,pagaditoUnsent,pagaditoDeclineMessage} from './pagadito-decline';
 import {pagaditoCertifiedBadge,pagaditoCertifiedBadgeResponse} from './pagadito-certified-badge';
 import {pagaditoCardBrands,pagaditoOptionStyles} from './pagadito-card-branding';
@@ -143,7 +144,7 @@ export async function handlePagaditoTemporaryCheckout(req: Request, ctx: {
         'SELECT starts_on,ends_on,event_timezone,status,country_code,payment_order_id FROM ad507.temporary_events WHERE id=$1::uuid AND owner_user_id=$2::uuid',
         [match[1], user.id],
       ))[0];
-      if (!event || event.country_code !== 'PA') return reply(404,'EVENT_NOT_FOUND');
+      if (!event || !temporaryPaymentCountryAllowed(event.country_code)) return reply(404,'EVENT_NOT_FOUND');
       const [prior] = event.payment_order_id ? await ctx.sql.unsafe('SELECT * FROM ad507.temporary_event_orders WHERE id=$1 AND event_id=$2',[event.payment_order_id,id]) : [];
       const retry = event.status === 'AWAITING_PAYMENT' && (pagaditoDeclined(prior)||await temporaryYappyRetryAllowed(ctx.sql,prior));
       if(req.method==='GET'&&!retry&&['AWAITING_PAYMENT','ACTIVE'].includes(event.status))

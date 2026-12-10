@@ -28,3 +28,11 @@ test('temporary form embeds shared labels as executable data without breaking ac
  const html=renderTemporaryEventDraftForm()+'<script>'+temporaryEventDraftClientScript+'</script>';
  for(const [,source] of html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g))assert.doesNotThrow(()=>new Script(source));
 });
+
+test('all eight launched countries use the same Temporal checkout; flag entry preselects the country',()=>{
+ const html=renderTemporaryEventDraftForm('/v1/user/temporary-events',true,false,{},true,'CR');
+ assert.ok(html.includes('value="CR" selected'));
+ assert.ok(html.includes('<btn-yappy'));
+ assert.ok(html.includes('id="event-pagadito"'));
+ assert.ok(temporaryEventDraftClientScript.includes('paymentCountries.includes(e.country_code)'));
+});

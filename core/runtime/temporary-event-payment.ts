@@ -1,3 +1,4 @@
+import {temporaryPaymentCountryAllowed} from './country-configuration';
 import {pagaditoDeclined} from './pagadito-decline';
 import {eventRecord,eventNotification} from './temporary-event-ledger';
 /** Isolated event ledger; reuse Yappy V2 verification and the existing provider. */
@@ -25,7 +26,7 @@ export function createTemporaryEventPayment(sql:Sql,config:YappyConfiguration,pr
    const order=await sql.begin(async tx=>{
     const events=await tx.unsafe('SELECT * FROM ad507.temporary_events WHERE id=$1 AND owner_user_id=$2 FOR UPDATE',[eventId,userId]);
     const e=events[0];if(!e)throw Error('EVENT_NOT_FOUND');
-    if(e.country_code!=='PA')throw Error('EVENT_NOT_PAYABLE');
+    if(!temporaryPaymentCountryAllowed(e.country_code))throw Error('EVENT_NOT_PAYABLE');
     if(!['DRAFT','AWAITING_PAYMENT'].includes(e.status)||eventIsExpired(dbDate(e.ends_on),e.event_timezone,new Date()))throw Error('EVENT_NOT_PAYABLE');
     const media=await tx.unsafe('SELECT slot FROM ad507.temporary_event_media WHERE event_id=$1',[eventId]);
     if(!media.some(x=>Number(x.slot)===1)||media.length>3)throw Error('PRIMARY_PHOTO_REQUIRED');

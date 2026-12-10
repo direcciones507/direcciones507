@@ -1,3 +1,4 @@
+import {temporaryPaymentCountryAllowed} from './country-configuration';
 import {pagaditoDeclined} from './pagadito-decline';
 import {createTemporaryEventRefunds} from './temporary-event-ledger';
 import {temporaryEventQuote} from './temporary-event-lifecycle';
@@ -30,7 +31,7 @@ export async function eventOwnerRoute(req:Request,sql:Sql,userId:string,services
    quote.amountCents=orders[0].amount_cents;
    paymentStatus=orders[0].status;
    paymentDeclined=pagaditoDeclined(orders[0]);
-   paymentRetryAllowed=event.country_code==='PA'&&event.status==='AWAITING_PAYMENT'&&(paymentDeclined||await temporaryYappyRetryAllowed(sql,orders[0]));
+   paymentRetryAllowed=temporaryPaymentCountryAllowed(event.country_code)&&event.status==='AWAITING_PAYMENT'&&(paymentDeclined||await temporaryYappyRetryAllowed(sql,orders[0]));
   }
   const notifications=event.payment_order_id&&!services.adminExempt?await sql.unsafe("SELECT metadata,created_at FROM ad507.audit_log WHERE entity_type='TEMPORARY_EVENT_ORDER' AND entity_id=$1 AND action='TEMPORARY_EVENT_NOTIFICATION' ORDER BY id",[event.payment_order_id]):[];
   return Response.json({ok:true,billingExempt:!!services.adminExempt,quote:services.adminExempt?null:quote,paymentStatus,paymentRetryAllowed,paymentDeclined,notifications,photoSlots:(await repository.photos(id)).map(p=>Number(p.slot)),event:{...event,starts_on:dbDate(event.starts_on),ends_on:dbDate(event.ends_on)}},{headers:{'cache-control':'no-store'}});

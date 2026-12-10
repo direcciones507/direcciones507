@@ -133,7 +133,7 @@ export const temporaryEventDraftClientScript=`${locationPickerScript}
  const error=document.getElementById('temporary-event-error');let eventId=new URL(location.href).searchParams.get('draft');
  fetch('/v1/user/temporary-events',{cache:'no-store'}).then(r=>r.json()).then(data=>{const list=document.getElementById('event-drafts');for(const e of data.events||[]){const a=document.createElement('a');a.href='/panel/evento/nuevo?draft='+encodeURIComponent(e.id);a.textContent=e.title+' · '+({DRAFT:'Borrador',AWAITING_PAYMENT:'Pago en revisión',ACTIVE:'Publicada',EXPIRED:'Finalizada',CANCELLED:'Cancelada'}[e.status]||'');const p=document.createElement('p');p.append(a);list.append(p)}}).catch(()=>{});
  const ajax={'Content-Type':'application/json','X-Requested-With':'XMLHttpRequest'};
- const state=async()=>{if(!eventId)return;const r=await fetch('/v1/user/temporary-events/'+eventId,{cache:'no-store'});const data=await r.json();if(!r.ok)throw Error('No se pudo recuperar el borrador');return {...data.event,quote:data.quote,paymentStatus:data.paymentStatus,paymentRetryAllowed:data.paymentRetryAllowed,photoSlots:data.photoSlots||[]}};
+ const state=async()=>{if(!eventId)return;const r=await fetch('/v1/user/temporary-events/'+eventId,{cache:'no-store'});const data=await r.json();if(!r.ok)throw Error('No se pudo recuperar el borrador');return {...data.event,quote:data.quote,paymentStatus:data.paymentStatus,paymentDeclined:data.paymentDeclined,paymentRetryAllowed:data.paymentRetryAllowed,photoSlots:data.photoSlots||[]}};
  const livePreview=document.getElementById('event-live-preview');
  const paletteNames=${JSON.stringify(Object.fromEntries(Object.entries(temporaryEventPalettes).map(([id,palette])=>[id,palette.name])))};
  let savedPhotoSlots=[];
@@ -217,7 +217,7 @@ export const temporaryEventDraftClientScript=`${locationPickerScript}
    draftButton.hidden=!editableDraft&&!retry;
    draftButton.textContent=retry?'Volver a pagar':dirty?'Guardar cambios':'Pagar';
   }
-  if(stillDraft||retry)paymentMessage.textContent=retry?'Puedes volver a pagar.':e.country_code!=='PA'&&!adminExempt?'Los métodos de pago aún no están disponibles para este país.':'';
+  if(stillDraft||retry)paymentMessage.textContent=retry?(e.paymentDeclined?'Pago rechazado. Puedes intentar nuevamente con otra tarjeta o utilizar Yappy.':'Puedes volver a pagar.'):e.country_code!=='PA'&&!adminExempt?'Los métodos de pago aún no están disponibles para este país.':'';
   if(e.status==='ACTIVE'||(e.status==='EXPIRED'&&e.paymentStatus==='PAID')){
    paymentMessage.textContent=adminExempt?'Dirección publicada gratuitamente.':'Pago confirmado.';
    if(e.status==='ACTIVE'){

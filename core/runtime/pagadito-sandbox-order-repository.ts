@@ -1,3 +1,4 @@
+import {pagaditoDeclined} from './pagadito-decline';
 import {ANNUAL_POLICY} from './annual-service';
 import type {Sql} from 'postgres';
 import {createHash,randomBytes} from 'node:crypto';
@@ -49,10 +50,17 @@ export function createPagaditoOrderRepository(sql:Sql,environment:'sandbox'|'pro
         // Includes other payment providers, failed orders and uncertain timeouts.
         // A late settlement must never result in a duplicate payment.
         const other=await tx.unsafe(
-          "SELECT id FROM ad507.orders WHERE address_id=$1::uuid AND payment_environment=$2 LIMIT 1",
+          "SELECT * FROM ad507.orders WHERE address_id=$1::uuid AND payment_environment=$2 FOR UPDATE",
           [addressId,paymentEnvironment]
         );
-        if(other.length)throw Error('PAYMENT_ALREADY_EXISTS');
+        if(other.length){
+          const prior=other[0];
+          const [terms]=await tx.unsafe("SELECT quote FROM ad507.commercial_payment_terms WHERE order_id=$1::uuid AND purpose='INITIAL'",[prior.id]);
+          if(environment==='production'&&other.length===1&&prior.user_id===userId&&prior.provider==='PAGADITO'&&pagaditoDeclined(prior)&&
+             prior.payment_plan===plan&&prior.amount_cents===quote.amountCents&&terms?.quote?.mode===mode)
+            return {required:true,order:prior,reused:true};
+          throw Error('PAYMENT_ALREADY_EXISTS');
+        }
         const inserted=await tx.unsafe(
           "INSERT INTO ad507.orders(user_id,address_id,amount_cents,provider,payment_plan,payment_environment,provider_order_id,operation_key) VALUES($1::uuid,$2::uuid,$3,'PAGADITO',$4,$5,$6,$7) RETURNING *",
           [userId,addressId,quote.amountCents,plan,paymentEnvironment,randomBytes(7).toString('hex'),operation]

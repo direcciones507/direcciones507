@@ -1,3 +1,4 @@
+import {pagaditoDeclined} from './pagadito-decline';
 import {createTemporaryEventRefunds} from './temporary-event-ledger';
 import {temporaryEventQuote} from './temporary-event-lifecycle';
 import QRCode from 'qrcode';
@@ -21,17 +22,18 @@ export async function eventOwnerRoute(req:Request,sql:Sql,userId:string,services
  if(action==='publish'&&req.method==='POST')return Response.json({ok:true,event:await repository.publishAdmin(userId,id)});
  if(services.adminExempt&&['payment','refund'].includes(action))return fail(409,'ADMIN_PAYMENT_EXEMPT');
  if(!action&&req.method==='GET'){
-  let paymentStatus:string|null=null,paymentRetryAllowed=false;
+  let paymentStatus:string|null=null,paymentRetryAllowed=false,paymentDeclined=false;
   const quote=temporaryEventQuote(dbDate(event.starts_on),dbDate(event.ends_on));
   if(event.payment_order_id&&!services.adminExempt){
    const orders=await sql.unsafe('SELECT id,amount_cents,currency,status,provider_reference,provider_order_id,confirmed_at,environment FROM ad507.temporary_event_orders WHERE id=$1 AND event_id=$2',[event.payment_order_id,id]);
    if(!orders[0]||orders[0].currency!=='USD'||![799,1299,1999].includes(orders[0].amount_cents))return fail(503,'INVALID_PAYMENT_ORDER');
    quote.amountCents=orders[0].amount_cents;
    paymentStatus=orders[0].status;
-   paymentRetryAllowed=event.country_code==='PA'&&event.status==='AWAITING_PAYMENT'&&await temporaryYappyRetryAllowed(sql,orders[0]);
+   paymentDeclined=pagaditoDeclined(orders[0]);
+   paymentRetryAllowed=event.country_code==='PA'&&event.status==='AWAITING_PAYMENT'&&(paymentDeclined||await temporaryYappyRetryAllowed(sql,orders[0]));
   }
   const notifications=event.payment_order_id&&!services.adminExempt?await sql.unsafe("SELECT metadata,created_at FROM ad507.audit_log WHERE entity_type='TEMPORARY_EVENT_ORDER' AND entity_id=$1 AND action='TEMPORARY_EVENT_NOTIFICATION' ORDER BY id",[event.payment_order_id]):[];
-  return Response.json({ok:true,billingExempt:!!services.adminExempt,quote:services.adminExempt?null:quote,paymentStatus,paymentRetryAllowed,notifications,photoSlots:(await repository.photos(id)).map(p=>Number(p.slot)),event:{...event,starts_on:dbDate(event.starts_on),ends_on:dbDate(event.ends_on)}},{headers:{'cache-control':'no-store'}});
+  return Response.json({ok:true,billingExempt:!!services.adminExempt,quote:services.adminExempt?null:quote,paymentStatus,paymentRetryAllowed,paymentDeclined,notifications,photoSlots:(await repository.photos(id)).map(p=>Number(p.slot)),event:{...event,starts_on:dbDate(event.starts_on),ends_on:dbDate(event.ends_on)}},{headers:{'cache-control':'no-store'}});
  }
  if(!action&&req.method==='PUT'){
   const input=await readJson();

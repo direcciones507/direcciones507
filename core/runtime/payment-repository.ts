@@ -1,6 +1,7 @@
 import {createAdvertisingRepository,confirmPlaceAdvertising} from './place-advertising';
 import {commercialQuote,FOUNDERS_OFFER,matchesStoredQuote} from './commercial-policy';
 import {ANNUAL_POLICY,annualPlans,applyAnnualRenewal,applyCommercialRefund} from './annual-service';
+import {pagaditoDeclined} from './pagadito-decline';
 import { assertCountryCommerce } from './country-configuration';
 import type { createPayPalSandboxProvider } from './paypal-provider';
 import type { Sql } from 'postgres';
@@ -175,13 +176,13 @@ export function createPaymentRepository(sql:Sql,config:YappyConfiguration|{provi
             // Reuse the unclaimed order; claimProviderOrder prevents concurrent dispatch.
             return {required:true,order:prior};
           }
-          if(active.length!==1||!await retryVerified(tx,prior))throw Error('PAYMENT_ALREADY_EXISTS');
+          if(active.length!==1||!(prior.provider==='PAGADITO'&&resumeOrderId===prior.id&&pagaditoDeclined(prior))&&!await retryVerified(tx,prior))throw Error('PAYMENT_ALREADY_EXISTS');
           if(prior.payment_plan!==plan||!await validOrder(tx,prior))throw Error('PAYMENT_AMOUNT_CHANGED');
           // Keep the purchase, stored price/terms and request data. Rotate only
           // the closed provider attempt and retain its full binding in the ledger.
           const next=randomBytes(7).toString('hex');
           await tx.unsafe("INSERT INTO ad507.audit_log(actor_user_id,actor_type,action,entity_type,entity_id,before_json,after_json) VALUES($1::uuid,'USER','YAPPY_PAYMENT_RETRY_PREPARED','ORDER',$2,$3::jsonb,$4::jsonb)",[userId,prior.id,tx.json({status:prior.status,providerOrderId:prior.provider_order_id,providerReference:prior.provider_reference,operationKey:prior.operation_key}),tx.json({providerOrderId:next})]);
-          const retried=await tx.unsafe("UPDATE ad507.orders SET status='PENDING',provider_order_id=$2,provider_reference=NULL,operation_key=$3,confirmed_at=NULL,updated_at=now() WHERE id=$1::uuid RETURNING *",[prior.id,next,operation]);
+          const retried=await tx.unsafe("UPDATE ad507.orders SET provider='YAPPY',status='PENDING',provider_order_id=$2,provider_reference=NULL,operation_key=$3,confirmed_at=NULL,updated_at=now() WHERE id=$1::uuid RETURNING *",[prior.id,next,operation]);
           return {required:true,order:retried[0]};
         }
         if(plan==='BUSINESS_PREMIUM'&&config.environment==='production')throw Error('PAYMENT_PRODUCT_NOT_AVAILABLE');
@@ -277,7 +278,8 @@ export function createPaymentRepository(sql:Sql,config:YappyConfiguration|{provi
       const retryAllowed=isPayableClientRequest({...row,status:row.address_status})&&await retryVerified(sql,row);
       const resumeAllowed=row.provider==='YAPPY'&&row.status==='PENDING'&&row.provider_reference===null&&!row.confirmed_at;
       const {provider,provider_reference,provider_order_id,request_data,address_status,source,address_type,review_decision,publication_receipt,...payment}=row;
-      return {...payment,retryAllowed,resumeAllowed,activationPending:row.status==='PAID'&&address_type==='BUSINESS'&&address_status==='DRAFT'};
+      const cardDeclined=provider==='PAGADITO'&&isPayableClientRequest({...row,status:address_status})&&pagaditoDeclined(row);
+      return {...payment,retryAllowed,resumeAllowed,cardDeclined,activationPending:row.status==='PAID'&&address_type==='BUSINESS'&&address_status==='DRAFT'};
     },
     async confirm(query:URLSearchParams) {
       requireYappy();

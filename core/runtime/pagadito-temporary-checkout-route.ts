@@ -1,3 +1,4 @@
+import {pagaditoDeclined,pagaditoDeclineMessage} from './pagadito-decline';
 import {pagaditoCertifiedBadge,pagaditoCertifiedBadgeResponse} from './pagadito-certified-badge';
 import {pagaditoCardBrands,pagaditoOptionStyles} from './pagadito-card-branding';
 import { commercialQuote } from './commercial-policy';
@@ -78,7 +79,7 @@ export async function handlePagaditoTemporaryCheckout(req: Request, ctx: {
       }
       if (mode === 'STATUS' && req.method === 'GET') {
         const read = async () => (await ctx.sql.unsafe(`
-          SELECT o.status,o.confirmed_at,a.id AS address_id,a.status AS address_status,a.address_type
+          SELECT o.status,o.confirmed_at,o.provider_reference,a.id AS address_id,a.status AS address_status,a.address_type
           FROM ad507.orders o JOIN ad507.addresses a ON a.id=o.address_id
           WHERE o.id=$1::uuid AND o.user_id=$2::uuid AND o.provider='PAGADITO'
             AND o.payment_environment='production' AND a.source='USER_REQUEST'
@@ -91,7 +92,7 @@ export async function handlePagaditoTemporaryCheckout(req: Request, ctx: {
           catch { /* Keep the verified receipt and let the next status check retry publication. */ }
         }
         return Response.json({
-          status:order.status,
+          status:order.status,cardDeclined:pagaditoDeclined(order),
           activationPending:order.status==='PAID'&&order.address_type==='BUSINESS'&&order.address_status==='DRAFT',
         },{headers});
       }
@@ -129,11 +130,12 @@ export async function handlePagaditoTemporaryCheckout(req: Request, ctx: {
         if (!address || !isPayableClientRequest(address) || address.request_data?.plan !== 'BUSINESS_PREMIUM_PRO')
           return reply(404,'PAYMENT_NOT_FOUND');
         amount = commercialQuote(address.request_data.plan,mode).amountCents;
-        if (req.method === 'GET') {
-          const [prior] = await ctx.sql.unsafe(`SELECT id FROM ad507.orders
+        {
+          const [prior] = await ctx.sql.unsafe(`SELECT id,provider,status,confirmed_at,provider_reference,amount_cents FROM ad507.orders
             WHERE address_id=$1::uuid AND user_id=$2::uuid AND payment_environment='production'
             ORDER BY created_at DESC LIMIT 1`,[id,user.id]);
-          existingOrderId = prior?.id;
+          if(prior?.provider==='PAGADITO'&&pagaditoDeclined(prior))amount=prior.amount_cents;
+          else existingOrderId = prior?.id;
         }
       } else return reply(400,'INVALID_PAYMENT_MODE');
     } else {
@@ -143,7 +145,7 @@ export async function handlePagaditoTemporaryCheckout(req: Request, ctx: {
       ))[0];
       if (!event || event.country_code !== 'PA') return reply(404,'EVENT_NOT_FOUND');
       const [prior] = event.payment_order_id ? await ctx.sql.unsafe('SELECT * FROM ad507.temporary_event_orders WHERE id=$1 AND event_id=$2',[event.payment_order_id,id]) : [];
-      const retry = event.status === 'AWAITING_PAYMENT' && await temporaryYappyRetryAllowed(ctx.sql,prior);
+      const retry = event.status === 'AWAITING_PAYMENT' && (pagaditoDeclined(prior)||await temporaryYappyRetryAllowed(ctx.sql,prior));
       if(req.method==='GET'&&!retry&&['AWAITING_PAYMENT','ACTIVE'].includes(event.status))
         return new Response(null,{status:303,headers:{...headers,location:'/panel/evento/nuevo?draft='+id}});
       if ((event.status !== 'DRAFT' && !retry) || eventIsExpired(dbDate(event.ends_on),event.event_timezone,new Date()))
@@ -276,12 +278,21 @@ function renderCheckout(amount: number, nonce: string, title: string, images: st
     const link=document.createElement('a');link.href=url||'/panel';
     link.textContent=active||url?' Abrir dirección':' Volver a Mi cuenta';status.append(link);
   };
+  const showDecline=()=>{
+    status.textContent=${JSON.stringify(pagaditoDeclineMessage)};
+    const link=document.createElement('a');
+    const id=location.pathname.split('/').pop();
+    link.href=temporal?'/panel/evento/nuevo?draft='+encodeURIComponent(id):'/panel/payments/'+encodeURIComponent(id);
+    link.textContent=' Volver al pago';
+    status.append(link);
+  };
   const checkPayment=async orderId=>{
     try{
       const url=temporal?'/v1/user/temporary-events/'+location.pathname.split('/').pop():'/panel/pagadito/comercial/'+encodeURIComponent(orderId)+'?mode=STATUS';
       const response=await fetch(url,{cache:'no-store',signal:AbortSignal.timeout(10000)});
       if(response.ok){
         const payment=await response.json();
+        if(temporal?payment.paymentDeclined:payment.cardDeclined){showDecline();return;}
         if(temporal&&payment.paymentStatus==='PAID'){
           const active=payment.event?.status==='ACTIVE';
           finish(active?'/evento/'+encodeURIComponent(payment.event.slug):null,active);return;
@@ -316,7 +327,8 @@ function renderCheckout(amount: number, nonce: string, title: string, images: st
       }
       locked=true;
       form.reset();form.hidden=true;
-      status.textContent=result.status==='REJECTED'?'La tarjeta fue rechazada. Consulta Mi panel antes de volver a pagar.':'Estamos verificando tu pago. Espera antes de volver a pagar.';
+      if(result.status==='REJECTED'){showDecline();return;}
+      status.textContent='Estamos verificando tu pago. Espera antes de volver a pagar.';
       if(temporal||typeof result.orderId==='string')void checkPayment(result.orderId);
       if(result.status==='PAID')finish(null);
       if(result.error==='CLIENT_IP_UNAVAILABLE'||result.error==='PRIMARY_PHOTO_REQUIRED')status.textContent='No se inició el pago. Regresa a Mi panel para revisar la dirección e intentar nuevamente.';

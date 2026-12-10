@@ -45,8 +45,14 @@ test.skipIf(!process.env.PAGADITO_TEST_DATABASE_URL)('PostgreSQL serializes Temp
     expect(reservations.filter(r=>r.status==='fulfilled')).toHaveLength(1);
     const reserved = reservations.find(r=>r.status==='fulfilled');
     if (!reserved || reserved.status!=='fulfilled') throw Error('NO_RESERVATION');
+    await ledger.reject!(reserved.value.id,'PG402-02',reserved.value.id);
+    expect((await sql`SELECT status FROM ad507.temporary_event_orders WHERE event_id=${event}`)[0].status).toBe('FAILED');
+    const retry=await ledger.reserve();
+    expect(retry.id).toBe(reserved.value.id);
+    expect(retry.merchantTransactionId).not.toBe(retry.id);
+    await expect(ledger.reject!(retry.id,'PG402-02',retry.id)).rejects.toThrow('PAGADITO_ORDER_NOT_RESERVED');
     const payment = {
-      merchantTransactionId:reserved.value.id, environment:'production', amountCents:amount,
+      merchantTransactionId:retry.merchantTransactionId!, environment:'production', amountCents:amount,
       currency:'USD', approved:true, authorization:'TEST-AUTH',
     } as const;
     await expect(ledger.confirm({...payment,amountCents:amount+1})).rejects.toThrow();
@@ -69,6 +75,11 @@ test.skipIf(!process.env.PAGADITO_TEST_DATABASE_URL)('PostgreSQL serializes Temp
     expect(providers.filter(r=>r.status==='fulfilled')).toHaveLength(1);
     expect((await sql`SELECT id FROM ad507.temporary_event_orders WHERE event_id=${shared}`)).toHaveLength(1);
     expect(yappyCalls).toBe(providers[1].status==='fulfilled'?1:0);
+    if(providers[0].status==='fulfilled'){
+      await sharedLedger.reject!(providers[0].value.id,'PG402-01',providers[0].value.id);
+      await yappy.initialize(owner,shared,'60000000');
+      expect(yappyCalls).toBe(1);
+    }
   } finally {
     await sql.end();
   }

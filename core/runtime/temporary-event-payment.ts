@@ -1,3 +1,4 @@
+import {pagaditoDeclined} from './pagadito-decline';
 import {eventRecord,eventNotification} from './temporary-event-ledger';
 /** Isolated event ledger; reuse Yappy V2 verification and the existing provider. */
 import {randomBytes} from 'node:crypto';
@@ -30,7 +31,7 @@ export function createTemporaryEventPayment(sql:Sql,config:YappyConfiguration,pr
     if(!media.some(x=>Number(x.slot)===1)||media.length>3)throw Error('PRIMARY_PHOTO_REQUIRED');
     if(e.payment_order_id){
      const [prior]=await tx.unsafe('SELECT * FROM ad507.temporary_event_orders WHERE id=$1 AND event_id=$2 FOR UPDATE',[e.payment_order_id,eventId]);
-     if(e.status!=='AWAITING_PAYMENT'||!await temporaryYappyRetryAllowed(tx,prior,config.environment)||prior.currency!=='USD'||prior.amount_cents!==temporaryEventQuote(dbDate(e.starts_on),dbDate(e.ends_on)).amountCents)throw Error('EVENT_NOT_PAYABLE');
+     if(e.status!=='AWAITING_PAYMENT'||!((prior?.environment===config.environment&&pagaditoDeclined(prior))||await temporaryYappyRetryAllowed(tx,prior,config.environment))||prior.currency!=='USD'||prior.amount_cents!==temporaryEventQuote(dbDate(e.starts_on),dbDate(e.ends_on)).amountCents)throw Error('EVENT_NOT_PAYABLE');
      const next=randomBytes(7).toString('hex');
      await eventRecord(tx,prior.id,'TEMPORARY_EVENT_PAYMENT_RETRY_PREPARED',{providerOrderId:prior.provider_order_id,providerReference:prior.provider_reference,status:prior.status,nextProviderOrderId:next});
      const [retry]=await tx.unsafe("UPDATE ad507.temporary_event_orders SET status='PENDING',provider_order_id=$2,provider_reference='INITIALIZING',confirmed_at=NULL WHERE id=$1 RETURNING *",[prior.id,next]);

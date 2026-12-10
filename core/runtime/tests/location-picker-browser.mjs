@@ -139,8 +139,8 @@ try {
         await page.locator(plan === 'PLACE' ? '#cover' : '#logo').setInputFiles({name:'map.png',mimeType:'image/png',buffer:png});
       }
       await page.locator('#requestTermsAccepted').check();
-      await page.getByRole('button',{name:'Vista previa',exact:true}).click();
-      await page.locator('#send').click();
+      await page.getByRole('button',{name:plan==='BUSINESS_PREMIUM_PRO'?'Guardar cambios':'Vista previa',exact:true}).click();
+      if(plan!=='BUSINESS_PREMIUM_PRO')await page.locator('#send').click();
     }
     await Promise.race([saving, page.waitForTimeout(1500)]);
     assert.deepEqual(await displayed(),expected);

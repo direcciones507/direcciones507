@@ -70,16 +70,16 @@ const fixtures=path.join(root,'.legal-browser-fixtures');
    await page.locator('#name').fill('Fixture '+plan);await page.locator('#reference').fill('Ubicación sintética');await page.locator('#coordinates').fill('8.1, -80.9');
    if(plan.startsWith('BUSINESS'))await page.locator('#logo').setInputFiles({name:'fixture.png',mimeType:'image/png',buffer:png});
    if(plan==='PLACE')await page.locator('#cover').setInputFiles({name:'fixture.png',mimeType:'image/png',buffer:png});
-   const previewButton=page.getByRole('button',{name:'Vista previa',exact:true});
-   await previewButton.click();await page.locator('#send').waitFor();
-   await page.locator('#send').click();
+   const previewButton=page.getByRole('button',{name:plan==='BUSINESS_PREMIUM_PRO'?'Guardar cambios':'Vista previa',exact:true});
+   await previewButton.click();
+   if(plan!=='BUSINESS_PREMIUM_PRO')await page.locator('#send').click();
    assert.equal(posts.length,before,'unchecked form must not send');
    if(['BUSINESS_PREMIUM','BUSINESS_PREMIUM_PRO'].includes(plan)){await page.locator('#namedCode').fill('Fixture-'+plan.replaceAll('_','-'));await page.locator('#name').focus();await page.getByRole('status').filter({hasText:'Código disponible:'}).waitFor();}
    await page.locator('#requestTermsAccepted').check();
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,'form overflow '+device+' '+plan);
    if(plan==='RESIDENTIAL')await page.locator('#requestForm').screenshot({path:path.join(out,device+'-form-legal.png')});
    await previewButton.click();
-   await page.locator('#send').click();await page.waitForFunction(name=>Array.from(document.querySelectorAll('.address-name')).some(el=>el.textContent===name),'Fixture '+plan);
+   if(plan!=='BUSINESS_PREMIUM_PRO')await page.locator('#send').click();await page.waitForFunction(name=>Array.from(document.querySelectorAll('.address-name')).some(el=>el.textContent===name),'Fixture '+plan);
    assert.equal(posts.length,before+1);assert.equal(posts.at(-1).legalAcceptance.accepted,true);assert.equal(posts.at(-1).legalAcceptance.version,version);
    results.push({device,plan,withoutAcceptance:'blocked',withAcceptance:'sent',analyticsRequired:false});
   }

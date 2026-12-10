@@ -1,3 +1,4 @@
+import {handleRequestRoutes} from '../request-routes';
 import {handleTemporaryEventRoutes} from '../temporary-event-routes';
 import {renderTemporaryEventDraftForm,temporaryEventDraftClientScript} from '../temporary-event-form';
 import {renderNewPublicAddress} from '../new-address-publication';
@@ -22,4 +23,14 @@ fixtures.temporaryMap={html:await eventForm.text(),headers:Object.fromEntries(ev
 fixtures.businessIcons={html:renderNewPublicAddress({code:'AD507-N12345678',name:'Icon fixture',reference:'Synthetic',description:null,commercialDescription:null,type:'BUSINESS',plan:{code:'BUSINESS_PREMIUM_PRO',name:'Premium Pro'},url:'https://direcciones.lat/AD507-N12345678/',coordinates:{latitude:8,longitude:-80},phone:'+50760000000',landlinePhone:null,hours:'8 a 4',socials:[],media:[],publication:null,extras:{countryCode:'PA',historical:false,postalCode:null}} as any),headers:{}};
 fixtures.historicalBusinessIcons={html:renderNewPublicAddress({code:'AD507-N12345678',name:'Icon fixture',reference:'Synthetic',description:null,commercialDescription:null,type:'BUSINESS',plan:{code:'BUSINESS_PREMIUM_PRO',name:'Premium Pro'},url:'https://direcciones507.com/ad507-n12345678/',coordinates:{latitude:8,longitude:-80},phone:'+50760000000',landlinePhone:null,hours:'8 a 4',socials:[],media:[],publication:null,extras:{countryCode:'PA',historical:true,historicalContact:true,postalCode:null}} as any),headers:{}};
 fixtures.home507={html:readFileSync(new URL('../../../index.html',import.meta.url),'utf8'),headers:{}};
+const previewId='11111111-1111-4111-8111-111111111111';
+const previewContext={enabled:true,sql:null,auth:{currentUser:async()=>({id:previewId,roles:['CLIENT']})},r2:null,
+ repository:{read:async()=>({type:'BUSINESS',status:'DRAFT',name:'Dirección guardada de prueba',countryCode:'PA',latitude:8,longitude:-80,
+ publicCode:'prueba-guardada',extras:{plan:'BUSINESS_PREMIUM_PRO',workflow:'PAYMENT_PENDING'},media:[],socials:[]})}};
+const previewRequest=new Request('https://direcciones.lat/v1/user/requests/'+previewId+'/preview');
+const draftPreview=await handleRequestRoutes(previewRequest,previewContext as any);
+if(draftPreview?.status!==200||!draftPreview.headers.get('cache-control')?.includes('no-store'))throw Error('PRIVATE_PREVIEW_FIXTURE_UNAVAILABLE');
+const guest=await handleRequestRoutes(previewRequest,{...previewContext,auth:{currentUser:async()=>null}} as any);
+if(guest?.status!==401)throw Error('PRIVATE_PREVIEW_REQUIRES_SESSION');
+fixtures.premiumDraftPreview={html:await draftPreview.text(),headers:Object.fromEntries(draftPreview.headers)};
 writeFileSync(process.env.ACCOUNT_FIXTURES||'/tmp/ad507-account-fixtures.json',JSON.stringify(fixtures));

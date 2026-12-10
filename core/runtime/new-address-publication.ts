@@ -136,7 +136,7 @@ function commercialJsonLd(record:any,description:string,image:string){
     ...(typeof latitude==='number'&&typeof longitude==='number'?{geo:{'@type':'GeoCoordinates',latitude,longitude}}:{}),
     ...(record.socials?.length?{sameAs:record.socials.map((x:any)=>x.url).filter((u:string)=>/^https:\/\//.test(u))}:{})};
 }
-export function renderNewPublicAddress(record:NonNullable<Awaited<ReturnType<typeof newPublicAddress>>>) {
+export function renderNewPublicAddress(record:NonNullable<Awaited<ReturnType<typeof newPublicAddress>>>,privatePreview=false) {
   const paidBusiness = record.type === 'BUSINESS' && ['BUSINESS_PREMIUM', 'BUSINESS_PREMIUM_PRO'].includes(record.plan?.code ?? '');
   const migratedCommercial = record.extras.historical && (record.type === 'BUSINESS' || record.type === 'PLACE');
   const cinematic = process.env.AD507_COMMERCIAL_CARD_STYLE !== 'classic' &&
@@ -655,7 +655,9 @@ export function renderNewPublicAddress(record:NonNullable<Awaited<ReturnType<typ
   template=template.replace('const response = await fetch(`${WEBAPP_URL}?code=${encodeURIComponent(CODE)}`);\n      const data = await response.json();','const data = '+JSON.stringify(data).replaceAll('<','\\u003c')+';');
   template=template.replace("if(window.location.protocol === 'file:') return;","return; // New records do not write historical counters.");
   template=template.replace("document.getElementById('btnStats').addEventListener('click', async function(){","document.getElementById('btnStats').hidden=true; document.getElementById('btnStats').addEventListener('click', async function(){return;");
-  template=template.replace('</body>','<script>'+cookieConsentSource+'</script><script>'+publicAnalyticsScript(record.code)+'</script></body>');
+  if(!privatePreview)template=template.replace('</body>','<script>'+cookieConsentSource+'</script><script>'+publicAnalyticsScript(record.code)+'</script></body>');
+  else template=template.replace('</head>','<style>#btnQR,#btnShare,#btnStats{display:none!important}</style></head>')
+    .replace(/const qrUrl = "https:\/\/api\.qrserver\.com[^\n]+\n\s*document\.getElementById\('qrImg'\)\.src = qrUrl;/,'');
   // Keep the existing presentation for new commercial cards, including classic mode.
   if(!record.extras.historical && (record.type==='BUSINESS'||record.type==='PLACE'))template=continuousGallery(publicCardPresentation(template));
   if(record.type==='BUSINESS'&&(!record.extras.historical||cinematic&&record.extras.historicalContact)&&configuredPublicCode(record.code)){
@@ -664,7 +666,7 @@ export function renderNewPublicAddress(record:NonNullable<Awaited<ReturnType<typ
       '<div id="btnShare" class="btn-action-triple" style="cursor: pointer;">');
   }
   const card=record.extras.historical?applyHistoricalCardFix(template):template;
-  const withQr=['BUSINESS','PLACE','RESIDENTIAL'].includes(record.type)?applyAddressQrPoster(card,record.extras.historical):card;
+  const withQr=!privatePreview&&['BUSINESS','PLACE','RESIDENTIAL'].includes(record.type)?applyAddressQrPoster(card,record.extras.historical):card;
   if (cinematic) {
     // The existing editor moves the selected cover to the front of the published photo list.
     const cover = record.type === 'PLACE' || record.plan?.code === 'BUSINESS_PREMIUM_PRO' ? photos[0] : undefined;

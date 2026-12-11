@@ -1,0 +1,56 @@
+name: Check deployed Panama homepage
+on:
+  push:
+    branches: ["work/507-home-payment-methods"]
+    paths: [".github/workflows/507-home-review.yml"]
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - name: Compare deployed homepage sources and caches
+        run: |
+          for url in 'https://direcciones507.com/' 'https://direcciones507.com/?release=352e65f' 'https://www.direcciones507.com/' 'https://direcciones507.github.io/direcciones507/' 'https://ad507-core-production.up.railway.app/' 'https://raw.githubusercontent.com/direcciones507/direcciones507/main/index.html'; do
+            echo "$url"
+            curl -sSL --max-time 15 -D /tmp/headers "$url" -o /tmp/home
+            grep -Ei '^HTTP|^cf-cache-status|^age:|^cache-control:|^server:|^location:|^etag:|^x-railway' /tmp/headers || true
+            if grep -q 'Paga de forma segura con' /tmp/home; then echo PAYMENTS_PRESENT; else echo PAYMENTS_ABSENT; fi
+          done
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - run: npm install --prefix /tmp/ad507-review playwright@1.57.0 && /tmp/ad507-review/node_modules/.bin/playwright install chromium
+      - name: Capture the public Panama homepage
+        run: |
+          node <<'JS'
+          const assert = require('node:assert/strict')
+          const { chromium } = require('/tmp/ad507-review/node_modules/playwright')
+          ;(async () => {
+            const browser = await chromium.launch()
+            const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' })
+            try {
+              await page.goto('https://direcciones507.com/', { waitUntil: 'domcontentloaded' })
+              const block = page.locator('.hero-payment-methods')
+              await block.waitFor({ timeout: 45000 })
+              assert.equal(await block.locator('.hero-payment-logo').count(), 3)
+              await block.evaluate(async el => {
+                await Promise.all([...el.querySelectorAll('img, svg image')].map(mark => {
+                  if (mark instanceof HTMLImageElement) return mark.decode()
+                  const img = new Image()
+                  img.src = mark.getAttribute('href')
+                  return img.decode()
+                }))
+              })
+              await page.locator('.hero-grid-layout').screenshot({ path: '/tmp/Direcciones507-portada-produccion.png', animations: 'disabled' })
+              console.log('PRODUCTION ' + (await block.screenshot()).toString('base64'))
+            } finally {
+              await browser.close()
+            }
+          })().catch(error => { console.error(error); process.exitCode = 1 })
+          JS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Direcciones507-portada-produccion
+          path: /tmp/Direcciones507-portada-produccion.png

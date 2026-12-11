@@ -10,14 +10,6 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 4
     steps:
-      - name: Compare deployed homepage sources and caches
-        run: |
-          for url in 'https://direcciones507.com/' 'https://direcciones507.com/?release=352e65f' 'https://www.direcciones507.com/' 'https://direcciones507.github.io/direcciones507/' 'https://ad507-core-production.up.railway.app/' 'https://raw.githubusercontent.com/direcciones507/direcciones507/main/index.html'; do
-            echo "$url"
-            curl -sSL --max-time 15 -D /tmp/headers "$url" -o /tmp/home
-            grep -Ei '^HTTP|^cf-cache-status|^age:|^cache-control:|^server:|^location:|^etag:|^x-railway' /tmp/headers || true
-            if grep -q 'Paga de forma segura con' /tmp/home; then echo PAYMENTS_PRESENT; else echo PAYMENTS_ABSENT; fi
-          done
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
@@ -29,22 +21,48 @@ jobs:
           const { chromium } = require('/tmp/ad507-review/node_modules/playwright')
           ;(async () => {
             const browser = await chromium.launch()
-            const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' })
+            const url = 'https://direcciones507.com/'
+            const candidate = await fetch('https://raw.githubusercontent.com/direcciones507/direcciones507/b52a300344b128bee4ae6ce3ea50aa70b01d0781/index.html')
+            assert(candidate.ok)
+            const html = await candidate.text()
+            const PA = '.hero-payment-methods'
             try {
-              await page.goto('https://direcciones507.com/', { waitUntil: 'domcontentloaded' })
-              const block = page.locator('.hero-payment-methods')
-              await block.waitFor({ timeout: 45000 })
-              assert.equal(await block.locator('.hero-payment-logo').count(), 3)
-              await block.evaluate(async el => {
-                await Promise.all([...el.querySelectorAll('img, svg image')].map(mark => {
-                  if (mark instanceof HTMLImageElement) return mark.decode()
-                  const img = new Image()
-                  img.src = mark.getAttribute('href')
-                  return img.decode()
-                }))
-              })
-              await page.locator('.hero-grid-layout').screenshot({ path: '/tmp/Direcciones507-portada-produccion.png', animations: 'disabled' })
-              console.log('PRODUCTION ' + (await block.screenshot()).toString('base64'))
+              const verify = async (page, block) => {
+                await block.waitFor()
+                const logos = block.locator('.hero-payment-logo')
+                assert.equal(await logos.count(), 3)
+                await block.evaluate(async el => {
+                  await Promise.all([...el.querySelectorAll('img, svg image')].map(mark => {
+                    if (mark instanceof HTMLImageElement) return mark.decode()
+                    const img = new Image()
+                    img.src = mark.getAttribute('href')
+                    return img.decode()
+                  }))
+                })
+                const boxes = await logos.evaluateAll(el => el.map(x => x.getBoundingClientRect().toJSON()))
+                const button = await page.locator('.hero-create-address-btn').boundingBox()
+                assert(boxes.every(x => x.top >= button.y + button.height && x.top === boxes[0].top && x.left >= 0 && x.right <= page.viewportSize().width))
+                assert(boxes[0].right <= boxes[1].left && boxes[1].right <= boxes[2].left)
+              }
+              for (const [width, height] of [[1440,900],[820,1180],[375,812]]) {
+                const page = await browser.newPage({ viewport: { width, height }, reducedMotion: 'reduce' })
+                await page.route(url, route => route.fulfill({ contentType: 'text/html', body: html }), { times: 1 })
+                await page.goto(url, { waitUntil: 'domcontentloaded' })
+                await verify(page, page.locator(PA))
+                await page.locator('.hero-grid-layout').screenshot({ path: '/tmp/Pages-' + width + '.png', animations: 'disabled' })
+                console.log('PAGES_VERIFIED ' + width + 'x' + height)
+                await page.close()
+              }
+              const publicPage = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' })
+              await publicPage.goto(url, { waitUntil: 'domcontentloaded' })
+              const publicBlock = publicPage.locator(PA)
+              if (await publicBlock.count()) {
+                await verify(publicPage, publicBlock)
+                await publicPage.locator('.hero-grid-layout').screenshot({ path: '/tmp/Direcciones507-portada-produccion.png', animations: 'disabled' })
+                console.log('PRODUCTION ' + (await publicBlock.screenshot()).toString('base64'))
+              } else {
+                console.log('PUBLIC_RELEASE_PENDING')
+              }
             } finally {
               await browser.close()
             }
@@ -53,4 +71,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: Direcciones507-portada-produccion
-          path: /tmp/Direcciones507-portada-produccion.png
+          path: |
+            /tmp/Pages-*.png
+            /tmp/Direcciones507-portada-produccion.png

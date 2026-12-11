@@ -15,17 +15,7 @@ jobs:
         with:
           node-version: "24"
       - run: npm install --prefix /tmp/ad507-review playwright@1.57.0 && /tmp/ad507-review/node_modules/.bin/playwright install chromium
-      - name: Download Mastercard brand artwork
-        if: ${{ hashFiles('assets/payment-507/mastercard.svg') == '' }}
-        run: |
-          curl -fsSL --max-time 12 'https://upload.wikimedia.org/wikipedia/commons/a/a4/Mastercard_2019_logo.svg' -o /tmp/mastercard.svg
-          file /tmp/mastercard.svg
-          echo "MASTERCARD $(base64 -w0 /tmp/mastercard.svg)"
-          curl -fsSL --max-time 12 'https://www.yappy.com.pa/wp-content/uploads/2022/03/logo-yappy-200x58.png' -o /tmp/yappy.png
-          file /tmp/yappy.png
-          echo "YAPPY $(base64 -w0 /tmp/yappy.png)"
       - name: Verify payment marks and responsive placement
-        if: ${{ hashFiles('assets/payment-507/mastercard.svg') != '' }}
         run: |
           python3 -m http.server 8914 --bind 127.0.0.1 &
           trap 'kill "$!"' EXIT
@@ -43,7 +33,12 @@ jobs:
                 const logos = block.locator('.hero-payment-logo')
                 assert.equal(await logos.count(), 3)
                 await block.evaluate(async el => {
-                  await Promise.all([...el.querySelectorAll('img')].map(img => img.decode()))
+                  await Promise.all([...el.querySelectorAll('img, svg image')].map(mark => {
+                    if (mark instanceof HTMLImageElement) return mark.decode()
+                    const image = new Image()
+                    image.src = mark.getAttribute('href')
+                    return image.decode()
+                  }))
                 })
                 const positions = await logos.evaluateAll(items => items.map(el => el.getBoundingClientRect().toJSON()))
                 const cta = await page.locator('.hero-create-address-btn').boundingBox()
@@ -51,6 +46,7 @@ jobs:
                 assert(positions.every(rect => rect.top === positions[0].top))
                 assert(positions[0].right <= positions[1].left && positions[1].right <= positions[2].left)
                 await page.locator('.hero-grid-layout').screenshot({ path: '/tmp/507-home-' + width + '.png', animations: 'disabled' })
+                console.log('REVIEW_' + width + ' ' + (await block.screenshot()).toString('base64'))
                 console.log('Verified ' + width + 'x' + height)
                 await page.close()
               }
@@ -60,6 +56,7 @@ jobs:
                 await production.locator('.hero-payment-methods').evaluate(async el => {
                   await Promise.all([...el.querySelectorAll('img')].map(img => img.decode()))
                 })
+                console.log('PRODUCTION ' + (await production.locator('.hero-payment-methods').screenshot()).toString('base64'))
                 await production.locator('.hero-grid-layout').screenshot({ path: '/tmp/507-home-production.png', animations: 'disabled' })
               }
               const latam = await browser.newPage()
@@ -73,7 +70,6 @@ jobs:
           })().catch(error => { console.error(error); process.exitCode = 1 })
           JS
       - uses: actions/upload-artifact@v4
-        if: ${{ hashFiles('assets/payment-507/mastercard.svg') != '' }}
         with:
           name: panama-homepage-visual-review
           path: /tmp/507-home-*.png

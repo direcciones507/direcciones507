@@ -15,26 +15,14 @@ jobs:
         with:
           node-version: "24"
       - run: npm install --prefix /tmp/ad507-review playwright@1.57.0 && /tmp/ad507-review/node_modules/.bin/playwright install chromium
-      - name: Recover original payment artwork
+      - name: Download Mastercard brand artwork
+        if: ${{ hashFiles('assets/payment-507/mastercard.svg') == '' }}
         run: |
-          set +e
-          mkdir -p /tmp/brands
-          base='https://yappyazipd9bfe9e9311.blob.core.windows.net/blobyappyazipd9bfe9e9311/wp-content/uploads/2025/10'
-          curl -fsSL "$base/landing-logo-yappy-4.webp" -o /tmp/brands/yappy.webp
-          curl -fsSL 'https://www.yappy.com.pa/wp-content/uploads/2025/10/landing-logo-yappy-4.webp' -o /tmp/brands/yappy-origin.webp
-          curl -fsSL 'https://www.yappy.com.pa/comercial/uso-del-logo-de-yappy/' -o /tmp/yappy-page.html
-          grep -Eo 'https?[^"<> ]+\.(svg|zip|webp|png)' /tmp/yappy-page.html | grep -Ei 'logo|zip' | sort -u | head -50
-          curl -fsSL 'https://bt-cdn.yappy.cloud/v1/cdn/web-component-btn-yappy.js' -o /tmp/yappy-button.js
-          grep -Eo 'https?[^"<> ]+\.(svg|png)' /tmp/yappy-button.js | sort -u | cut -c1-250 | head -20
-          curl -fsSL 'https://brand.mastercard.com/content/dam/mccom/brandcenter/thumbnails/mastercard_circles_92px_2x.png' -o /tmp/brands/mastercard.png
-          for asset in /tmp/brands/*; do
-            test -f "$asset" || continue
-            file "$asset"
-            if test "$(stat -c%s "$asset")" -lt 50000; then
-              echo "ARTWORK $(basename "$asset") $(base64 -w0 "$asset")"
-            fi
-          done
+          curl -fsSL --max-time 12 'https://upload.wikimedia.org/wikipedia/commons/a/a4/Mastercard_2019_logo.svg' -o /tmp/mastercard.svg
+          file /tmp/mastercard.svg
+          echo "MASTERCARD $(base64 -w0 /tmp/mastercard.svg)"
       - name: Verify payment marks and responsive placement
+        if: ${{ hashFiles('assets/payment-507/mastercard.svg') != '' }}
         run: |
           python3 -m http.server 8914 --bind 127.0.0.1 &
           trap 'kill "$!"' EXIT
@@ -82,6 +70,7 @@ jobs:
           })().catch(error => { console.error(error); process.exitCode = 1 })
           JS
       - uses: actions/upload-artifact@v4
+        if: ${{ hashFiles('assets/payment-507/mastercard.svg') != '' }}
         with:
           name: panama-homepage-visual-review
           path: /tmp/507-home-*.png

@@ -772,6 +772,34 @@ dialog#plan507Details[open].plan-motion-closing{animation:plan507Dismiss .3s cub
 #mainGlobalHeroView .main-hero-desc{margin:22px 0 0!important;max-width:46ch!important;color:#f5f1e8c7!important;font-size:18px!important;line-height:1.6!important}
 #mainGlobalHeroView .hero-copy-cta-stack{animation:ad507-enter 1s cubic-bezier(.22,1,.36,1) .25s both}
 #mainGlobalHeroView .hero-create-address-btn{background:#F5F1E8!important;color:#14284B!important;border:1px solid #F5F1E8!important;border-radius:14px!important;box-shadow:none!important;padding:14px 22px!important;font-size:15px!important}
+#mainGlobalHeroView .hero-payment-methods {
+  max-width: 100%;
+  color: #F5F1E8;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+#mainGlobalHeroView .hero-payment-logos {
+  display: grid;
+  grid-template-columns: minmax(0, 84px) repeat(2, minmax(0, 59px));
+  gap: 8px;
+  margin-top: 8px;
+}
+#mainGlobalHeroView .hero-payment-logo {
+  display: grid;
+  place-items: center;
+  height: 36px;
+  padding: 5px 8px;
+  background: #fff;
+  border-radius: 8px;
+}
+#mainGlobalHeroView .hero-payment-logo :is(img, svg) {
+  display: block;
+  max-width: 100%;
+  max-height: 24px;
+  height: auto;
+  object-fit: contain;
+}
 #mainGlobalHeroView .hero-apps-line{white-space:normal!important;display:block}
 #mainGlobalHeroView .ad507-original-phone{width:min(265px,100%);padding:9px;background:linear-gradient(145deg,#101827,#020617);border:2px solid #8fb0ea55;border-radius:34px;margin:0 auto!important;transform:none!important;filter:drop-shadow(0 26px 30px #080f2270);animation:ad507-enter 1s cubic-bezier(.22,1,.36,1) .4s both}
 #mainGlobalHeroView .ad507-original-phone img{display:block;width:100%;height:auto;object-fit:contain;border-radius:24px}
@@ -1048,6 +1076,14 @@ dialog#plan507Details #plan507Close{background:#e7e0d4!important;color:#182944!i
           <span class="hero-cta-inline-gap" aria-hidden="true" style="display:block;height:14px;"></span>
           <a class="hero-create-address-btn" href="#planesDirecciones507" onclick="irInicio();requestAnimationFrame(()=>document.getElementById('planesDirecciones507')?.scrollIntoView({behavior:'smooth',block:'start'}));return false;">Crear mi Dirección <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
           </p>
+          <div class="hero-payment-methods">
+            Paga de forma segura con
+            <div class="hero-payment-logos">
+              <span class="hero-payment-logo"><img src="https://yappyazipd9bfe9e9311.blob.core.windows.net/blobyappyazipd9bfe9e9311/wp-content/uploads/2025/10/landing-logo-yappy-4.webp" alt="Yappy" width="65"></span>
+              <span class="hero-payment-logo"><svg role="img" width="39" height="13" fill="#1434cb" viewBox="0 8 24 8" xmlns="http://www.w3.org/2000/svg"><title>Visa</title><path d="M9.112 8.262L5.97 15.758H3.92L2.374 9.775c-.094-.368-.175-.503-.461-.658C1.447 8.864.677 8.627 0 8.479l.046-.217h3.3a.904.904 0 01.894.764l.817 4.338 2.018-5.102zm8.033 5.049c.008-1.979-2.736-2.088-2.717-2.972.006-.269.262-.555.822-.628a3.66 3.66 0 011.913.336l.34-1.59a5.207 5.207 0 00-1.814-.333c-1.917 0-3.266 1.02-3.278 2.479-.012 1.079.963 1.68 1.698 2.04.756.367 1.01.603 1.006.931-.005.504-.602.725-1.16.734-.975.015-1.54-.263-1.992-.473l-.351 1.642c.453.208 1.289.39 2.156.398 2.037 0 3.37-1.006 3.377-2.564m5.061 2.447H24l-1.565-7.496h-1.656a.883.883 0 00-.826.55l-2.909 6.946h2.036l.405-1.12h2.488zm-2.163-2.656l1.02-2.815.588 2.815zm-8.16-4.84l-1.603 7.496H8.34l1.605-7.496z"/></svg></span>
+              <span class="hero-payment-logo"><img src="https://brand.mastercard.com/content/dam/mccom/brandcenter/thumbnails/mastercard_circles_92px_2x.png" alt="Mastercard" width="42"></span>
+            </div>
+          </div>
           </div>
           <div class="search-bar-premium-container" style="display:none;">
             <div class="search-input-wrapper">

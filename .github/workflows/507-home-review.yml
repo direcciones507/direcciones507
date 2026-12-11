@@ -21,6 +21,9 @@ jobs:
           curl -fsSL --max-time 12 'https://upload.wikimedia.org/wikipedia/commons/a/a4/Mastercard_2019_logo.svg' -o /tmp/mastercard.svg
           file /tmp/mastercard.svg
           echo "MASTERCARD $(base64 -w0 /tmp/mastercard.svg)"
+          curl -fsSL --max-time 12 'https://www.yappy.com.pa/wp-content/uploads/2022/03/logo-yappy-200x58.png' -o /tmp/yappy.png
+          file /tmp/yappy.png
+          echo "YAPPY $(base64 -w0 /tmp/yappy.png)"
       - name: Verify payment marks and responsive placement
         if: ${{ hashFiles('assets/payment-507/mastercard.svg') != '' }}
         run: |

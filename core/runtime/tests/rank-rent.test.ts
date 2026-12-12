@@ -8,6 +8,7 @@ import sharp from 'sharp';
 import { business, draft, marketPath, models, origin, type Model, type Palette } from '../rank-rent/model';
 import { pilotDrafts, pilotPage } from '../rank-rent/pilots';
 import { landing, marketplace } from '../rank-rent/render';
+import { clientPanelSection } from '../rank-rent/panels';
 import { rankRentRepository } from '../rank-rent/repository';
 import { createRankRentRoutes } from '../rank-rent/routes';
 
@@ -232,6 +233,12 @@ test.skipIf(!external)('persists unique pages and isolates editorial, administra
   const updated = (await repo.page(seed.route, 'public'))!;
   expect(updated).toMatchObject({ route: seed.route, monthly_cents: 12345, business: { palette: 'mist' } });
   expect((await repo.clientPages(stranger))).toBeEmpty();
+  const ownPages=clientPanelSection(await repo.clientPages(owner));
+  expect(ownPages).toContain(business.name);
+  expect(ownPages).toContain('/panel/rank-rent/' + id + '/');
+  expect(ownPages).not.toContain('<!doctype html>');
+  expect(clientPanelSection(await repo.clientPages(stranger))).not.toContain(business.name);
+  expect((await handle(request('/panel/rank-rent/',owner)))?.headers.get('location')).toBe('/panel/#rank-rent');
 
   expect((await handle(request('/rank-rent/event/', undefined, { page: id, kind: 'VISIT', consent: 'false' })))?.status).toBe(204);
   expect((await repo.clientPages(owner))[0].metrics).toBeNull();

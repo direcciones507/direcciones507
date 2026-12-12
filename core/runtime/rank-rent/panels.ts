@@ -170,17 +170,17 @@ export function adminDetail(page: Page, detail: Awaited<ReturnType<ReturnType<ty
       '<li>' + escape(event.action) + ' · <time>' + escape(new Date(event.recorded_at).toISOString()) + '</time></li>').join('') +
     '</ul></details>', [[adminPath, 'Inventario']]);
 }
-export function clientPanel(pages: Awaited<ReturnType<ReturnType<typeof rankRentRepository>['clientPages']>>) {
-  return panel('Mis páginas alquiladas', pages.map(page => {
+export function clientPanelSection(pages: Awaited<ReturnType<ReturnType<typeof rankRentRepository>['clientPages']>>) {
+  return pages.map(page => {
     const metrics = page.metrics ? '<dl>' + Object.entries({
       VISIT: 'Visitas con consentimiento', WHATSAPP: 'Clics en WhatsApp', PHONE: 'Clics en teléfono',
       DIRECTIONS: 'Clics en Cómo llegar',
     }).map(([kind, label]) => '<dt>' + label + '</dt><dd>' + escape(page.metrics[kind] ?? 0) + '</dd>').join('') + '</dl>' : '';
-    return '<section class="s"><h2>' + escape(page.title) + '</h2><p>' + escape(stateLabels[page.kind]) +
+    return '<article class="address-card"><h3>' + escape(page.business?.name || page.title) + '</h3><p>' + escape(stateLabels[page.kind]) +
       ' · Vence <time>' + escape(new Date(page.expires_at).toISOString()) + '</time></p>' + metrics +
       (page.editorial_state === 'PUBLISHED' ? '<p><a href="' + escape(page.route) + '">Ver página</a></p>' : '') +
-      (page.kind === 'RENTED' ? '<p><a class="btn" href="' + clientPath + page.id + '/">Editar página</a></p>' : '') + '</section>';
-  }).join('') || '<p>No tienes asignaciones activas.</p>', [['/panel', 'Mi cuenta']]);
+      (page.kind === 'RENTED' ? '<p><a class="btn" href="' + clientPath + page.id + '/">Editar página</a></p>' : '') + '</article>';
+  }).join('') || '<p class="muted">No tienes páginas alquiladas ni reservas activas.</p>';
 }
 
 export function clientEditor(page: Page, assignment: string, saved: boolean, upload: boolean) {
@@ -218,5 +218,5 @@ export function clientEditor(page: Page, assignment: string, saved: boolean, upl
     '<fieldset><legend>Orden y visibilidad de secciones comerciales</legend><ol class="rank-section-order">' + sections + '</ol></fieldset>' +
     button('Guardar cambios') + '</form><aside class="rank-editor-preview"><h2>Vista previa</h2>' +
     '<p data-preview-status role="status"></p><iframe title="Vista previa de la página" sandbox="allow-same-origin"></iframe></aside></div>',
-    [[clientPath, 'Mis páginas alquiladas'], ['/panel', 'Mi Panel']]);
+    [['/panel/#rank-rent', 'Mis páginas alquiladas'], ['/panel', 'Mi Panel']]);
 }

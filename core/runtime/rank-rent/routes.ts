@@ -4,7 +4,7 @@ import { generationInput, generationRepository } from './generation';
 import type { Sql } from 'postgres';
 import { business, commercialSections, marketPath, model, object, origin, palette, publicPagePattern, RankRentError, uuid } from './model';
 import { pilotDrafts, pilotPage } from './pilots';
-import { adminDetail, adminList, adminPath, adminViews, clientEditor, clientPanel, clientPath, generatorForm, generationProgress, type AdminView } from './panels';
+import { adminDetail, adminList, adminPath, adminViews, clientEditor, clientPath, generatorForm, generationProgress, type AdminView } from './panels';
 import { rankRentRepository } from './repository';
 import { amount, assets, escape, html, landing, marketplace, navigation, shell } from './render';
 
@@ -213,7 +213,7 @@ export function createRankRentRoutes(sql: Sql, auth: Auth, env: Env, mediaFetch:
       if (client) {
         const user = await auth.currentUser(req);
         if (!user) return redirect('/panel');
-        if (get && path === clientPath) return html(clientPanel(await repo.clientPages(user.id)));
+        if (get && path === clientPath) return redirect('/panel/#rank-rent');
         const match = /^([a-f0-9-]{36})\/(vista-previa\/|subir-imagen\/)?$/i.exec(path.slice(clientPath.length));
         if (!match) return errorPage('Página no encontrada.', 404);
         const id = uuid(match[1]);
@@ -241,7 +241,7 @@ export function createRankRentRoutes(sql: Sql, auth: Auth, env: Env, mediaFetch:
         }) : business({ ...page.business, ...jsonField(form, 'media'), ...data });
         if (match[2]) return html(landing({ ...page, business: details }, { preview: true, embedded: true }));
         await repo.editBusiness(id, user.id, details, page.assignment);
-        return redirect(form.has('order') ? clientPath + id + '/?guardado=1' : clientPath);
+        return redirect(form.has('order') ? clientPath + id + '/?guardado=1' : '/panel/#rank-rent');
       }
       if (eventPath) {
         const form = await formData(req);

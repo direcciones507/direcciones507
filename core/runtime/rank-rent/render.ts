@@ -1,9 +1,11 @@
+import adminScript from './admin-client.js' with { type: 'text' };
 import style from './nature.css' with { type: 'text' };
 import script from './nature-client.js' with { type: 'text' };
 import { countryConfiguration, INITIAL_COUNTRIES } from '../country-configuration';
 import { marketPath, models, origin, palettes, type Page, type Palette, type Photo, type Section } from './model';
 
 export const assets = {
+  '/rank-rent/admin.js': { body: adminScript, type: 'text/javascript' },
   '/rank-rent/nature.css': { body: style, type: 'text/css' },
   '/rank-rent/nature.js': { body: script, type: 'text/javascript' },
 } as const;
@@ -14,7 +16,7 @@ export function escape(value: unknown) {
   })[c]!);
 }
 export function shell(title: string, body: string, options: {
-  palette?: Palette; description?: string; canonical?: string; image?: string; schema?: object; analytics?: boolean;
+  palette?: Palette; description?: string; canonical?: string; image?: string; schema?: object; analytics?: boolean; admin?: boolean;
 } = {}) {
   const { description, canonical, image, schema } = options;
   return '<!doctype html><html lang="es" data-palette="' + (options.palette ?? 'forest') + '"><head>' +
@@ -27,7 +29,7 @@ export function shell(title: string, body: string, options: {
         .map(([key, value]) => '<meta property="og:' + key + '" content="' + escape(value) + '">').join('') : '') +
     (schema && canonical ? '<script type="application/ld+json">' + JSON.stringify(schema).replaceAll('<', '\\u003c') + '</script>' : '') +
     '<link rel="stylesheet" href="/rank-rent/nature.css">' +
-    (options.analytics ? '<script defer src="/assets/legal-consent.js"></script>' : '') + '<script defer src="/rank-rent/nature.js"></script></head><body>' +
+    (options.analytics ? '<script defer src="/assets/legal-consent.js"></script>' : '') + '<script defer src="/rank-rent/nature.js"></script>' + (options.admin ? '<script defer src="/rank-rent/admin.js"></script>' : '') + '</head><body>' +
     '<a class="skip" href="#principal">Saltar al contenido</a>' + body + '</body></html>';
 }
 export function html(body: string, isPublic = false, status = 200) {

@@ -1,7 +1,8 @@
+import { generationInput, generationRepository } from './generation';
 import type { Sql } from 'postgres';
-import { draft, marketPath, object, origin, palette, publicPagePattern, RankRentError, uuid } from './model';
+import { marketPath, object, origin, palette, publicPagePattern, RankRentError, uuid } from './model';
 import { pilotDrafts, pilotPage } from './pilots';
-import { adminDetail, adminList, adminPath, clientPanel, clientPath } from './panels';
+import { adminDetail, adminList, adminPath, adminViews, clientPanel, clientPath, generatorForm, generationProgress, type AdminView } from './panels';
 import { rankRentRepository } from './repository';
 import { amount, assets, escape, html, landing, marketplace, navigation, shell } from './render';
 
@@ -18,7 +19,13 @@ function redirect(path: string) {
   return new Response(null, { status: 303, headers: { ...privateHeaders, location: path } });
 }
 function sameOrigin(req: Request) {
-  if (req.headers.get('origin') !== origin) throw new RankRentError('Origen no autorizado.', 403);
+  const supplied = req.headers.get('origin');
+  if (supplied === origin) return;
+  // With no-referrer, browsers can send a null Origin on a form navigation.
+  // Fetch Metadata still distinguishes same-origin forms from other origins.
+  if (supplied === 'null' && req.headers.get('sec-fetch-site') === 'same-origin' &&
+      req.headers.get('sec-fetch-mode') === 'navigate') return;
+  throw new RankRentError('Origen no autorizado.', 403);
 }
 async function formData(req: Request) {
   if (!req.headers.get('content-type')?.startsWith('application/x-www-form-urlencoded')) {
@@ -45,9 +52,18 @@ function jsonField(form: URLSearchParams, name: string) {
   try { return object(JSON.parse(value)); }
   catch { throw new RankRentError('JSON inválido en ' + name + '.'); }
 }
-function draftForm(form: URLSearchParams) {
+function editorRows(form: URLSearchParams, key: string) {
+  const titles = form.getAll(key + '_title'), bodies = form.getAll(key + '_body');
+  if (titles.length !== bodies.length) throw new RankRentError('Formulario editorial incompleto.');
+  return titles.map((title, i) => ({ title, body: bodies[i] })).filter(row => row.title.trim() || row.body.trim());
+}
+function draftForm(form: URLSearchParams, page: NonNullable<Awaited<ReturnType<ReturnType<typeof rankRentRepository>['page']>>>) {
   const data = Object.fromEntries(form);
-  return { ...data, content: { ...jsonField(form, 'content'), district: data.district, keyword: data.keyword, palette: data.palette } };
+  return { ...page, title: data.title, description: data.description, content: {
+    ...page.content, model: data.model, keyword: data.keyword, palette: data.palette, intro: data.intro,
+    sections: editorRows(form, 'sections'), faq: editorRows(form, 'faq'), services: editorRows(form, 'services'),
+    photos: editorRows(form, 'photos').map(row => ({ alt: row.title, url: row.body })),
+  } };
 }
 function pageNumber(search: URLSearchParams) {
   const raw = search.get('page') ?? '';
@@ -59,6 +75,7 @@ function errorPage(message: string, status: number) {
 }
 export function createRankRentRoutes(sql: Sql, auth: Auth, env: Env) {
   const repo = rankRentRepository(sql);
+  const generations = generationRepository(sql);
   const published = rankRentPublicEnabled(env);
   return async function rankRent(req: Request): Promise<Response | null> {
     if (env.AD507_RANK_RENT_ENABLED !== 'true') return null;
@@ -93,12 +110,34 @@ export function createRankRentRoutes(sql: Sql, auth: Auth, env: Env) {
           const id = await repo.create(value, user.id);
           return redirect(adminPath + id + '/');
         }
-        if (path === adminPath) {
+        if (path === adminPath && get) {
+          const selected = url.searchParams.get('vista') ?? 'generar';
+          const view: AdminView = Object.hasOwn(adminViews, selected) ? selected as AdminView : 'generar';
+          if (view === 'generar') return html(generatorForm(await generations.suggestions(), await generations.list()));
           const number = pageNumber(url.searchParams);
-          if (get) return html(adminList(await repo.adminPages(number), await repo.dashboard(), number));
+          const pages = ['inventario','publicaciones','marketplace','alquileres'].includes(view) ? await repo.adminPages(number, view) : [];
+          const counts = ['inventario','estadisticas'].includes(view) ? await repo.dashboard() : {};
+          return html(adminList(pages, counts, number, view, published));
+        }
+        if (path === adminPath + 'generar/' && post) {
+          const id = await generations.create(generationInput(await formData(req)), user.id);
+          return redirect(adminPath + 'generaciones/' + id + '/');
+        }
+        const batchMatch = /^generaciones\/([a-f0-9-]{36})\/$/i.exec(path.slice(adminPath.length));
+        if (batchMatch) {
+          const id = uuid(batchMatch[1]);
+          if (get) return html(generationProgress(await generations.batch(id)));
           const form = await formData(req);
-          const id = await repo.create(draft(draftForm(form)), user.id);
-          return redirect(adminPath + id + '/');
+          const action = form.get('action');
+          const position = Number(form.get('position'));
+          if (action !== 'next' && !(action === 'retry' && Number.isInteger(position) && position >= 1 && position <= 24)) {
+            throw new RankRentError('Acción de generación inválida.');
+          }
+          await generations.process(id, user.id, action === 'retry' ? position : null);
+          if (req.headers.get('accept') === 'application/json') {
+            return Response.json(await generations.batch(id), { headers: privateHeaders });
+          }
+          return redirect(path);
         }
         const match = /^([a-f0-9-]{36})\/(vista-previa\/)?$/i.exec(path.slice(adminPath.length));
         if (!match) return errorPage('Página no encontrada.', 404);
@@ -115,8 +154,9 @@ export function createRankRentRoutes(sql: Sql, auth: Auth, env: Env) {
           hours: form.get('hours') ? Number(form.get('hours')) : undefined,
           monthly_cents: form.get('monthly_cents') ? Number(form.get('monthly_cents')) : null,
           currency: form.get('currency') ?? undefined,
-          page: action === 'edit' ? draftForm(form) : undefined,
-          business: action === 'rent' ? jsonField(form, 'business') : undefined,
+          page: action === 'edit' ? draftForm(form, page) : undefined,
+          business: action === 'rent' ? Object.fromEntries(
+            ['name','phone','whatsapp','location','hours','website','map'].map(key => [key, form.get('business_' + key)])) : undefined,
         }, published);
         return redirect(adminPath + id + '/');
       }

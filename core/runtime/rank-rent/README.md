@@ -4,20 +4,30 @@ Módulo optativo del Core que utiliza Bun, TypeScript, PostgreSQL y la sesión g
 
 ## Entorno local
 
-1. Usa PostgreSQL 18.1 desechable. Carga el esquema base del Core y aplica `db/migrations/0028_rank_rent.sql` con `psql -v ON_ERROR_STOP=1`. El módulo no ejecuta DDL durante el arranque.
+1. Usa PostgreSQL 18.1 desechable. Carga el esquema base del Core y aplica en orden `db/migrations/0028_rank_rent.sql` y `db/migrations/0029_rank_rent_generation.sql` con `psql -v ON_ERROR_STOP=1`. El módulo no ejecuta DDL durante el arranque.
 2. En `core/runtime`, instala con `bun install --frozen-lockfile`. Arranca con `bun run start` y la conexión a tu base local.
 3. `AD507_RANK_RENT_ENABLED=true` habilita los recursos estáticos y los paneles en el host canónico `direcciones.lat`. La sesión real del Core requiere su configuración normal de autenticación. Un usuario activo con rol ADMIN accede a `/admin/rank-rent/`. Un cliente autenticado accede a sus asignaciones en `/panel/rank-rent/`.
 4. Mantén `AD507_RANK_RENT_PUBLIC_ENABLED` desactivado para el piloto. Esta segunda bandera habilita el catálogo, las landings elegibles, el sitemap y la acción de publicación. Nunca se publican los borradores de ejemplo al arrancar.
 5. `AD507_RANK_RENT_ANALYTICS_ENABLED=true` habilita la medición propia opcional. La landing usa la elección de privacidad existente y agrega eventos sin almacenar IP, identidad ni identificadores de dispositivo. Los contadores de clientes pertenecen a la asignación en curso y se reinician al renovar. Un clic es una interacción, no una conversión verificada.
 
+## Generación desde ADMIN
+
+Abre **Rank & Rent → Generar páginas** desde el ADMIN existente. Escribe cualquier categoría, elige un país y añade entre una y 24 localidades. Puedes seleccionar sugerencias o introducir el territorio completo. Los territorios y categorías usados se incorporan a las sugerencias. Cada fila tiene su propia provincia, distrito y localidad.
+
+El generador propone una consulta principal, título, descripción, secciones, preguntas y una paleta. Usa criterios editoriales por categoría, el material existente del piloto cuando coincide y la configuración territorial del Core. El resultado inicial es siempre un borrador. Las fotos requieren una URL y texto alternativo aprobados por el editor. Puedes editar el borrador desde formularios visuales.
+
+En **Guardar investigación editorial** puedes registrar una fuente HTTPS y sus hallazgos comprobados. Se conservan internamente y se recuperan al repetir la categoría y territorio. La generación local no consulta proveedores externos ni gasta créditos. Las fuentes aportadas requieren lectura y validación editorial antes de incorporar hechos al texto público. El generador no produce listados de negocios, métricas de búsqueda ni disponibilidad.
+
+Cada lote conserva su progreso. Una solicitud procesa una localidad en una transacción, y los índices del inventario bloquean duplicados incluso ante solicitudes concurrentes. Puedes volver a abrir un lote para continuar pendientes o reintentar una fila fallida. Las filas guardadas y las duplicadas conservan su resultado.
+
 ## Flujo editorial y comercial
 
-- En el panel administrativo se pueden previsualizar y guardar como borrador **Cabañas en Panamá** y **Cabañas en Boquete**. Sus rutas previstas son `/panama/cabanas/` y `/panama/cabanas/boquete/`. El título, el contenido y las preguntas de Boquete reutilizan el trabajo editorial previo. El hero ilustrado proviene del diseño adjunto y se sustituye por la primera fotografía autorizada al cargarla.
+- **Cabañas en Panamá** y **Cabañas en Boquete** conservan sus borradores de referencia. Sus rutas previstas son `/panama/cabanas/` y `/panama/cabanas/boquete/`. El título, el contenido y las preguntas de Boquete reutilizan el trabajo editorial previo. El hero ilustrado proviene del diseño adjunto y se sustituye por la primera fotografía autorizada al cargarla.
 - Los borradores se revisan y aprueban antes de publicar. Regresar una página publicada a borrador retira la landing y el sitemap sin destruir su ruta. Un cambio de cliente conserva la URL y el contenido editorial. Solo las páginas publicadas están en el sitemap y solo las publicadas y disponibles se muestran en el marketplace.
 - Un índice único impide dos asignaciones abiertas para la misma página. Las transacciones serializan solicitudes, reservas, alquileres, liberaciones y cambios de estado por página. Las reservas y alquileres vencidos dejan de exponer los datos comerciales inmediatamente. Un administrador debe liberar la asignación vencida para volver a ofrecer la página.
 - El precio se configura en centavos. Una página sin precio indica que está pendiente de aprobación. El contrato de alquiler conserva su importe al renovar. El módulo almacena estado de pago y términos sin realizar cobros, iniciar pagos ni enviar mensajes comerciales.
 - La plantilla Nature Cinematic usa las cuatro paletas de la referencia. La biblioteca identifica los cuatro modelos siguientes como pendientes. Las imágenes se cargan por URL HTTPS con texto alternativo. Usa referencias autorizadas y ya publicadas en R2, si están disponibles. La carga directa y la moderación de esas imágenes quedan pendientes.
-- Los paneles iniciales combinan formularios con campos JSON para contenido estructurado. El catálogo usa la configuración de países del Core. La selección provincial por catálogo validado y las fuentes verificadas de Radar y AS SEARCH quedan pendientes. No hay importación de negocios automática.
+- ADMIN usa formularios visuales y la lista provincial de Panamá ya verificada en el repositorio. Las sugerencias de distrito y localidad iniciales cubren el piloto. Para otras localidades o países del Core, el editor introduce el territorio. La integración de fuentes verificadas de Radar y AS SEARCH queda pendiente.
 - Se generan canonical, Open Graph, datos estructurados WebPage y sitemap optativo. No se muestran métricas SEO externas ficticias. Search Console, GA4, conversiones verificadas, Natalie, AS CRM y conciliación de Yappy/Pagadito requieren integraciones posteriores. La comprobación local de rutas no sustituye revisar las reglas DNS, Railway y Cloudflare antes de activar la publicación regional.
 
 ## Validación
@@ -31,3 +41,13 @@ bun build server.ts --target bun --external postgres --outfile /tmp/ad507-rank-r
 ```
 
 Configura `AD507_TEST_DATABASE_URL` con la conexión a PostgreSQL **local y desechable** para ejecutar las pruebas de integración. Estas crean y eliminan una base dedicada. Desde la raíz, ejecuta `python3 scripts/validate-migrations.py`. Usa el mismo PostgreSQL local para la regresión `bun test tests`. Antes de publicar se necesita aprobación editorial, revisión de medios y tarifas, y validación visual y de rutas en un entorno autorizado.
+
+### Prueba de navegador
+
+Con `AD507_TEST_DATABASE_URL` apuntando a PostgreSQL local desechable, ejecuta desde `core/runtime`:
+
+```sh
+bun tests/rank-rent-admin-browser.ts
+```
+
+Opcionalmente establece `CHROMIUM_PATH` para usar Chromium del sistema y `AD507_RANK_RENT_SCREENSHOTS` para guardar capturas. La prueba abre el ADMIN real con una sesión de prueba del Core, genera los casos requeridos y el lote de seis restaurantes, valida el rechazo de duplicados, reintenta un fallo aislado y comprueba el inventario. El entorno de prueba se elimina al finalizar.

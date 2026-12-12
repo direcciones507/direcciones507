@@ -2,7 +2,7 @@ import {readFileSync,readdirSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 
 type LedgerRow={version:string;checksum_sha256:string};
-const optionalMigrations=new Set(['0028_rank_rent.sql']);
+const optionalMigrations=new Set(['0028_rank_rent.sql','0029_rank_rent_generation.sql']);
 const sha=(s:string)=>createHash('sha256').update(s).digest('hex');
 
 /** Offline review only. Does not connect, execute SQL, assign ledger versions or enable gates. */

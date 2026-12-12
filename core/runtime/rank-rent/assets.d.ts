@@ -10,3 +10,7 @@ declare module '*nature-client.js' {
   const script: string;
   export default script;
 }
+declare module '*admin-client.js' {
+  const script: string;
+  export default script;
+}

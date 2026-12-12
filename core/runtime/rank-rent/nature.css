@@ -128,3 +128,11 @@ fieldset{min-width:0}
 .ly-0{--p:-20px}.ly-1{--p:-60px}.ly-2{--p:-110px}.ly-3{--p:-170px}
 @media(max-width:760px){nav.top ul{display:flex;position:static;width:100%;padding:0;flex-direction:row;flex-wrap:wrap;background:none}nav.top:has(#burger:not([hidden])) ul:not(.open){display:none}}
 @media(min-width:761px){#burger{display:none}}
+.rank-tabs{gap:.5rem;margin-block:1.5rem 2rem}
+.rank-tabs a{padding:.35rem .65rem;border:1px solid var(--ln);border-radius:.5rem}
+.rank-form-grid,.rank-territory,.rank-editor-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr));gap:.75rem;align-items:end}
+.rank-territory{margin-block:0 .8rem;border:1px solid var(--ln);border-radius:.5rem;padding:.8rem}
+.rank-editor-row{margin-block:.8rem}
+.rank-editor-row textarea{min-height:4rem}
+.rank-form-grid label,.rank-territory label,.rank-editor-row label{min-width:0}
+.rank-form-grid input,.rank-form-grid select,.rank-territory input,.rank-editor-row input{width:100%;min-width:0}

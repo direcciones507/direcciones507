@@ -36,18 +36,20 @@ function duration(value: unknown, maximum: number) {
   return Number(value);
 }
 
+export async function insertRankRentDraft(tx: Sql, value: Draft, actor: string) {
+  const [page] = await tx`INSERT INTO ad507.rank_rent_pages
+    (route, country, province, locality, category, territory_key, title, description, content)
+    VALUES (${value.route}, ${value.country}, ${value.province}, ${value.locality}, ${value.category},
+      ${value.territoryKey}, ${value.title}, ${value.description}, ${tx.json(value.content)})
+    RETURNING id`;
+  await audit(tx, page.id, actor, 'CREATE');
+  return String(page.id);
+}
+
 export function rankRentRepository(sql: Sql) {
   return {
-    async create(value: Draft, actor: string) {
-      return sql.begin(async tx => {
-        const [page] = await tx`INSERT INTO ad507.rank_rent_pages
-          (route, country, province, locality, category, territory_key, title, description, content)
-          VALUES (${value.route}, ${value.country}, ${value.province}, ${value.locality}, ${value.category},
-            ${value.territoryKey}, ${value.title}, ${value.description}, ${tx.json(value.content)})
-          RETURNING id`;
-        await audit(tx, page.id, actor, 'CREATE');
-        return String(page.id);
-      });
+    create(value: Draft, actor: string) {
+      return sql.begin(tx => insertRankRentDraft(tx, value, actor));
     },
     async page(key: string, mode: 'private' | 'public') {
       const [page] = await sql.unsafe<Page[]>(`
@@ -96,9 +98,12 @@ export function rankRentRepository(sql: Sql) {
         FROM ad507.rank_rent_pages p ${join}`);
       return counts;
     },
-    async adminPages(pageNumber: number) {
+    async adminPages(pageNumber: number, view = 'inventario') {
+      const filter = view === 'publicaciones' ? "WHERE p.editorial_state IN ('REVIEW','APPROVED','PUBLISHED')" :
+        view === 'alquileres' ? 'WHERE a.id IS NOT NULL' :
+        view === 'marketplace' ? "WHERE p.editorial_state = 'PUBLISHED' AND a.id IS NULL" : '';
       return sql.unsafe<Page[]>(`SELECT ${projection} FROM ad507.rank_rent_pages p ${join}
-        ORDER BY p.updated_at DESC, p.id LIMIT 51 OFFSET $1`, [(pageNumber - 1) * 50]);
+        ${filter} ORDER BY p.updated_at DESC, p.id LIMIT 51 OFFSET $1`, [(pageNumber - 1) * 50]);
     },
     async apply(id: string, actor: string, input: unknown, publicationAllowed: boolean) {
       const data = object(input);

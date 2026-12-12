@@ -103,8 +103,8 @@ test('derives SEO from active visible business fields and restores editorial met
   const active = { ...page, commercial_state: 'RENTED' as const, business: details };
   const canonical = 'rel="canonical" href="' + origin + page.route + '"';
   const html = landing(active);
-  expect(html).toContain('<title>Negocio &amp; Jardín | ' + page.title + '</title>');
-  expect(html).toContain('property="og:title" content="Negocio &amp; Jardín | ' + page.title + '"');
+  expect(html).toContain('<title>Negocio &amp; Jardín | Cabañas en Boquete, Panamá</title>');
+  expect(html).toContain('property="og:title" content="Negocio &amp; Jardín | Cabañas en Boquete, Panamá"');
   expect(html).toContain('Ubicación: Boquete centro. Contacto: +50760000000. Horario: Lunes a viernes 09:00 a 17:00. Servicios: Alojamiento.');
   expect(html).toContain(canonical);
   expect(html).toContain('"mainEntity":{"@type":"LocalBusiness","name":"Negocio & Jardín"');
@@ -222,7 +222,7 @@ test.skipIf(!external)('persists unique pages and isolates editorial, administra
   const business = { name: 'Registro de prueba aislado', whatsapp: '+507 1234-5678', hours: '09:00–17:00' };
   await apply(id, 'rent', { client_id: owner, business });
   const rented = await (await handle(request(seed.route)))!.text();
-  expect(rented).toContain('<title>' + business.name + ' | ' + seed.title + '</title>');
+  expect(rented).toContain('<title>' + business.name + ' | Cabañas en Boquete, Panamá</title>');
   expect(rented).toContain(business.name);
   expect(rented).toContain('https://wa.me/50712345678');
   expect(rented).not.toContain('Alquila esta página');
@@ -295,7 +295,7 @@ test.skipIf(!external)('persists unique pages and isolates editorial, administra
   expect(saved.business?.order.slice(0, 2)).toEqual(['products', 'faq']);
   expect((await mediaHandler(request(imagePath)))?.status).toBe(200);
   const personalized = await (await handle(request(seed.route)))!.text();
-  expect(personalized).toContain('<title>Nombre comercial actualizado | ' + seed.title + '</title>');
+  expect(personalized).toContain('<title>Nombre comercial actualizado | Cabañas en Boquete, Panamá</title>');
   expect(personalized).toContain('rel="canonical" href="' + origin + seed.route + '"');
   expect(personalized).toContain('Producto de prueba');
   expect(personalized).toContain('¿Atienden con cita?');

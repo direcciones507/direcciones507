@@ -1,3 +1,4 @@
+import { businessSeoFacts, businessSeoFingerprint } from './seo';
 import { provinces, territories, territorySource, type GenerationBatch, type generationRepository } from './generation';
 import { countryConfiguration, INITIAL_COUNTRIES } from '../country-configuration';
 import { business, commercialSections, editorialTransitions, models, marketPath, type CommercialSection, type Model, type Page } from './model';
@@ -20,7 +21,7 @@ function input(name: string, label: string, value: unknown = '', extra = '') {
   return '<label>' + escape(label) + '<input name="' + name + '" value="' + escape(value) + '" ' + extra + '></label>';
 }
 function modelsSelect(selected: Model = 'nature-cinematic') {
-  return '<label>Modelo visual <select name="model" data-model-select>' + Object.entries(models).map(([id, model]) =>
+  return '<label>Modelo visual <select name="model" data-model-select>' + Object.entries(models).filter(([id, model]) => model.ready || id === selected).map(([id, model]) =>
     '<option value="' + id + '" data-palettes="' + escape(JSON.stringify(model.palettes)) + '"' +
     (id === selected ? ' selected' : '') + '>' + escape(model.name) + '</option>').join('') + '</select></label>';
 }
@@ -121,10 +122,7 @@ export function adminList(pages: Page[], counts: Record<string, unknown>, curren
     marketplace: '<p>Publicadas y disponibles.</p>' + (published ? '<p><a href="' + marketPath + '">Abrir marketplace público</a></p>' : '<p>Marketplace público desactivado.</p>') + catalog,
     alquileres: catalog,
     estadisticas: metrics + '<p>Visitas con consentimiento e interacciones registradas por el Core. Search Console y GA4 aún no están conectados.</p>',
-    plantillas: '<div class="cards">' + Object.entries(models).map(([id, model]) =>
-      '<article class="card" data-model="' + id + '"><h2>' + escape(model.name) + '</h2><ul>' +
-      Object.values(model.palettes).map(label => '<li>' + escape(label) + '</li>').join('') +
-      '</ul><a class="btn" href="' + adminPath + 'piloto/boquete/?modelo=' + id + '">Ver modelo</a></article>').join('') + '</div>',
+    plantillas: templateCards(),
     configuracion: '<dl><dt>Publicación pública</dt><dd>' + (published ? 'Habilitada' : 'Desactivada') +
       '</dd><dt>Generación</dt><dd>Editorial local, sin consumo de créditos de IA.</dd></dl><p><a href="' +
       escape(territorySource) + '" rel="noreferrer">Referencia provincial de Panamá</a></p>',
@@ -139,6 +137,16 @@ export function adminDetail(page: Page, detail: Awaited<ReturnType<ReturnType<ty
     from === page.editorial_state && (action !== 'publish' || canPublish)).map(([action]) => button(actions[action as keyof typeof actions], action)).join('');
   const eligible = page.editorial_state === 'PUBLISHED' && canPublish;
   const commercial = detail.assignment;
+  const facts = page.business && businessSeoFacts(page.category, business(page.business));
+  const review = page.business && facts?.location && businessSeoFingerprint(page.category, business(page.business));
+  const seoReview = review && facts ? '<details><summary>Verificar datos estructurados del negocio</summary>' +
+    '<p>Confirma con una fuente autorizada la categoría, la dirección postal completa y su correspondencia con el territorio de la página, y los datos públicos de contacto.</p><dl>' +
+    ([['Categoría', facts.category], ['Negocio', facts.name], ['Dirección postal', facts.location], ['Teléfono', facts.phone],
+      ['Horario', facts.hours], ['Sitio web', facts.website]]).filter(([, value]) => value)
+      .map(([label, value]) => '<dt>' + escape(label) + '</dt><dd>' + escape(value) + '</dd>').join('') +
+    '</dl>' + (page.business?.seoReview === review ? '<p>Datos verificados.</p>' :
+      '<form method="post">' + revision + '<input type="hidden" name="seoReview" value="' + review + '">' +
+      button('Verificar datos estructurados', 'verify-business-seo') + '</form>') + '</details>' : '';
   return panel(page.title, '<p>' + escape(page.route) + '</p><p>' + escape(stateLabels[page.editorial_state]) + ' · ' +
     escape(stateLabels[page.commercial_state]) + '</p><div class="actions"><a class="btn ghost" href="' + adminPath + page.id +
     '/vista-previa/">Vista previa</a><form method="post" class="actions">' + revision + stateButtons +
@@ -163,7 +171,7 @@ export function adminDetail(page: Page, detail: Awaited<ReturnType<ReturnType<ty
       (['AVAILABLE','RESERVED'].includes(page.commercial_state) ? button('Asignar alquiler', 'rent') : '') +
       (page.commercial_state === 'RENTED' ? button('Renovar', 'renew') : '') + '</div>' : '') +
     (page.commercial_state !== 'AVAILABLE' ? button('Liberar asignación', 'release') : '') + '</form></details>' +
-    '<details><summary>Solicitudes pendientes (' + detail.requests.length + ')</summary>' + detail.requests.map(request =>
+    seoReview + '<details><summary>Solicitudes pendientes (' + detail.requests.length + ')</summary>' + detail.requests.map(request =>
       '<form method="post" class="actions">' + revision + '<input type="hidden" name="client_id" value="' + escape(request.client_id) +
       '"><span>' + escape(request.email) + ' · ' + (request.intent === 'REQUEST_INFORMATION' ? 'Información' : 'Alquiler') + ' · ' + escape(request.client_id) + '</span>' + button('Cerrar solicitud', 'resolve-request') + '</form>').join('') +
     '</details><details><summary>Historial de cambios</summary><ul>' + detail.history.map(event =>
@@ -176,16 +184,27 @@ export function clientPanelSection(pages: Awaited<ReturnType<ReturnType<typeof r
       VISIT: 'Visitas con consentimiento', WHATSAPP: 'Clics en WhatsApp', PHONE: 'Clics en teléfono',
       DIRECTIONS: 'Clics en Cómo llegar',
     }).map(([kind, label]) => '<dt>' + label + '</dt><dd>' + escape(page.metrics[kind] ?? 0) + '</dd>').join('') + '</dl>' : '';
-    return '<article class="address-card"><h3>' + escape(page.business?.name || page.title) + '</h3><p>' + escape(stateLabels[page.kind]) +
+    return '<article class="address-card"><h3>' + escape(page.business?.name || page.title) + '</h3>' +
+      (page.business?.name && page.business.name !== page.title ? '<p>' + escape(page.title) + '</p>' : '') +
+      '<p>' + escape(stateLabels[page.kind]) +
       ' · Vence <time>' + escape(new Date(page.expires_at).toISOString()) + '</time></p>' + metrics +
       (page.editorial_state === 'PUBLISHED' ? '<p><a href="' + escape(page.route) + '">Ver página</a></p>' : '') +
       (page.kind === 'RENTED' ? '<p><a class="btn" href="' + clientPath + page.id + '/">Editar página</a></p>' : '') + '</article>';
   }).join('') || '<p class="muted">No tienes páginas alquiladas ni reservas activas.</p>';
 }
 
-export function clientEditor(page: Page, assignment: string, saved: boolean, upload: boolean) {
+function templateCards(select = false) {
+  return '<div class="cards rank-template-cards">' + Object.entries(models).filter(([, item]) => item.ready).map(([id, item]) =>
+    '<article class="card"><div role="img" aria-label="Miniatura de ' + escape(item.name) + '" class="rank-thumb rank-thumb-' + item.thumbnail +
+    '"><i></i><i></i><i></i></div><h3>' + escape(item.name) + '</h3><p>' + escape(item.description) + '</p><small>' +
+    escape(item.effects.join(' · ')) + '</small>' + (select ?
+      '<button type="button" class="btn ghost" data-pick-template="' + id + '">Seleccionar ' + escape(item.name) + '</button>' :
+      '<a class="btn" href="' + adminPath + 'piloto/boquete/?modelo=' + id + '">Ver modelo</a>') + '</article>').join('') + '</div>';
+}
+export function clientEditor(page: Page, assignment: string, saved: boolean, upload: boolean, designStatus = '') {
   const value = business(page.business);
-  const currentModel = value.model ?? page.content.model;
+  const design = page.business?.designDraft;
+  const currentModel = design?.model ?? value.model ?? page.content.model;
   const path = clientPath + page.id + '/';
   const sections = value.order.map(key => {
     const label = commercialSections[key as CommercialSection];
@@ -197,9 +216,15 @@ export function clientEditor(page: Page, assignment: string, saved: boolean, upl
   }).join('');
   return panel('Editar página alquilada', '<p>' + escape(page.title) + ' · <a href="' + escape(page.route) + '">Ver página</a></p>' +
     (saved ? '<p role="status">Cambios guardados.</p>' : '') +
+    (designStatus ? '<p role="status">' + escape(designStatus) + '</p>' : '') +
     '<div class="rank-editor"><form method="post" action="' + path + '" class="form" data-tenant-editor data-preview-url="' + path +
     'vista-previa/"' + (upload ? ' data-upload-url="' + path + 'subir-imagen/"' : '') + '><input type="hidden" name="assignment" value="' + assignment + '">' +
-    '<div class="rank-form-grid">' + modelsSelect(currentModel) + paletteSelect(value.palette ?? page.content.palette, 'palette', currentModel) + '</div>' +
+    '<div class="rank-form-grid">' + modelsSelect(currentModel) + paletteSelect(design?.palette ?? value.palette ?? page.content.palette, 'palette', currentModel) + '</div>' +
+    '<details><summary>Explorar catálogo AS Design</summary>' + templateCards(true) + '</details>' +
+    '<fieldset><legend>Diseño de la página</legend><div class="actions">' +
+    '<button type="submit" class="btn" name="action" value="draft-design" formnovalidate>Guardar diseño como borrador</button>' + '<button type="submit" class="btn" name="action" value="publish-design" formnovalidate>Publicar diseño</button>' +
+    '<button type="submit" class="btn ghost" name="action" value="restore-design" formnovalidate>Recuperar diseño publicado</button>' +
+    (page.business?.designPrevious ? '<button type="submit" class="btn ghost" name="action" value="rollback-design" formnovalidate>Restaurar publicación anterior</button>' : '') + '</div></fieldset>' +
     '<fieldset><legend>Presentación y contacto</legend><div class="rank-form-grid">' +
     input('name', 'Nombre comercial', value.name, 'required maxlength="150"') +
     input('phone', 'Teléfono', value.phone, 'type="tel"') + input('whatsapp', 'WhatsApp', value.whatsapp, 'type="tel"') +
@@ -217,6 +242,8 @@ export function clientEditor(page: Page, assignment: string, saved: boolean, upl
     fieldGroup('faq', 'Preguntas frecuentes', value.faq) +
     '<fieldset><legend>Orden y visibilidad de secciones comerciales</legend><ol class="rank-section-order">' + sections + '</ol></fieldset>' +
     button('Guardar cambios') + '</form><aside class="rank-editor-preview"><h2>Vista previa</h2>' +
-    '<p data-preview-status role="status"></p><iframe title="Vista previa de la página" sandbox="allow-same-origin"></iframe></aside></div>',
+    '<div class="actions" aria-label="Tamaño de vista previa"><button type="button" data-preview-width="desktop">Escritorio</button>' +
+    '<button type="button" data-preview-width="tablet">Tablet</button><button type="button" data-preview-width="mobile">Móvil</button></div>' +
+    '<p data-preview-status role="status"></p><div class="rank-preview-viewport"><iframe title="Vista previa de la página" sandbox="allow-same-origin"></iframe></div></aside></div>',
     [['/panel/#rank-rent', 'Mis páginas alquiladas'], ['/panel', 'Mi Panel']]);
 }

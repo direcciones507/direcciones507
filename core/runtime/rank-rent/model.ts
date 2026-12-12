@@ -4,22 +4,22 @@ import { slug } from './engine.mjs';
 export const origin = 'https://direcciones.lat';
 export const marketPath = '/alquilar-una-pagina/';
 export const palettes = {
-  forest: 'Forest Luxury', earth: 'Earth Heritage', mist: 'Mountain Mist', black: 'Black Prestige',
+  black: 'Black Prestige', olive: 'Olivo Natural', ocean: 'Ocean Blue', rose: 'Rosa Élite',
+  terracotta: 'Terracota', white: 'Minimal White', tropical: 'Tropical', royal: 'Royal Purple',
 } as const;
+const legacyPalettes = { forest: 'Forest Luxury', earth: 'Earth Heritage', mist: 'Mountain Mist' } as const;
+export const acceptedPalettes = { ...palettes, ...legacyPalettes };
+function template(name: string, description: string, thumbnail: string, effects: string[], ready = true) {
+  return { name, description, thumbnail, effects, version: 1, palettes, ready };
+}
 export const models = {
-  'nature-cinematic': { name: 'Nature Cinematic', palettes, ready: true },
-  'luxury-editorial': { name: 'Luxury Editorial', ready: true, palettes: {
-    forest: 'Marfil y champán', earth: 'Terracota pulida', mist: 'Porcelana azul', black: 'Ónix y oro',
-  } },
-  'urban-motion': { name: 'Urban Motion', ready: true, palettes: {
-    forest: 'Verde eléctrico', earth: 'Naranja señal', mist: 'Azul neón', black: 'Asfalto violeta',
-  } },
-  'modern-business': { name: 'Modern Business', ready: true, palettes: {
-    forest: 'Jade corporativo', earth: 'Arcilla cálida', mist: 'Azul profesional', black: 'Grafito digital',
-  } },
-  'experience-immersive': { name: 'Experience Immersive', ready: true, palettes: {
-    forest: 'Selva luminosa', earth: 'Atardecer mineral', mist: 'Horizonte lavanda', black: 'Noche coral',
-  } },
+  'nature-cinematic': template('Cinematic', 'Turismo, hoteles y cabañas', 'cinematic', ['Parallax por capas', 'Zoom progresivo']),
+  'modern-business': template('Bento Modern', 'Empresas y servicios', 'bento', ['Tarjetas modulares', 'Microinteracciones']),
+  'luxury-editorial': template('Editorial Prestige', 'Restaurantes y eventos', 'editorial', ['Revelado de texto', 'Encabezado fijo']),
+  'visual-gallery': template('Visual Gallery', 'Negocios con fotografía', 'gallery', ['Mosaico fotográfico', 'Galería horizontal móvil']),
+  'split-elegance': template('Split Elegance', 'Profesionales, clínicas y comercios', 'split', ['Pantalla dividida', 'Entrada deslizante']),
+  'experience-immersive': template('Motion Experience', 'Productos y marcas innovadoras', 'motion', ['Tarjetas apiladas', 'Carrusel con profundidad']),
+  'urban-motion': template('Urban Motion', 'Diseño de la biblioteca anterior', 'urban', ['Revelado'], false),
 } as const;
 export type Model = keyof typeof models;
 export const commercialSections = {
@@ -38,7 +38,8 @@ export const editorialTransitions = {
   review: ['DRAFT', 'REVIEW'], approve: ['REVIEW', 'APPROVED'], publish: ['APPROVED', 'PUBLISHED'],
   unpublish: ['PUBLISHED', 'DRAFT'], revise: ['APPROVED', 'DRAFT'], return: ['REVIEW', 'DRAFT'],
 } as const;
-export type Palette = keyof typeof palettes;
+export type Palette = keyof typeof acceptedPalettes;
+export type Design = { model: Model; palette: Palette };
 export type Photo = { url: string; alt: string };
 export type Section = { title: string; body: string };
 export type Editorial = ReturnType<typeof editorial>;
@@ -50,7 +51,7 @@ export type Page = {
   editorial_state: 'DRAFT' | 'REVIEW' | 'APPROVED' | 'PUBLISHED' | 'ARCHIVED';
   commercial_state: 'AVAILABLE' | 'RESERVED' | 'RENTED' | 'EXPIRED';
   monthly_cents: number | null; currency: string;
-  business: Business | null;
+  business: (Business & { seoReview?: string; designDraft?: Design; designPrevious?: Design }) | null;
   visits_last_30_days?: string | null;
 };
 
@@ -102,7 +103,7 @@ function phone(value: unknown) {
   return cleaned;
 }
 export function palette(value: unknown): Palette {
-  return typeof value === 'string' && Object.hasOwn(palettes, value) ? value as Palette : 'forest';
+  return typeof value === 'string' && Object.hasOwn(acceptedPalettes, value) ? value as Palette : 'forest';
 }
 export function editorial(value: unknown) {
   const data = object(value);

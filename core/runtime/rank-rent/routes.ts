@@ -2,7 +2,7 @@ import { r2Settings } from '../r2-storage';
 import { mediaRoute, rankRentMedia } from './media';
 import { generationInput, generationRepository } from './generation';
 import type { Sql } from 'postgres';
-import { business, commercialSections, marketPath, model, object, origin, palette, publicPagePattern, RankRentError, uuid } from './model';
+import { acceptedPalettes, business, commercialSections, marketPath, model, object, origin, palette, publicPagePattern, RankRentError, uuid } from './model';
 import { pilotDrafts, pilotPage } from './pilots';
 import { adminDetail, adminList, adminPath, adminViews, clientEditor, clientPath, generatorForm, generationProgress, type AdminView } from './panels';
 import { rankRentRepository } from './repository';
@@ -200,7 +200,7 @@ export function createRankRentRoutes(sql: Sql, auth: Auth, env: Env, mediaFetch:
         const form = await formData(req);
         const action = form.get('action');
         await repo.apply(id, user.id, {
-          action, revision: Number(form.get('revision')), client_id: form.get('client_id'),
+          action, revision: Number(form.get('revision')), seoReview: form.get('seoReview'), client_id: form.get('client_id'),
           hours: form.get('hours') ? Number(form.get('hours')) : undefined,
           monthly_cents: form.get('monthly_cents') ? Number(form.get('monthly_cents')) : null,
           currency: form.get('currency') ?? undefined,
@@ -218,7 +218,8 @@ export function createRankRentRoutes(sql: Sql, auth: Auth, env: Env, mediaFetch:
         if (!match) return errorPage('Página no encontrada.', 404);
         const id = uuid(match[1]);
         const page = await repo.clientPage(id, user.id);
-        if (get && !match[2]) return html(clientEditor(page, page.assignment, url.searchParams.get('guardado') === '1', !!media));
+        if (get && !match[2]) return html(clientEditor(page, page.assignment, url.searchParams.get('guardado') === '1', !!media,
+          ({ draft: 'Diseño guardado como borrador.', published: 'Diseño publicado.', restored: 'Diseño publicado recuperado.', rolledBack: 'Publicación anterior restaurada.' })[url.searchParams.get('diseno') as 'draft' | 'published' | 'restored' | 'rolledBack']));
         if (!post) return errorPage('Página no encontrada.', 404);
         if (match[2] === 'subir-imagen/') {
           if (!media) throw new RankRentError('Carga de imágenes no habilitada.', 503);
@@ -230,6 +231,17 @@ export function createRankRentRoutes(sql: Sql, auth: Auth, env: Env, mediaFetch:
         const submittedAssignment = form.has('assignment') ? uuid(form.get('assignment')) : null;
         if (submittedAssignment && submittedAssignment !== page.assignment) {
           throw new RankRentError('El alquiler cambió. Vuelve a abrir el editor.', 409);
+        }
+        const action = form.get('action');
+        if (!match[2] && (action === 'draft-design' || action === 'publish-design' || action === 'restore-design' || action === 'rollback-design')) {
+          if (!submittedAssignment) throw new RankRentError('Vuelve a abrir el editor.', 409);
+          const selected = form.get('palette');
+          const selectedModel = form.get('model');
+          if ((action === 'draft-design' || action === 'publish-design') && (!selected || !Object.hasOwn(acceptedPalettes, selected) || !selectedModel)) {
+            throw new RankRentError('Selecciona un modelo y una paleta válidos.');
+          }
+          await repo.changeDesign(id, user.id, page.assignment, action, { model: model(selectedModel), palette: palette(selected) });
+          return redirect(clientPath + id + '/?diseno=' + ({ 'draft-design': 'draft', 'publish-design': 'published', 'restore-design': 'restored', 'rollback-design': 'rolledBack' })[action]);
         }
         const details = form.has('order') ? business({
           ...data, order: form.getAll('order'),

@@ -57,3 +57,13 @@ bun tests/rank-rent-admin-browser.ts
 ```
 
 Opcionalmente establece `CHROMIUM_PATH` para usar Chromium del sistema y `AD507_RANK_RENT_SCREENSHOTS` para guardar capturas. La prueba abre el ADMIN real con una sesión de prueba del Core, genera los casos requeridos y el lote de seis restaurantes, valida el rechazo de duplicados, reintenta un fallo aislado y comprueba el inventario. El entorno de prueba se elimina al finalizar.
+
+## Catálogo AS Design
+
+Mi Panel abre el editor de la asignación activa. Selecciona una tarjeta del catálogo o usa el selector de modelo y paleta. La vista previa tiene tamaños de escritorio, tablet y móvil. **Guardar diseño como borrador** conserva la combinación sin cambiar la página pública. **Publicar diseño** aplica únicamente modelo y paleta. **Recuperar diseño publicado** descarta el borrador visual y **Restaurar publicación anterior** recupera la combinación previa. Los datos comerciales se guardan por separado.
+
+Los seis modelos de catálogo son Cinematic, Bento Modern, Editorial Prestige, Visual Gallery, Split Elegance y Motion Experience. Los identificadores ya guardados siguen siendo compatibles, incluido Urban Motion como modelo anterior. Las ocho paletas del catálogo se comparten entre los modelos. Las paletas históricas siguen renderizando asignaciones que ya las usan.
+
+Para agregar un diseño, registra su identificador estable, nombre, descripción, miniatura, versión, efectos, paletas y disponibilidad en `model.ts`. Agrega sus reglas de presentación a `design.css` y una prueba de navegador del modelo. Conserva la estructura HTML compartida, los identificadores de los formularios y la lógica comercial. Los efectos usan CSS y componentes existentes. Mantén el HTML legible con movimiento reducido y sin soporte para animaciones ligadas al scroll.
+
+El título público se calcula con categoría y territorio. Un alquiler activo antepone el nombre del negocio y la descripción incluye datos comerciales públicos. El nombre y contacto actualizados aparecen al guardar. ADMIN debe verificar categoría, territorio y dirección postal antes de habilitar el marcado estructurado del negocio. Al editar un dato estructurado, su verificación se invalida hasta una nueva revisión. Los cambios visuales, los metadatos y las asignaciones usan la misma URL y canonical de la página.

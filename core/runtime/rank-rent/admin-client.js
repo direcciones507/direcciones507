@@ -185,3 +185,22 @@ if (editor?.dataset.uploadUrl) {
     }
   });
 }
+
+
+document.querySelectorAll('[data-pick-template]').forEach(button => {
+  button.addEventListener('click', () => {
+    const select = editor?.querySelector('[data-model-select]');
+    if (!select) return;
+    select.value = button.dataset.pickTemplate;
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+    select.focus();
+  });
+});
+document.querySelectorAll('[data-preview-width]').forEach(button => {
+  button.addEventListener('click', () => {
+    const preview = button.closest('.rank-editor-preview');
+    preview.dataset.size = button.dataset.previewWidth;
+    preview.querySelectorAll('[data-preview-width]').forEach(item =>
+      item.setAttribute('aria-pressed', String(item === button)));
+  });
+});

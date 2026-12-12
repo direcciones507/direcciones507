@@ -1,12 +1,14 @@
+import { landingSeo } from './seo';
 import adminScript from './admin-client.js' with { type: 'text' };
+import design from './design.css' with { type: 'text' };
 import style from './nature.css' with { type: 'text' };
 import script from './nature-client.js' with { type: 'text' };
 import { countryConfiguration, INITIAL_COUNTRIES } from '../country-configuration';
-import { business, commercialSections, marketPath, models, origin, type Model, type Page, type Palette, type Photo, type Section } from './model';
+import { acceptedPalettes, business, commercialSections, marketPath, models, origin, type Model, type Page, type Palette, type Photo, type Section } from './model';
 
 export const assets = {
   '/rank-rent/admin.js': { body: adminScript, type: 'text/javascript' },
-  '/rank-rent/nature.css': { body: style, type: 'text/css' },
+  '/rank-rent/nature.css': { body: style + design, type: 'text/css' },
   '/rank-rent/nature.js': { body: script, type: 'text/javascript' },
 } as const;
 
@@ -42,7 +44,7 @@ export function html(body: string, isPublic = false, status = 200) {
 }
 export function paletteSelect(value: Palette = 'forest', name = 'palette', model: Model = 'nature-cinematic') {
   return '<label>Paleta <select data-palette-select name="' + escape(name) + '">' +
-    Object.entries(models[model].palettes).map(([key, label]) => '<option value="' + key + '"' + (key === value ? ' selected' : '') + '>' + label + '</option>').join('') +
+    Object.entries({ ...models[model].palettes, ...(Object.hasOwn(models[model].palettes, value) ? {} : { [value]: acceptedPalettes[value] }) }).map(([key, label]) => '<option value="' + key + '"' + (key === value ? ' selected' : '') + '>' + label + '</option>').join('') +
     '</select></label>';
 }
 export function navigation(links: [string, string][] = []) {
@@ -92,55 +94,6 @@ function questions(items: Section[]) {
   return items.map(item => '<details><summary>' + escape(item.title) + '</summary><p>' +
     escape(item.body) + '</p></details>').join('');
 }
-// Derive public metadata from the active assignment on every render, without
-// changing the editorial record, route or canonical. Respect hidden sections.
-function landingMetadata(page: Page, tenant: ReturnType<typeof business> | null, canonical: string | undefined, cover: Photo | undefined) {
-  const title = tenant?.name ? tenant.name + ' | ' + page.title.split(' | ')[0] : page.title;
-  const visible = (key: keyof typeof commercialSections) => !!tenant && !tenant.hidden.includes(key);
-  const clean = (value: string, max: number) => {
-    const normalized = value.replace(/\s+/g, ' ').trim();
-    return normalized.length > max ? normalized.slice(0, max - 1).trimEnd() + '…' : normalized;
-  };
-  const parts: string[] = [];
-  if (tenant && visible('contact')) {
-    if (tenant.location) parts.push('Ubicación: ' + clean(tenant.location, 90));
-    if (tenant.phone) parts.push('Contacto: ' + tenant.phone);
-    else if (tenant.whatsapp) parts.push('WhatsApp: +' + tenant.whatsapp);
-    if (tenant.hours) parts.push('Horario: ' + clean(tenant.hours, 70));
-  }
-  if (tenant && visible('services') && tenant.services.length) parts.push('Servicios: ' + clean(tenant.services.map(item => item.title).join(', '), 70));
-  if (tenant && visible('products') && tenant.products.length) parts.push('Productos: ' + clean(tenant.products.map(item => item.title).join(', '), 70));
-  if (!parts.length && tenant && visible('profile') && tenant.intro) parts.push(clean(tenant.intro, 300));
-  const description = parts.length ? clean(parts.join('. ') + '.', 320) : page.description;
-  const schema: Record<string, unknown> = {
-    '@context': 'https://schema.org', '@type': 'WebPage', name: title, description,
-    inLanguage: 'es', url: canonical, ...(cover ? { primaryImageOfPage: cover.url } : {}),
-  };
-  if (tenant?.name && canonical) {
-    const types: Record<string, string> = {
-      restaurantes: 'Restaurant', restaurante: 'Restaurant', cafeterias: 'CafeOrCoffeeShop',
-      hoteles: 'Hotel', hotel: 'Hotel', barberias: 'HairSalon', talleres: 'LocalBusiness',
-      bares: 'BarOrPub', clinicas: 'MedicalClinic', ferreterias: 'HardwareStore',
-    };
-    const entity: Record<string, unknown> = {
-      '@type': Object.hasOwn(types, page.category) ? types[page.category] : 'LocalBusiness',
-      name: tenant.name, url: canonical,
-    };
-    if (visible('profile') && tenant.logo) entity.logo = tenant.logo.url;
-    if (visible('profile') && tenant.intro) entity.description = tenant.intro;
-    if (visible('photos') && tenant.photos.length) entity.image = tenant.photos.map(photo => photo.url);
-    if (visible('contact')) {
-      if (tenant.location) entity.address = tenant.location;
-      if (tenant.phone) entity.telephone = tenant.phone;
-      else if (tenant.whatsapp) entity.telephone = '+' + tenant.whatsapp;
-      const links = [tenant.website, ...tenant.socials.map(item => item.url)].filter(Boolean);
-      if (links.length) entity.sameAs = links;
-    }
-    // Free-form hours remain in the snippet; do not invent structured schedules.
-    schema.mainEntity = entity;
-  }
-  return { title, description, schema };
-}
 export function landing(page: Page, options: { preview?: boolean; palette?: Palette; model?: Model; embedded?: boolean; market?: boolean; related?: string; analytics?: boolean } = {}) {
   const { content } = page;
   const tenant = page.commercial_state === 'RENTED' && page.business ? business(page.business) : null;
@@ -149,7 +102,7 @@ export function landing(page: Page, options: { preview?: boolean; palette?: Pale
   const cover = (tenant && !tenant.hidden.includes('photos') ? tenant.photos[0] : null) ?? photos[0];
   const country = countryConfiguration(page.country).name;
   const location = [...new Set([page.locality, content.district, page.province, country].filter(Boolean))].join(', ');
-  const title = tenant?.name ? tenant.name + ' | ' + page.title.split(' | ')[0] : page.title.split(' | ')[0];
+  const title = page.title.split(' | ')[0];
   const heading = escape(title).replace(/(\S+)$/, '<em>$1</em>');
   const available = options.market && page.commercial_state === 'AVAILABLE' && page.editorial_state === 'PUBLISHED';
   const links: [string, string][] = [['#historia', 'La guía']];
@@ -173,10 +126,9 @@ export function landing(page: Page, options: { preview?: boolean; palette?: Pale
       escape(tenant.location) + '</p><p>' + escape(tenant.hours) + '</p><div class="ctas">' + contactLinks + '</div></section>' : '',
     faq: tenant.faq.length ? '<section class="s wrap sec"><h3>' + escape(commercialSections.faq) + '</h3>' + questions(tenant.faq) + '</section>' : '',
   } : null;
-  const canonical = options.preview ? undefined : origin + page.route;
+  const seo = landingSeo(page, tenant, Boolean(options.preview));
   const palette = options.palette ?? tenant?.palette ?? content.palette;
-  const metadata = landingMetadata(page, tenant, canonical, cover);
-  return shell(metadata.title, navigation(links) +
+  return shell(seo.title, navigation(links) +
     (options.preview && !options.embedded ? '<div class="panel-controls"><div class="wrap actions"><b>Vista previa</b>' + paletteSelect(palette, 'palette', model) + '</div></div>' : '') +
     '<main id="principal"' + (options.analytics ? ' data-rank-page="' + escape(page.id) + '"' : '') + '><header class="hero">' + (cover ? image(cover, 'hero-image', true) : illustration()) +
     '<div class="wrap copy"><span class="eyebrow">' + escape(location) + '</span><h1>' + heading + '</h1><p>' + escape(page.description) +
@@ -188,15 +140,14 @@ export function landing(page: Page, options: { preview?: boolean; palette?: Pale
     (content.sections.length ? '<div class="svc">' + entries(content.sections) + '</div>' : '') + '</section>' +
     (content.services.length ? '<section class="s band"><div class="wrap sec"><h2>Servicios</h2><ul class="acts">' +
       content.services.map(item => '<li><h3>' + escape(item.title) + '</h3><p>' + escape(item.body) + '</p></li>').join('') + '</ul></div></section>' : '') +
-    gallery(photos) +
+    gallery(photos, 'galeria') +
     (tenant && commercial ? '<section id="negocio" class="band"><header class="wrap tenant-header"><span class="eyebrow">Negocio asociado</span><h2>' +
       escape(tenant.name) + '</h2></header>' + tenant.order.filter(key => !tenant.hidden.includes(key)).map(key => commercial[key]).join('') + '</section>' : '') +
     (content.faq.length ? '<section class="s wrap sec" id="faq"><h2>Preguntas frecuentes</h2>' + questions(content.faq) + '</section>' : '') +
     '</div>' + (available ? rentalOffer(page) : '') + '</main>' +
     '<footer><div class="wrap g"><a href="/">Direcciones LATAM</a>' +
     (options.related ?? '') + (options.analytics ? '<button class="btn ghost" type="button" data-cookie-settings>Preferencias de privacidad</button>' : '') + '</div></footer>', {
-      palette, model, description: metadata.description, canonical, image: cover?.url, analytics: options.analytics,
-      schema: metadata.schema,
+      ...seo, palette, model, image: photos[0]?.url, analytics: options.analytics,
     });
 }
 export function marketplace(pages: Page[], search: URLSearchParams, pageNumber: number) {

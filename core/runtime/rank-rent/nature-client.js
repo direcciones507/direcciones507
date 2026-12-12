@@ -34,6 +34,7 @@ if ('IntersectionObserver' in window && !matchMedia('(prefers-reduced-motion: re
 }
 
 for (const gallery of document.querySelectorAll('[data-gallery]')) {
+  if (root.dataset.model === "visual-gallery") continue;
   const figures = [...gallery.querySelectorAll('.gallery-fallback img')];
   const stage = gallery.querySelector('.stage');
   const thumbnails = [...gallery.querySelectorAll('[data-photo]')];

@@ -1,3 +1,5 @@
+import { businessSeoFingerprint } from '../rank-rent/seo';
+import { business as normalizeBusiness } from '../rank-rent/model';
 import { createGeneralAuth } from '../general-auth';
 import { handleAccountLegal } from '../legal-account';
 import { LEGAL_VERSION } from '../legal';
@@ -86,7 +88,7 @@ test('reuses both pilot routes, renders Spanish editorial HTML and rejects unsaf
 test('selects five layouts with four palettes and preserves editorial metadata', () => {
   const page = { ...pilotPage(pilotDrafts[1]), editorial_state: 'PUBLISHED' as const };
   for (const [key, config] of Object.entries(models)) {
-    expect(Object.keys(config.palettes)).toHaveLength(4);
+    expect(Object.keys(config.palettes)).toHaveLength(8);
     for (const selected of Object.keys(config.palettes)) {
       const html = landing(page, { model: key as Model, palette: selected as Palette });
       expect(html).toContain('data-model="' + key + '"');
@@ -104,11 +106,11 @@ test('derives SEO from active visible business fields and restores editorial met
   const active = { ...page, commercial_state: 'RENTED' as const, business: details };
   const canonical = 'rel="canonical" href="' + origin + page.route + '"';
   const html = landing(active);
-  expect(html).toContain('<title>Negocio &amp; Jardín | Cabañas en Boquete, Panamá</title>');
-  expect(html).toContain('property="og:title" content="Negocio &amp; Jardín | Cabañas en Boquete, Panamá"');
-  expect(html).toContain('Ubicación: Boquete centro. Contacto: +50760000000. Horario: Lunes a viernes 09:00 a 17:00. Servicios: Alojamiento.');
+  expect(html).toContain('<title>Negocio &amp; Jardín | Cabañas en Boquete</title>');
+  expect(html).toContain('property="og:title" content="Negocio &amp; Jardín | Cabañas en Boquete"');
+  expect(html).toContain('Boquete centro · Alojamiento · Tel. +50760000000 · Horario: Lunes a viernes');
   expect(html).toContain(canonical);
-  expect(html).toContain('"mainEntity":{"@type":"LocalBusiness","name":"Negocio & Jardín"');
+  expect(html).not.toContain('"mainEntity"');
   const hidden = landing({ ...active, business: business({ ...details, hidden: ['contact','services'] }) });
   expect(hidden).not.toContain('60000000');
   expect(hidden).not.toContain('Boquete centro');
@@ -118,7 +120,7 @@ test('derives SEO from active visible business fields and restores editorial met
   expect(preview).not.toContain('application/ld+json');
   for (const commercial_state of ['AVAILABLE','RESERVED','EXPIRED'] as const) {
     const inactive = landing({ ...active, commercial_state });
-    expect(inactive).toContain('<title>' + page.title + '</title>');
+    expect(inactive).toContain('<title>Cabañas en Boquete, Panamá</title>');
     expect(inactive).toContain(canonical);
     expect(inactive).not.toContain('Negocio &amp; Jardín');
     expect(inactive).not.toContain('60000000');
@@ -155,6 +157,8 @@ test.skipIf(!external)('persists unique pages and isolates editorial, administra
   const available = await (await handle(request(seed.route)))!.text();
   expect(available).toContain('Alquila esta página');
   expect(available).toContain('Cómo funciona');
+  expect(available).toContain('<title>Cabañas en Boquete, Panamá</title>');
+  expect(available).not.toContain('"mainEntity"');
   expect(available).toContain('Condiciones del alquiler');
   expect(available).toContain('rel="canonical" href="' + origin + seed.route);
   expect(available).toContain('application/ld+json');
@@ -220,21 +224,35 @@ test.skipIf(!external)('persists unique pages and isolates editorial, administra
   expect((await handle(request(listing, stranger, {})))?.status).toBe(404);
   expect(await (await handle(request(marketPath)))!.text()).not.toContain(seed.title);
 
-  const business = { name: 'Registro de prueba aislado', whatsapp: '+507 1234-5678', hours: '09:00–17:00' };
+  const business = { name: 'Registro de prueba aislado', whatsapp: '+507 1234-5678', phone: '+507 1234-5678',
+    location: 'Avenida de prueba', hours: 'Mo-Fr 09:00-17:00', services: [{ title: 'Desayuno', body: 'Servicio de prueba' }] };
   await apply(id, 'rent', { client_id: owner, business });
   const rented = await (await handle(request(seed.route)))!.text();
-  expect(rented).toContain('<title>' + business.name + ' | Cabañas en Boquete, Panamá</title>');
   expect(rented).toContain(business.name);
+  expect(rented).toContain('<title>Registro de prueba aislado | Cabañas en Boquete</title>');
+  expect(rented).toContain('Avenida de prueba · Desayuno · Tel. +50712345678 · Horario: Mo-Fr 09:00-17:00');
+  expect(rented).not.toContain('"mainEntity"');
+  const fingerprint = businessSeoFingerprint(seed.category, normalizeBusiness(business));
+  await apply(id, 'verify-business-seo', { seoReview: fingerprint });
+  const verified = await (await handle(request(seed.route)))!.text();
+  expect(verified).toContain('"@type":"LodgingBusiness"');
+  expect(verified).toContain('"streetAddress":"Avenida de prueba"');
+  expect(verified).toContain('"openingHours":"Mo-Fr 09:00-17:00"');
   expect(rented).toContain('https://wa.me/50712345678');
   expect(rented).not.toContain('Alquila esta página');
   expect(await (await handle(request(marketPath)))!.text()).not.toContain(seed.title);
   expect((await handle(request('/panel/rank-rent/' + id + '/', stranger, { name: 'Ajeno' })))?.status).toBe(404);
-  expect((await handle(request('/panel/rank-rent/' + id + '/', owner, { name: business.name, palette: 'mist', route: '/ajeno/', monthly_cents: '1' })))?.status).toBe(303);
+  expect((await handle(request('/panel/rank-rent/' + id + '/', owner, { name: 'Negocio renovado', location: 'Calle nueva', palette: 'mist', route: '/ajeno/', monthly_cents: '1', seoReview: fingerprint })))?.status).toBe(303);
   const updated = (await repo.page(seed.route, 'public'))!;
-  expect(updated).toMatchObject({ route: seed.route, monthly_cents: 12345, business: { palette: 'mist' } });
+  const changedSeo = await (await handle(request(seed.route)))!.text();
+  expect(changedSeo).toContain('<title>Negocio renovado | Cabañas en Boquete</title>');
+  expect(changedSeo).toContain('rel="canonical" href="' + origin + seed.route);
+  expect(changedSeo).not.toContain('"mainEntity"');
+  await expect(apply(id, 'verify-business-seo', { seoReview: fingerprint })).rejects.toMatchObject({ status: 409 });
+  expect(updated).toMatchObject({ route: seed.route, monthly_cents: 12345, business: { palette: null } });
   expect((await repo.clientPages(stranger))).toBeEmpty();
   const ownPages=clientPanelSection(await repo.clientPages(owner));
-  expect(ownPages).toContain(business.name);
+  expect(ownPages).toContain('Negocio renovado');
   expect(ownPages).toContain('/panel/rank-rent/' + id + '/');
   expect(ownPages).not.toContain('<!doctype html>');
   expect(clientPanelSection(await repo.clientPages(stranger))).not.toContain(business.name);
@@ -296,13 +314,26 @@ test.skipIf(!external)('persists unique pages and isolates editorial, administra
   expect(await preview!.text()).toContain('data-model="urban-motion"');
   expect((await repo.page(id, 'private'))?.business?.model).toBeNull();
   expect((await handle(editRequest(editorPath, owner)))?.status).toBe(303);
+  const editorAction = (action: string, model = 'visual-gallery', palette = 'ocean', actor = owner) =>
+    handle(request(editorPath, actor, { action, model, palette, assignment: form.get('assignment')! }));
+  expect((await editorAction('publish-design', 'visual-gallery', 'ocean', stranger))?.status).toBe(404);
+  expect((await editorAction('draft-design'))?.status).toBe(303);
+  expect((await repo.page(id, 'private'))?.business).toMatchObject({ model: null, designDraft: { model: 'visual-gallery', palette: 'ocean' } });
+  expect((await editorAction('publish-design'))?.status).toBe(303);
+  expect((await editorAction('draft-design', 'split-elegance', 'rose'))?.status).toBe(303);
+  expect((await editorAction('restore-design'))?.status).toBe(303);
+  expect((await repo.page(id, 'private'))?.business?.designDraft).toBeUndefined();
   const saved = (await repo.page(id, 'private'))!;
   expect(saved.title).toBe(seed.title);
+  expect(saved.business).toMatchObject({ model: "visual-gallery", palette: "ocean" });
+  expect((await editorAction('rollback-design'))?.status).toBe(303);
+  expect((await repo.page(id, 'private'))?.business?.model).toBe(seed.content.model);
+  expect((await editorAction('rollback-design'))?.status).toBe(303);
   expect(saved.business?.photos[0].url).toBe(url);
   expect(saved.business?.order.slice(0, 2)).toEqual(['products', 'faq']);
   expect((await mediaHandler(request(imagePath)))?.status).toBe(200);
   const personalized = await (await handle(request(seed.route)))!.text();
-  expect(personalized).toContain('<title>Nombre comercial actualizado | Cabañas en Boquete, Panamá</title>');
+  expect(personalized).toContain('<title>Nombre comercial actualizado | Cabañas en Boquete</title>');
   expect(personalized).toContain('rel="canonical" href="' + origin + seed.route + '"');
   expect(personalized).toContain('Producto de prueba');
   expect(personalized).toContain('¿Atienden con cita?');
@@ -320,7 +351,8 @@ test.skipIf(!external)('persists unique pages and isolates editorial, administra
   const expired = await (await handle(request(seed.route)))!.text();
   expect(expired).not.toContain(business.name);
   expect(expired).not.toContain('Nombre comercial actualizado');
-  expect(expired).toContain('<title>' + seed.title + '</title>');
+  expect(expired).toContain('<title>Cabañas en Boquete, Panamá</title>');
+  expect(expired).not.toContain('"mainEntity"');
   expect(expired).not.toContain('Alquila esta página');
   expect((await repo.clientPages(owner))).toBeEmpty();
   expect((await mediaHandler(request(imagePath, owner)))?.status).toBe(404);

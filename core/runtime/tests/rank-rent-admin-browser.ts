@@ -144,11 +144,14 @@ try {
     SELECT id, ${uid}, 'RENTED', now() + interval '1 day', 1000, 'USD', '{"name":"Negocio de prueba"}'::jsonb
     FROM ad507.rank_rent_pages WHERE category IN ('talleres', 'barberias')`;
   await page.goto(new URL('/panel', proxy.url).href);
-  await page.getByRole('link', { name: 'Mis páginas alquiladas' }).click();
+  const consent = page.locator('#ad507CookieOptions');
+  if (await consent.isVisible()) await consent.getByRole('button', { name: 'Rechazar', exact: true }).click();
+  await page.locator('#rank-rent').scrollIntoViewIfNeeded();
+  await page.getByRole('link', { name: 'Editar página' }).first().waitFor();
   if (await page.getByRole('link', { name: 'Editar página' }).count() !== 2) throw Error('La cuenta debe administrar ambas páginas');
-  await page.locator('section.s').filter({ hasText: 'Talleres en David' }).getByRole('link', { name: 'Editar página' }).click();
+  await page.locator('#rank-rent article').filter({ hasText: 'Talleres en David' }).getByRole('link', { name: 'Editar página' }).click();
   const preview = page.frameLocator('iframe[title="Vista previa de la página"]');
-  for (const [id, definition] of Object.entries(models)) {
+  for (const [id, definition] of Object.entries(models).filter(([, model]) => model.ready)) {
     const colors = new Set<string>();
     await page.getByLabel('Modelo visual').selectOption(id);
     for (const selected of Object.keys(definition.palettes)) {
@@ -157,13 +160,13 @@ try {
       await themed.waitFor();
       colors.add(await themed.evaluate(node => getComputedStyle(node).getPropertyValue('--bg').trim()));
     }
-    if (colors.size !== 4) throw Error('El modelo debe tener cuatro paletas diferentes');
+    if (colors.size !== 8) throw Error('El modelo debe tener ocho paletas diferentes');
     if (output) await preview.locator('.hero').screenshot({ path: output + '/modelo-' + id + '.png' });
   }
   await page.getByLabel('Modelo visual').selectOption('luxury-editorial');
-  await page.getByLabel('Paleta').selectOption('mist');
+  await page.getByLabel('Paleta').selectOption('ocean');
   await page.getByLabel('Descripción del negocio').fill('Presentación de prueba del editor');
-  await preview.locator('html[data-model="luxury-editorial"][data-palette="mist"]').waitFor();
+  await preview.locator('html[data-model="luxury-editorial"][data-palette="ocean"]').waitFor();
   await preview.getByText('Presentación de prueba del editor').waitFor();
   await page.getByRole('checkbox', { name: 'Presentación' }).uncheck();
   await preview.getByText('Presentación de prueba del editor').waitFor({ state: 'detached' });
@@ -187,11 +190,22 @@ try {
   await preview.getByText('Producto de prueba', { exact: true }).waitFor();
   await page.getByRole('button', { name: 'Guardar cambios' }).click();
   await page.getByText('Cambios guardados.', { exact: true }).waitFor();
+  await page.getByLabel('Modelo visual').selectOption('luxury-editorial');
+  await page.getByLabel('Paleta').selectOption('ocean');
+  await page.getByRole('button', { name: 'Guardar diseño como borrador' }).click();
+  await page.getByText('Diseño guardado como borrador.').waitFor();
+  if (await page.getByLabel('Modelo visual').inputValue() !== 'luxury-editorial') throw Error('Borrador perdido');
+  await page.getByRole('button', { name: 'Publicar diseño', exact: true }).click();
+  await page.getByText('Diseño publicado.', { exact: true }).waitFor();
+  await page.getByRole('button', { name: 'Móvil', exact: true }).click();
+  await preview.locator('html[data-model="luxury-editorial"]').waitFor();
+  await page.getByRole('button', { name: 'Recuperar diseño publicado' }).click();
+  await page.getByText('Diseño publicado recuperado.').waitFor();
   await screenshot('09-editor-del-cliente');
   const [profile] = await sql`SELECT p.route, p.title, a.business FROM ad507.rank_rent_assignments a
     JOIN ad507.rank_rent_pages p ON p.id=a.page_id WHERE a.client_id=${uid} AND p.category='talleres'`;
   if (!profile.route.startsWith('/panama/talleres/') || profile.title !== 'Talleres en David | Guía local' ||
-      profile.business.model !== 'luxury-editorial' || profile.business.palette !== 'mist') {
+      profile.business.model !== 'luxury-editorial' || profile.business.palette !== 'ocean') {
     throw Error('La edición del cliente no conservó la URL o los metadatos');
   }
   const edited = profile.business;

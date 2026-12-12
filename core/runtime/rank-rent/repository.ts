@@ -1,5 +1,6 @@
+import { businessSeoFacts, businessSeoFingerprint } from './seo';
 import type { Sql } from 'postgres';
-import { business, draft, editorialTransitions, object, price, RankRentError, uuid, type Draft, type Page } from './model';
+import { business, draft, editorialTransitions, model, object, palette, price, RankRentError, uuid, type Design, type Draft, type Page } from './model';
 
 const state = `CASE WHEN a.id IS NULL THEN 'AVAILABLE'
   WHEN a.expires_at <= now() THEN 'EXPIRED' ELSE a.kind END`;
@@ -147,6 +148,18 @@ export function rankRentRepository(sql: Sql) {
             if (duplicate) throw new RankRentError('Ya hay una página publicada con ese contenido editorial.', 409);
           }
           await tx`UPDATE ad507.rank_rent_pages SET editorial_state=${to} WHERE id=${id}`;
+        } else if (action === 'verify-business-seo') {
+          if (!assignment?.active || assignment.kind !== 'RENTED') {
+            throw new RankRentError('Se requiere un alquiler activo.', 409);
+          }
+          const details = business(assignment.business);
+          const facts = businessSeoFacts(page.category, details);
+          if (!facts.name || !facts.location) throw new RankRentError('Confirma el nombre y una ubicación pública.', 409);
+          const review = businessSeoFingerprint(page.category, details);
+          if (review !== data.seoReview) throw new RankRentError('Los datos comerciales cambiaron. Revísalos nuevamente.', 409);
+          if (review === assignment.business.seoReview) return;
+          await tx`UPDATE ad507.rank_rent_assignments SET business=jsonb_set(business,'{seoReview}',to_jsonb(${review}::text))
+            WHERE id=${assignment.id}`;
         } else if (action === 'archive') {
           if (assignment?.active || page.editorial_state === 'PUBLISHED' || page.editorial_state === 'ARCHIVED') {
             throw new RankRentError('Despublica o libera la asignación antes de archivar.', 409);
@@ -173,7 +186,7 @@ export function rankRentRepository(sql: Sql) {
           const [user] = await tx`SELECT id FROM ad507.users WHERE id=${client} AND status='ACTIVE'`;
           if (!user) throw new RankRentError('El cliente debe tener una cuenta activa.');
           const details = renewal
-            ? { ...business(assignment.business), uploads: assignment.business.uploads ?? [] }
+            ? { ...business(assignment.business), uploads: assignment.business.uploads ?? [], seoReview: assignment.business.seoReview ?? null, designDraft: assignment.business.designDraft ?? null, designPrevious: assignment.business.designPrevious ?? null }
             : business(data.business ?? {});
           if (!reserved && !details.name) throw new RankRentError('Indica el nombre comercial.');
           const hours = duration(data.hours ?? (reserved ? 72 : 720), reserved ? 720 : 8760);
@@ -236,12 +249,36 @@ export function rankRentRepository(sql: Sql) {
       if (!details.name) throw new RankRentError('Indica el nombre comercial.');
       return sql.begin(async tx => {
         await lock(tx, id);
-        const rows = await tx`UPDATE ad507.rank_rent_assignments SET business=${tx.json(details)}::jsonb ||
-          jsonb_build_object('uploads', COALESCE(business->'uploads', '[]'::jsonb))
+        const rows = await tx`UPDATE ad507.rank_rent_assignments SET business=(${tx.json(details)}::jsonb - 'model' - 'palette') ||
+          jsonb_build_object('uploads', COALESCE(business->'uploads', '[]'::jsonb), 'seoReview', business->'seoReview',
+            'model', business->'model', 'palette', business->'palette', 'designDraft', business->'designDraft', 'designPrevious', business->'designPrevious')
           WHERE page_id=${id} AND client_id=${actor} AND closed_at IS NULL AND expires_at > now()
             AND kind='RENTED' AND (${assignment}::uuid IS NULL OR id=${assignment}) RETURNING id`;
         if (!rows.length) throw new RankRentError('No hay un alquiler activo para esta página.', 404);
         await audit(tx, id, actor, 'UPDATE_BUSINESS', rows[0].id);
+      });
+    },
+    async changeDesign(id: string, actor: string, assignment: string, action: 'draft-design' | 'publish-design' | 'restore-design' | 'rollback-design', design: Design) {
+      return sql.begin(async tx => {
+        const page = await lock(tx, id);
+        const [row] = await tx`SELECT business FROM ad507.rank_rent_assignments WHERE id=${assignment}
+          AND page_id=${id} AND client_id=${actor} AND kind='RENTED' AND closed_at IS NULL AND expires_at>now()`;
+        if (!row) throw new RankRentError('No hay un alquiler activo para esta página.', 404);
+        const next = { ...row.business };
+        if (action === 'draft-design') next.designDraft = design;
+        else {
+          delete next.designDraft;
+          const active = { model: model(next.model ?? page.content.model), palette: palette(next.palette ?? page.content.palette) };
+          const selected = action === 'rollback-design' ? next.designPrevious : action === 'publish-design' ? design : null;
+          if (action === 'rollback-design' && !selected) throw new RankRentError('No hay un diseño anterior.', 409);
+          if (selected && (selected.model !== active.model || selected.palette !== active.palette)) {
+            next.designPrevious = active;
+            Object.assign(next, selected);
+          }
+        }
+        if (JSON.stringify(next) === JSON.stringify(row.business)) return;
+        await tx`UPDATE ad507.rank_rent_assignments SET business=${tx.json(next)} WHERE id=${assignment}`;
+        await audit(tx, id, actor, action.toUpperCase(), assignment);
       });
     },
     async reserveMedia(id: string, actor: string, assignment: string, hash: string) {

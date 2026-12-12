@@ -165,7 +165,7 @@ export function adminDetail(page: Page, detail: Awaited<ReturnType<ReturnType<ty
     (page.commercial_state !== 'AVAILABLE' ? button('Liberar asignación', 'release') : '') + '</form></details>' +
     '<details><summary>Solicitudes pendientes (' + detail.requests.length + ')</summary>' + detail.requests.map(request =>
       '<form method="post" class="actions">' + revision + '<input type="hidden" name="client_id" value="' + escape(request.client_id) +
-      '"><span>' + escape(request.email) + ' · ' + escape(request.client_id) + '</span>' + button('Cerrar solicitud', 'resolve-request') + '</form>').join('') +
+      '"><span>' + escape(request.email) + ' · ' + (request.intent === 'REQUEST_INFORMATION' ? 'Información' : 'Alquiler') + ' · ' + escape(request.client_id) + '</span>' + button('Cerrar solicitud', 'resolve-request') + '</form>').join('') +
     '</details><details><summary>Historial de cambios</summary><ul>' + detail.history.map(event =>
       '<li>' + escape(event.action) + ' · <time>' + escape(new Date(event.recorded_at).toISOString()) + '</time></li>').join('') +
     '</ul></details>', [[adminPath, 'Inventario']]);

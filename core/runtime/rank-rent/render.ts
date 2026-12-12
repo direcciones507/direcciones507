@@ -154,8 +154,10 @@ export function marketplace(pages: Page[], search: URLSearchParams, pageNumber: 
   const cards = pages.slice(0, 24).map(page =>
     '<article class="card" data-palette-card data-model="' + page.content.model + '" data-palette="' + page.content.palette + '">' +
     (page.content.photos[0] ? image(page.content.photos[0]) : '') + '<h2>' + escape(page.title) + '</h2>' +
-    '<small>' + escape([page.locality, page.province, countryConfiguration(page.country).name].filter(Boolean).join(', ')) +
+    '<small>' + escape([page.category.replaceAll('-', ' '), page.locality, page.province, countryConfiguration(page.country).name].filter(Boolean).join(' · ')) +
     ' · ' + escape(models[page.content.model].name) + '</small><p>' + escape(page.description) + '</p><b>' + escape(amount(page)) + '</b>' +
+    (page.visits_last_30_days == null ? '' : '<small>' + escape(page.visits_last_30_days) +
+      ' visitas registradas en 30 días · medición con consentimiento</small>') +
     paletteSelect(page.content.palette, 'palette', page.content.model) + '<div class="actions"><a class="btn ghost" data-preview href="' + marketPath + page.id +
     '/vista-previa/">Vista previa</a><a class="btn" href="' + marketPath + page.id + '/">Solicitar alquiler</a></div></article>').join('');
   const controls = [['q', 'Buscar'], ['province', 'Provincia'], ['locality', 'Localidad'], ['category', 'Categoría']];

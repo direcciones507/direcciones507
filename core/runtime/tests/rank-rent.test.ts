@@ -97,7 +97,10 @@ test('selects five layouts with four palettes and preserves editorial metadata',
 });
 
 test.skipIf(!external)('persists unique pages and isolates editorial, administrative and commercial lifecycles', async () => {
-  const seed = pilotDrafts[1];
+  const reference = pilotDrafts[1];
+  const seed = { ...reference, content: { ...reference.content,
+    photos: [{ url: 'https://example.test/editorial.webp', alt: 'Fotografía de prueba' }],
+  } };
   const insertions = await Promise.allSettled([repo.create(seed, admin), repo.create(seed, admin)]);
   const [created] = insertions.filter(result => result.status === 'fulfilled');
   expect(insertions.filter(result => result.status === 'fulfilled')).toHaveLength(1);
@@ -164,11 +167,17 @@ test.skipIf(!external)('persists unique pages and isolates editorial, administra
   const sent = await publicFlow(new Request(origin + listing, { method: 'POST', headers: { origin, cookie } }));
   expect(sent?.headers.get('location')).toBe(listing + '?solicitud=enviada');
 
+  expect((await handle(request(listing, client, { intencion: 'information' })))?.status).toBe(303);
+  expect((await repo.detail(id)).requests.find(row => row.client_id === client)?.intent).toBe('REQUEST_INFORMATION');
   const recent = await Promise.all([
     handle(request(listing, client, {})), handle(request(listing, client, {})),
   ]);
   expect(recent.every(response => response?.status === 303)).toBe(true);
   expect((await repo.detail(id)).requests.filter(row => row.client_id === client)).toHaveLength(1);
+  expect((await repo.detail(id)).requests.find(row => row.client_id === client)?.intent).toBe('REQUEST_RENTAL');
+  expect(await (await handle(request(marketPath)))!.text()).not.toContain('visitas registradas');
+  await repo.track(id, 'VISIT');
+  expect(await (await handle(request(marketPath)))!.text()).toContain('1 visitas registradas');
   const revision = (await repo.page(id, 'private'))!.revision;
   const simultaneous = await Promise.allSettled([
     repo.apply(id, admin, { action: 'reserve', revision, client_id: client }, true),

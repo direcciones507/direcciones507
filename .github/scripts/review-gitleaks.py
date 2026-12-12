@@ -13,7 +13,10 @@ import sys
 RELAY = "core/runtime/pagadito-certification-relay.ts"
 TEST = "core/runtime/tests/payment-policy.test.ts"
 TEMP = "core/runtime/temporary-event-repository.ts"
+# Exact review of the R2 smoke test's environment-name destructuring.
+RANK_R2 = "core/runtime/scripts/rank-rent-r2-smoke.ts"
 HISTORY = {
+    ("95810722e292f7cc12fc9f553d7d720916681096", RANK_R2, 7),
     ("058ba6efec60e3f849aba8d214f370a853a255d5", RELAY, 101),
     ("9cbe66ad31f36dcf429c9154acbe5d1f7dacbea0", RELAY, 101),
     ("e973711e35e9acdc54f78c175050c172797d4a93", RELAY, 71),
@@ -27,6 +30,7 @@ HISTORY = {
     ("37f6482e880e427f159aeec8903aed5f04ee83a9", "index.html", 908),
 }
 CURRENT = {
+    (RANK_R2, "7d292712aead60f64a1ba82310fdae5b1fc7a005a55093893a245fe015020fea"),
     (RELAY, "53352bb6ffc90137a1b56751380a5e697faf67497e0726a03e1c5c5a2766667c"),
     (RELAY, "8b657ac4e75a90df7f7b19a9729755c0b0c45c644f663b7685e0cfe236d2de87"),
     (TEST, "252d1df922825bea2bf166b53807f1db1444c4460d3614caadfcabc459aef747"),

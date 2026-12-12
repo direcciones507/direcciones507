@@ -61,7 +61,11 @@ export function rankRentRepository(sql: Sql) {
       const [assignment] = await sql`SELECT id, kind, client_id, started_at, expires_at, closed_at,
         monthly_cents, currency, payment_status FROM ad507.rank_rent_assignments
         WHERE page_id = ${id} ORDER BY started_at DESC LIMIT 1`;
-      const requests = await sql`SELECT r.client_id, u.email, r.created_at
+      const requests = await sql`SELECT r.client_id, u.email, r.created_at,
+        COALESCE((SELECT a.action FROM ad507.rank_rent_audit a
+          WHERE a.page_id=r.page_id AND a.actor_id=r.client_id AND a.recorded_at>=r.created_at
+            AND a.action IN ('REQUEST_INFORMATION','REQUEST_RENTAL')
+          ORDER BY a.id DESC LIMIT 1),'REQUEST_RENTAL') AS intent
         FROM ad507.rank_rent_requests r JOIN ad507.users u ON u.id = r.client_id
         WHERE r.page_id = ${id} AND r.resolved_at IS NULL ORDER BY r.created_at DESC LIMIT 100`;
       const history = await sql`SELECT action, recorded_at FROM ad507.rank_rent_audit
@@ -73,7 +77,11 @@ export function rankRentRepository(sql: Sql) {
       const raw = filters.get('page');
       const offset = raw && /^[1-9]\d{0,4}$/.test(raw) ? (Number(raw) - 1) * 24 : 0;
       const params = ['country', 'province', 'locality', 'category'].map(key => (filters.get(key) ?? '').trim().slice(0, 100));
-      return sql.unsafe<Page[]>(`SELECT ${projection} FROM ad507.rank_rent_pages p ${join}
+      return sql.unsafe<Page[]>(`SELECT ${projection},
+        (SELECT sum(e.total)::text FROM ad507.rank_rent_daily_events e
+          WHERE e.page_id=p.id AND e.kind='VISIT'
+            AND e.day >= (now() AT TIME ZONE 'UTC')::date - 29) AS visits_last_30_days
+        FROM ad507.rank_rent_pages p ${join}
         WHERE p.editorial_state = 'PUBLISHED' AND a.id IS NULL
           AND ($1 = '' OR p.country = $1) AND ($2 = '' OR lower(p.province) = lower($2))
           AND ($3 = '' OR lower(p.locality) = lower($3)) AND ($4 = '' OR lower(p.category) = lower($4))
@@ -126,7 +134,18 @@ export function rankRentRepository(sql: Sql) {
           const [from, to] = editorialTransitions[action as keyof typeof editorialTransitions];
           if (page.editorial_state !== from) throw new RankRentError('Transición editorial inválida.', 409);
           if (action === 'review' && !page.content.sections.length) throw new RankRentError('Añade contenido editorial antes de enviar a revisión.');
-          if (action === 'publish' && !publicationAllowed) throw new RankRentError('La publicación está desactivada.', 403);
+          if (action === 'publish') {
+            if (!publicationAllowed) throw new RankRentError('La publicación está desactivada.', 403);
+            if (!page.content.photos.length || !page.content.sections.length) {
+              throw new RankRentError('Añade contenido editorial y al menos una fotografía autorizada antes de publicar.', 409);
+            }
+            await tx`SELECT pg_advisory_xact_lock(hashtextextended('rank-rent-editorial-publish', 0))`;
+            const [duplicate] = await tx`SELECT id FROM ad507.rank_rent_pages
+              WHERE id <> ${id} AND editorial_state='PUBLISHED'
+                AND content->>'intro' = ${page.content.intro}
+                AND content->'sections' = ${tx.json(page.content.sections)}`;
+            if (duplicate) throw new RankRentError('Ya hay una página publicada con ese contenido editorial.', 409);
+          }
           await tx`UPDATE ad507.rank_rent_pages SET editorial_state=${to} WHERE id=${id}`;
         } else if (action === 'archive') {
           if (assignment?.active || page.editorial_state === 'PUBLISHED' || page.editorial_state === 'ARCHIVED') {
@@ -178,14 +197,25 @@ export function rankRentRepository(sql: Sql) {
         await audit(tx, id, actor, String(action).toUpperCase(), assignmentId);
       });
     },
-    async request(id: string, actor: string) {
+    async request(id: string, actor: string, intent: 'information' | 'rental' = 'rental') {
       return sql.begin(async tx => {
         const page = await lock(tx, id);
         const [assignment] = await tx`SELECT id FROM ad507.rank_rent_assignments WHERE page_id=${id} AND closed_at IS NULL`;
         if (page.editorial_state !== 'PUBLISHED' || assignment) throw new RankRentError('La página no está disponible.', 409);
-        const rows = await tx`INSERT INTO ad507.rank_rent_requests (page_id, client_id) VALUES (${id}, ${actor})
-          ON CONFLICT (page_id, client_id) WHERE resolved_at IS NULL DO NOTHING RETURNING id`;
-        if (rows.length) await record(tx, id, 'RENTAL_REQUEST');
+        const action = intent === 'information' ? 'REQUEST_INFORMATION' : 'REQUEST_RENTAL';
+        const [open] = await tx`SELECT created_at::text AS created_at FROM ad507.rank_rent_requests
+          WHERE page_id=${id} AND client_id=${actor} AND resolved_at IS NULL`;
+        if (open) {
+          const [prior] = await tx`SELECT action FROM ad507.rank_rent_audit
+            WHERE page_id=${id} AND actor_id=${actor} AND recorded_at>=${open.created_at}
+              AND action IN ('REQUEST_INFORMATION','REQUEST_RENTAL') ORDER BY id DESC LIMIT 1`;
+          // A pending rental already covers an information request.
+          if (intent === 'information' || prior?.action !== 'REQUEST_INFORMATION') return;
+        } else {
+          await tx`INSERT INTO ad507.rank_rent_requests (page_id, client_id) VALUES (${id}, ${actor})`;
+        }
+        await audit(tx, id, actor, action);
+        await record(tx, id, intent === 'information' ? 'INQUIRY' : 'RENTAL_REQUEST');
       });
     },
     async clientPages(client: string) {

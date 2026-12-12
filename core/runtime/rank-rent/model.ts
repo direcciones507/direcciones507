@@ -51,6 +51,7 @@ export type Page = {
   commercial_state: 'AVAILABLE' | 'RESERVED' | 'RENTED' | 'EXPIRED';
   monthly_cents: number | null; currency: string;
   business: Business | null;
+  visits_last_30_days?: string | null;
 };
 
 export class RankRentError extends Error {

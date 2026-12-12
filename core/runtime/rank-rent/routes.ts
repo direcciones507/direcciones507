@@ -273,13 +273,17 @@ export function createRankRentRoutes(sql: Sql, auth: Auth, env: Env, mediaFetch:
         }
         if (post) {
           if (!user) return rentalIntentRedirect('/commercial/international?access=1', id);
-          await repo.request(id, user.id);
+          const form = req.headers.get('content-type') ? await formData(req) : null;
+          const intent = form?.get('intencion') ?? 'rental';
+          if (intent !== 'information' && intent !== 'rental') throw new RankRentError('Solicitud inválida.');
+          await repo.request(id, user.id, intent);
           return redirect(marketPath + id + '/?solicitud=enviada');
         }
-        return html(shell('Solicitar alquiler', navigation([[marketPath, 'Páginas disponibles']]) +
-          '<main class="pane wrap" id="principal"><h1>' + escape(page.title) + '</h1><p>' + escape(amount(page)) + '</p>' +
+        return html(shell('Información y solicitudes de alquiler', navigation([[marketPath, 'Páginas disponibles']]) +
+          '<main class="pane wrap" id="principal"><h1>' + escape(page.title) + '</h1><p>' + escape(amount(page)) +
+          '</p><p>Puedes pedir información o enviar una solicitud de alquiler. El equipo revisará tu solicitud antes de confirmar las condiciones.</p>' +
           (user && url.searchParams.get('solicitud') === 'enviada' ? '<p role="status">Solicitud registrada.</p>' :
-            user ? '<form method="post"><button class="btn">Enviar solicitud de alquiler</button></form>' :
+            user ? '<form method="post"><button class="btn" name="intencion" value="rental">Enviar solicitud de alquiler</button><button class="btn ghost" name="intencion" value="information">Pedir información sobre el alquiler</button></form>' :
               '<a class="btn" href="' + listing + '?acceder=1">Ingresa o crea una cuenta para solicitar</a>') + '</main>'));
       }
       const page = await repo.page(path, 'public');

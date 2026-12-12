@@ -1,3 +1,4 @@
+import { models } from '../rank-rent/model';
 import { chromium } from '@playwright/test';
 import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -136,6 +137,46 @@ try {
     FROM ad507.rank_rent_pages`;
   if (counts.total !== 11 || counts.drafts !== 11) throw Error('Inventario inválido');
   if ((await page.request.get(new URL('/panama/cabanas/boquete/', proxy.url).href)).status() !== 404) throw Error('El piloto es público');
+  await sql`INSERT INTO ad507.rank_rent_assignments
+    (page_id, client_id, kind, expires_at, monthly_cents, currency, business)
+    SELECT id, ${uid}, 'RENTED', now() + interval '1 day', 1000, 'USD', '{"name":"Negocio de prueba"}'::jsonb
+    FROM ad507.rank_rent_pages WHERE category IN ('talleres', 'barberias')`;
+  await page.goto(new URL('/panel', proxy.url).href);
+  await page.getByRole('link', { name: 'Mis páginas alquiladas' }).click();
+  if (await page.getByRole('link', { name: 'Editar página' }).count() !== 2) throw Error('La cuenta debe administrar ambas páginas');
+  await page.locator('section.s').filter({ hasText: 'Talleres en David' }).getByRole('link', { name: 'Editar página' }).click();
+  const preview = page.frameLocator('iframe[title="Vista previa de la página"]');
+  for (const [id, definition] of Object.entries(models)) {
+    const colors = new Set<string>();
+    await page.getByLabel('Modelo visual').selectOption(id);
+    for (const selected of Object.keys(definition.palettes)) {
+      await page.getByLabel('Paleta').selectOption(selected);
+      const themed = preview.locator('html[data-model="' + id + '"][data-palette="' + selected + '"]');
+      await themed.waitFor();
+      colors.add(await themed.evaluate(node => getComputedStyle(node).getPropertyValue('--bg').trim()));
+    }
+    if (colors.size !== 4) throw Error('El modelo debe tener cuatro paletas diferentes');
+    if (output) await preview.locator('.hero').screenshot({ path: output + '/modelo-' + id + '.png' });
+  }
+  await page.getByLabel('Modelo visual').selectOption('luxury-editorial');
+  await page.getByLabel('Paleta').selectOption('mist');
+  await page.getByLabel('Descripción del negocio').fill('Presentación de prueba del editor');
+  await preview.locator('html[data-model="luxury-editorial"][data-palette="mist"]').waitFor();
+  await preview.getByText('Presentación de prueba del editor').waitFor();
+  await page.getByRole('checkbox', { name: 'Presentación' }).uncheck();
+  await preview.getByText('Presentación de prueba del editor').waitFor({ state: 'detached' });
+  await page.getByRole('checkbox', { name: 'Presentación' }).check();
+  await preview.getByText('Presentación de prueba del editor').waitFor();
+  await page.getByRole('button', { name: 'Guardar cambios' }).click();
+  await page.getByText('Cambios guardados.', { exact: true }).waitFor();
+  await screenshot('09-editor-del-cliente');
+  const [profile] = await sql`SELECT p.route, p.title, a.business FROM ad507.rank_rent_assignments a
+    JOIN ad507.rank_rent_pages p ON p.id=a.page_id WHERE a.client_id=${uid} AND p.category='talleres'`;
+  if (!profile.route.startsWith('/panama/talleres/') || profile.title !== 'Talleres en David | Guía local' ||
+      profile.business.model !== 'luxury-editorial' || profile.business.palette !== 'mist') {
+    throw Error('La edición del cliente no conservó la URL o los metadatos');
+  }
+  console.log('Mi Panel: varias asignaciones, editor visual, vista previa real y guardado sin alterar URL ni SEO.');
   console.log('ADMIN Core: seis casos obligatorios, lote de seis, duplicado y fuente reutilizada, fallo reanudado, edición visual y 11 borradores.');
 } finally {
   await browser?.close();

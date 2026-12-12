@@ -1,8 +1,10 @@
+import { r2Settings } from '../r2-storage';
+import { mediaRoute, rankRentMedia } from './media';
 import { generationInput, generationRepository } from './generation';
 import type { Sql } from 'postgres';
-import { marketPath, object, origin, palette, publicPagePattern, RankRentError, uuid } from './model';
+import { business, commercialSections, marketPath, model, object, origin, palette, publicPagePattern, RankRentError, uuid } from './model';
 import { pilotDrafts, pilotPage } from './pilots';
-import { adminDetail, adminList, adminPath, adminViews, clientPanel, clientPath, generatorForm, generationProgress, type AdminView } from './panels';
+import { adminDetail, adminList, adminPath, adminViews, clientEditor, clientPanel, clientPath, generatorForm, generationProgress, type AdminView } from './panels';
 import { rankRentRepository } from './repository';
 import { amount, assets, escape, html, landing, marketplace, navigation, shell } from './render';
 
@@ -73,10 +75,12 @@ function errorPage(message: string, status: number) {
   return html(shell(message, navigation() + '<main class="pane wrap" id="principal"><h1>' + escape(message) +
     '</h1><p><a href="' + adminPath + '">Administración Rank &amp; Rent</a></p></main>'), false, status);
 }
-export function createRankRentRoutes(sql: Sql, auth: Auth, env: Env) {
+export function createRankRentRoutes(sql: Sql, auth: Auth, env: Env, mediaFetch: typeof fetch = fetch) {
   const repo = rankRentRepository(sql);
   const generations = generationRepository(sql);
   const published = rankRentPublicEnabled(env);
+  const storage = r2Settings(env);
+  const media = storage && rankRentMedia(storage, mediaFetch);
   return async function rankRent(req: Request): Promise<Response | null> {
     if (env.AD507_RANK_RENT_ENABLED !== 'true') return null;
     const url = new URL(req.url);
@@ -89,16 +93,32 @@ export function createRankRentRoutes(sql: Sql, auth: Auth, env: Env) {
       return new Response(asset.body, { headers: { 'content-type': asset.type + '; charset=utf-8',
         'cache-control': 'public, max-age=300', 'x-content-type-options': 'nosniff' } });
     }
+    const assetMatch = get ? mediaRoute.exec(path) : null;
     const admin = path.startsWith(adminPath);
     const client = path.startsWith(clientPath);
     const market = published && path.startsWith(marketPath);
     const landingPath = published && get && publicPagePattern.test(path);
     const sitemap = published && get && path === sitemapPath;
     const eventPath = published && env.AD507_RANK_RENT_ANALYTICS_ENABLED === 'true' && post && path === trackingPath;
-    if (!admin && !client && !market && !landingPath && !sitemap && !eventPath) return null;
+    if (!assetMatch && !admin && !client && !market && !landingPath && !sitemap && !eventPath) return null;
     if (!get && !post) return new Response(null, { status: 405, headers: { ...privateHeaders, allow: 'GET, POST' } });
     try {
       if (post) sameOrigin(req);
+      if (assetMatch) {
+        const [, id, owner, hash] = assetMatch;
+        if (!media) return new Response(null, { status: 404 });
+        const active = await repo.mediaAssignment(id, owner, hash);
+        if (!active) return new Response(null, { status: 404 });
+        const info = business(active.business);
+        const url = origin + path;
+        const referenced = (!info.hidden.includes('profile') && info.logo?.url === url) ||
+          (!info.hidden.includes('photos') && info.photos.some(photo => photo.url === url));
+        if (!(published && active.editorial_state === 'PUBLISHED' && referenced) &&
+            (await auth.currentUser(req))?.id !== owner) return new Response(null, { status: 404 });
+        return new Response(new Uint8Array(await media.read(id, owner, hash)), {
+          headers: { 'content-type': 'image/webp', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' },
+        });
+      }
       if (admin) {
         const user = await auth.currentUser(req);
         if (!user) return redirect('/admin');
@@ -106,7 +126,9 @@ export function createRankRentRoutes(sql: Sql, auth: Auth, env: Env) {
         const pilot = /^piloto\/(panama|boquete)\/$/.exec(path.slice(adminPath.length));
         if (pilot) {
           const value = pilotDrafts[pilot[1] === 'boquete' ? 1 : 0];
-          if (get) return html(landing(pilotPage(value), { preview: true, palette: palette(url.searchParams.get('palette')) }));
+          if (get) return html(landing(pilotPage(value), {
+            preview: true, model: model(url.searchParams.get('modelo')), palette: palette(url.searchParams.get('palette')),
+          }));
           const id = await repo.create(value, user.id);
           return redirect(adminPath + id + '/');
         }
@@ -164,12 +186,34 @@ export function createRankRentRoutes(sql: Sql, auth: Auth, env: Env) {
         const user = await auth.currentUser(req);
         if (!user) return redirect('/panel');
         if (get && path === clientPath) return html(clientPanel(await repo.clientPages(user.id)));
-        if (!post || !/^\/panel\/rank-rent\/[a-f0-9-]{36}\/$/i.test(path)) return errorPage('Página no encontrada.', 404);
+        const match = /^([a-f0-9-]{36})\/(vista-previa\/|subir-imagen\/)?$/i.exec(path.slice(clientPath.length));
+        if (!match) return errorPage('Página no encontrada.', 404);
+        const id = uuid(match[1]);
+        const page = await repo.clientPage(id, user.id);
+        if (get && !match[2]) return html(clientEditor(page, page.assignment, url.searchParams.get('guardado') === '1', !!media));
+        if (!post) return errorPage('Página no encontrada.', 404);
+        if (match[2] === 'subir-imagen/') {
+          if (!media) throw new RankRentError('Carga de imágenes no habilitada.', 503);
+          const path = await media.upload(req, id, user.id, hash => repo.reserveMedia(id, user.id, page.assignment, hash));
+          return Response.json({ url: origin + path }, { headers: privateHeaders });
+        }
         const form = await formData(req);
-        await repo.editBusiness(uuid(path.slice(clientPath.length, -1)), user.id, {
-          ...jsonField(form, 'media'), ...Object.fromEntries(form),
-        });
-        return redirect(clientPath);
+        const data = Object.fromEntries(form);
+        const submittedAssignment = form.has('assignment') ? uuid(form.get('assignment')) : null;
+        if (submittedAssignment && submittedAssignment !== page.assignment) {
+          throw new RankRentError('El alquiler cambió. Vuelve a abrir el editor.', 409);
+        }
+        const details = form.has('order') ? business({
+          ...data, order: form.getAll('order'),
+          hidden: Object.keys(commercialSections).filter(key => !form.getAll('visible').includes(key)),
+          logo: data.logo_url || data.logo_alt ? { url: data.logo_url, alt: data.logo_alt } : null,
+          photos: editorRows(form, 'photos').map(row => ({ alt: row.title, url: row.body })),
+          products: editorRows(form, 'products'), services: editorRows(form, 'services'), faq: editorRows(form, 'faq'),
+          socials: editorRows(form, 'socials').map(row => ({ name: row.title, url: row.body })),
+        }) : business({ ...page.business, ...jsonField(form, 'media'), ...data });
+        if (match[2]) return html(landing({ ...page, business: details }, { preview: true, embedded: true }));
+        await repo.editBusiness(id, user.id, details, page.assignment);
+        return redirect(form.has('order') ? clientPath + id + '/?guardado=1' : clientPath);
       }
       if (eventPath) {
         const form = await formData(req);
@@ -192,7 +236,7 @@ export function createRankRentRoutes(sql: Sql, auth: Auth, env: Env) {
         // Availability is checked again under the same lock used by assignments on submission.
         const page = await repo.page(id, 'private');
         if (page?.editorial_state !== 'PUBLISHED' || page.commercial_state !== 'AVAILABLE') return errorPage('Esta página no está disponible.', 404);
-        if (match[2]) return get ? html(landing(page, { preview: true, palette: palette(url.searchParams.get('palette')) })) :
+        if (match[2]) return get ? html(landing(page, { preview: true, market: true, palette: url.searchParams.has('palette') ? palette(url.searchParams.get('palette')) : undefined })) :
           new Response(null, { status: 405, headers: { ...privateHeaders, allow: 'GET' } });
         const user = await auth.currentUser(req);
         if (post) {

@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import postgres from 'postgres';
-import { draft, marketPath, origin } from '../rank-rent/model';
+import sharp from 'sharp';
+import { draft, marketPath, models, origin, type Model, type Palette } from '../rank-rent/model';
 import { pilotDrafts, pilotPage } from '../rank-rent/pilots';
 import { landing, marketplace } from '../rank-rent/render';
 import { rankRentRepository } from '../rank-rent/repository';
@@ -9,7 +10,7 @@ import { createRankRentRoutes } from '../rank-rent/routes';
 
 const external = process.env.AD507_TEST_DATABASE_URL;
 const databaseName = 'rank_rent_test_' + crypto.randomUUID().replaceAll('-', '');
-const admin = crypto.randomUUID(), client = crypto.randomUUID(), other = crypto.randomUUID();
+const admin: string = crypto.randomUUID(), client: string = crypto.randomUUID(), other: string = crypto.randomUUID();
 const auth = { currentUser: async (req: Request) => {
   const id = req.headers.get('x-fixture-user');
   return id && [admin, client, other].includes(id) ? { id, roles: id === admin ? ['ADMIN'] : ['CLIENT'] } : null;
@@ -77,6 +78,20 @@ test('reuses both pilot routes, renders Spanish editorial HTML and rejects unsaf
   expect(marketplace([], new URLSearchParams(), 1)).toContain('No hay páginas disponibles');
 });
 
+test('selects five layouts with four palettes and preserves editorial metadata', () => {
+  const page = { ...pilotPage(pilotDrafts[1]), editorial_state: 'PUBLISHED' as const };
+  for (const [key, config] of Object.entries(models)) {
+    expect(Object.keys(config.palettes)).toHaveLength(4);
+    for (const selected of Object.keys(config.palettes)) {
+      const html = landing(page, { model: key as Model, palette: selected as Palette });
+      expect(html).toContain('data-model="' + key + '"');
+      expect(html).toContain('data-palette="' + selected + '"');
+      expect(html).toContain('rel="canonical" href="' + origin + page.route);
+      expect(html).toContain('¿Puedo viajar con mascotas?');
+    }
+  }
+});
+
 test.skipIf(!external)('persists unique pages and isolates editorial, administrative and commercial lifecycles', async () => {
   const seed = pilotDrafts[1];
   const insertions = await Promise.allSettled([repo.create(seed, admin), repo.create(seed, admin)]);
@@ -102,6 +117,8 @@ test.skipIf(!external)('persists unique pages and isolates editorial, administra
   await apply(id, 'price', { monthly_cents: 12345 });
   const available = await (await handle(request(seed.route)))!.text();
   expect(available).toContain('Alquila esta página');
+  expect(available).toContain('Cómo funciona');
+  expect(available).toContain('Condiciones del alquiler');
   expect(available).toContain('rel="canonical" href="' + origin + seed.route);
   expect(available).toContain('application/ld+json');
   expect(await (await handle(request('/sitemap-rank-rent.xml')))!.text()).toContain(seed.route);
@@ -145,8 +162,73 @@ test.skipIf(!external)('persists unique pages and isolates editorial, administra
   expect((await handle(request('/rank-rent/event/', undefined, { page: id, kind: 'VISIT', consent: 'true' })))?.status).toBe(204);
   expect((await repo.clientPages(owner))[0].metrics).toEqual({ VISIT: 1 });
 
+  const [term] = await repo.clientPages(owner);
+  const editorPath = '/panel/rank-rent/' + id + '/';
+  expect((await handle(request(editorPath, stranger)))?.status).toBe(404);
+  const editor = await (await handle(request(editorPath, owner)))!.text();
+  expect(editor).toContain('Orden y visibilidad');
+  expect(editor).not.toContain('JSON');
+  const externalCalls = new Map<string, Uint8Array>();
+  const mediaHandler = createRankRentRoutes(sql, auth, {
+    ...env, AD507_R2_CONFIGURATION_VERIFIED: 'true', R2_ACCOUNT_ID: '0'.repeat(32),
+    R2_BUCKET: 'direcciones507-media', R2_ACCESS_KEY_ID: 'fixture', R2_SECRET_ACCESS_KEY: 'fixture',
+  }, (async (url, options) => {
+    const key = new URL(String(url)).pathname;
+    if (options?.method === 'PUT') {
+      externalCalls.set(key, new Uint8Array(options.body as Uint8Array));
+      return new Response(null, { status: 200 });
+    }
+    const image = externalCalls.get(key);
+    return image ? new Response(new Uint8Array(image), { headers: { 'content-type': 'image/webp' } }) :
+      new Response(null, { status: 404 });
+  }) as typeof fetch);
+  const png = await sharp({ create: { width: 32, height: 32, channels: 3, background: '#006050' } }).png().toBuffer();
+  const upload = (actor: string) => new Request(origin + editorPath + 'subir-imagen/', {
+    method: 'POST', headers: { origin, 'x-fixture-user': actor, 'content-type': 'image/png' }, body: new Uint8Array(png),
+  });
+  expect((await mediaHandler(upload(stranger)))?.status).toBe(404);
+  const uploaded = await mediaHandler(upload(owner));
+  expect(uploaded?.status).toBe(200);
+  const { url } = await uploaded!.json() as { url: string };
+  const imagePath = new URL(url).pathname;
+  expect(await (await mediaHandler(upload(owner)))!.json()).toEqual({ url });
+  expect(externalCalls.size).toBe(1);
+  expect((await mediaHandler(request(imagePath)))?.status).toBe(404);
+  expect((await mediaHandler(request(imagePath, owner)))?.status).toBe(200);
+  const form = new URLSearchParams({
+    assignment: (await repo.clientPage(id, owner)).assignment, name: business.name, intro: 'Perfil comercial de prueba',
+    model: 'urban-motion', palette: 'earth', photos_title: 'Foto de prueba', photos_body: url,
+    faq_title: '¿Atienden con cita?', faq_body: 'Consulta el horario.',
+    products_title: 'Producto de prueba', products_body: 'Descripción de prueba.',
+    order: 'products', visible: 'photos', title: 'Intento de cambiar el SEO',
+  });
+  form.append('order', 'faq');
+  form.append('visible', 'faq');
+  form.append('visible', 'products');
+  const editRequest = (path: string, actor: string) => new Request(origin + path, {
+    method: 'POST', headers: { origin, 'x-fixture-user': actor }, body: form,
+  });
+  const preview = await handle(editRequest(editorPath + 'vista-previa/', owner));
+  expect(preview?.status).toBe(200);
+  expect(await preview!.text()).toContain('data-model="urban-motion"');
+  expect((await repo.page(id, 'private'))?.business?.model).toBeNull();
+  expect((await handle(editRequest(editorPath, owner)))?.status).toBe(303);
+  const saved = (await repo.page(id, 'private'))!;
+  expect(saved.title).toBe(seed.title);
+  expect(saved.business?.photos[0].url).toBe(url);
+  expect(saved.business?.order.slice(0, 2)).toEqual(['products', 'faq']);
+  expect((await mediaHandler(request(imagePath)))?.status).toBe(200);
+  const personalized = await (await handle(request(seed.route)))!.text();
+  expect(personalized).toContain('Producto de prueba');
+  expect(personalized).toContain('¿Atienden con cita?');
+  expect(personalized).not.toContain('Perfil comercial de prueba');
+  expect(personalized).not.toContain('Cómo funciona');
+  expect(term.kind).toBe('RENTED');
+
   await apply(id, 'renew', { hours: 24 });
   expect((await repo.clientPages(owner))[0].metrics).toBeNull();
+  expect((await mediaHandler(request(imagePath)))?.status).toBe(200);
+  expect((await handle(editRequest(editorPath, owner)))?.status).toBe(409);
   await sql`UPDATE ad507.rank_rent_assignments SET started_at=now()-interval '2 days', expires_at=now()-interval '1 day'
     WHERE page_id=${id} AND closed_at IS NULL`;
   expect((await repo.page(seed.route, 'public'))?.commercial_state).toBe('EXPIRED');
@@ -154,6 +236,7 @@ test.skipIf(!external)('persists unique pages and isolates editorial, administra
   expect(expired).not.toContain(business.name);
   expect(expired).not.toContain('Alquila esta página');
   expect((await repo.clientPages(owner))).toBeEmpty();
+  expect((await mediaHandler(request(imagePath, owner)))?.status).toBe(404);
   await apply(id, 'release');
   expect(await (await handle(request(marketPath)))!.text()).toContain(seed.title);
   await apply(id, 'unpublish');

@@ -33,8 +33,7 @@ if ('IntersectionObserver' in window && !matchMedia('(prefers-reduced-motion: re
   document.querySelectorAll('[data-reveal]').forEach(element => observer.observe(element));
 }
 
-const gallery = document.querySelector('[data-gallery]');
-if (gallery) {
+for (const gallery of document.querySelectorAll('[data-gallery]')) {
   const figures = [...gallery.querySelectorAll('.gallery-fallback img')];
   const stage = gallery.querySelector('.stage');
   const thumbnails = [...gallery.querySelectorAll('[data-photo]')];

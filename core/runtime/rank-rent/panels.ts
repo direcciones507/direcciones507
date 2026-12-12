@@ -1,6 +1,6 @@
 import { provinces, territories, territorySource, type GenerationBatch, type generationRepository } from './generation';
 import { countryConfiguration, INITIAL_COUNTRIES } from '../country-configuration';
-import { editorialTransitions, models, palettes, marketPath, type Page } from './model';
+import { business, commercialSections, editorialTransitions, models, marketPath, type CommercialSection, type Model, type Page } from './model';
 import { amount, escape, navigation, paletteSelect, shell } from './render';
 import type { rankRentRepository } from './repository';
 
@@ -19,21 +19,22 @@ function button(label: string, action?: string) {
 function input(name: string, label: string, value: unknown = '', extra = '') {
   return '<label>' + escape(label) + '<input name="' + name + '" value="' + escape(value) + '" ' + extra + '></label>';
 }
-function textarea(name: string, label: string, value: unknown) {
-  return '<label>' + escape(label) + '<textarea name="' + name + '">' + escape(JSON.stringify(value, null, 2)) + '</textarea></label>';
+function modelsSelect(selected: Model = 'nature-cinematic') {
+  return '<label>Modelo visual <select name="model" data-model-select>' + Object.entries(models).map(([id, model]) =>
+    '<option value="' + id + '" data-palettes="' + escape(JSON.stringify(model.palettes)) + '"' +
+    (id === selected ? ' selected' : '') + '>' + escape(model.name) + '</option>').join('') + '</select></label>';
 }
-function modelsSelect() {
-  return '<label>Modelo visual <select name="model">' + Object.entries(models).map(([id, model]) =>
-    '<option value="' + id + '"' + (model.ready ? '' : ' disabled') + '>' + escape(model.name) + (model.ready ? '' : ' · En preparación') + '</option>').join('') + '</select></label>';
-}
-function fieldGroup(name: string, label: string, rows: { title: string; body: string }[], photos = false) {
+function fieldGroup(name: string, label: string, rows: { title: string; body: string }[], kind: 'photo' | 'link' | 'text' = 'text', upload = false) {
+  const photos = kind === 'photo';
   function row(value = { title: '', body: '' }) {
     return '<div class="rank-editor-row">' +
       input(name + '_title', photos ? 'Texto alternativo' : 'Título', value.title, 'maxlength="180"') +
-      (photos ? input(name + '_body', 'URL HTTPS de la foto autorizada', value.body, 'type="url"') :
-        '<label>Texto<textarea name="' + name + '_body" maxlength="2500">' + escape(value.body) + '</textarea></label>') + '</div>';
+      (kind !== 'text' ? input(name + '_body', photos ? 'URL HTTPS de la foto autorizada' : 'Enlace HTTPS', value.body, 'type="url"') :
+        '<label>Texto<textarea name="' + name + '_body" maxlength="2500">' + escape(value.body) + '</textarea></label>') +
+      (upload ? '<label>Subir fotografía<input type="file" accept="image/jpeg,image/png,image/webp" data-upload-image="photos_body"></label>' : '') +
+      '<button type="button" class="btn ghost" data-remove-editor-row>Quitar</button></div>';
   }
-  return '<fieldset data-editor-group data-limit="' + (photos ? 16 : 20) + '"><legend>' + label +
+  return '<fieldset data-editor-group data-limit="' + (photos ? 16 : kind === 'link' ? 10 : 20) + '"><legend>' + label +
     '</legend><div data-editor-rows>' + (rows.length ? rows.map(row).join('') : row()) +
     '</div><template>' + row() + '</template><button class="btn ghost" type="button" data-add-editor-row>Añadir</button>' +
     '<p>Para eliminar una entrada, borra sus dos campos.</p></fieldset>';
@@ -43,10 +44,10 @@ function draftFields(page: Page) {
   return input('title', 'Título SEO', page.title, 'required maxlength="150"') +
     input('description', 'Descripción SEO', page.description, 'required maxlength="320"') +
     input('keyword', 'Palabra clave principal', content.keyword, 'required maxlength="150"') +
-    modelsSelect() + paletteSelect(content.palette) + '<label>Introducción<textarea name="intro" maxlength="2500">' +
+    modelsSelect(content.model) + paletteSelect(content.palette, 'palette', content.model) + '<label>Introducción<textarea name="intro" maxlength="2500">' +
     escape(content.intro) + '</textarea></label>' + fieldGroup('sections', 'Secciones informativas', content.sections) +
     fieldGroup('faq', 'Preguntas frecuentes', content.faq) + fieldGroup('services', 'Servicios', content.services) +
-    fieldGroup('photos', 'Fotografías autorizadas', content.photos.map(photo => ({ title: photo.alt, body: photo.url })));
+    fieldGroup('photos', 'Fotografías autorizadas', content.photos.map(photo => ({ title: photo.alt, body: photo.url })), 'photo');
 }
 export const adminViews = {
   generar: 'Generar páginas', inventario: 'Inventario', publicaciones: 'Publicaciones', marketplace: 'Marketplace',
@@ -70,8 +71,7 @@ export function generatorForm(saved: Awaited<ReturnType<ReturnType<typeof genera
     '<div class="rank-form-grid"><label>País <select name="country">' + INITIAL_COUNTRIES.map(code =>
       '<option value="' + code + '">' + escape(countryConfiguration(code).name) + '</option>').join('') + '</select></label>' +
     input('category', 'Categoría comercial', '', 'required maxlength="80" list="rank-categories"') +
-    modelsSelect() + '<label>Paleta <select name="palette"><option value="auto">Recomendación automática</option>' +
-    Object.entries(palettes).map(([id, label]) => '<option value="' + id + '">' + label + '</option>').join('') + '</select></label></div>' +
+    modelsSelect() + paletteSelect().replace('<option value="forest" selected>', '<option value="auto" selected>Recomendación automática</option><option value="forest">') + '</div>' +
     '<datalist id="rank-categories">' + [...new Set(saved.map(row => row.category))].map(value =>
       '<option value="' + escape(value) + '">').join('') + '</datalist>' +
     '<datalist id="rank-provinces">' + provinces.map(value => '<option value="' + escape(value) + '">').join('') + '</datalist>' +
@@ -121,8 +121,10 @@ export function adminList(pages: Page[], counts: Record<string, unknown>, curren
     marketplace: '<p>Publicadas y disponibles.</p>' + (published ? '<p><a href="' + marketPath + '">Abrir marketplace público</a></p>' : '<p>Marketplace público desactivado.</p>') + catalog,
     alquileres: catalog,
     estadisticas: metrics + '<p>Visitas con consentimiento e interacciones registradas por el Core. Search Console y GA4 aún no están conectados.</p>',
-    plantillas: '<ul>' + Object.values(models).map(model => '<li>' + escape(model.name) + ' · ' +
-      (model.ready ? 'Disponible' : 'En preparación') + '</li>').join('') + '</ul><h2>Paletas de Nature Cinematic</h2>' + paletteSelect(),
+    plantillas: '<div class="cards">' + Object.entries(models).map(([id, model]) =>
+      '<article class="card" data-model="' + id + '"><h2>' + escape(model.name) + '</h2><ul>' +
+      Object.values(model.palettes).map(label => '<li>' + escape(label) + '</li>').join('') +
+      '</ul><a class="btn" href="' + adminPath + 'piloto/boquete/?modelo=' + id + '">Ver modelo</a></article>').join('') + '</div>',
     configuracion: '<dl><dt>Publicación pública</dt><dd>' + (published ? 'Habilitada' : 'Desactivada') +
       '</dd><dt>Generación</dt><dd>Editorial local, sin consumo de créditos de IA.</dd></dl><p><a href="' +
       escape(territorySource) + '" rel="noreferrer">Referencia provincial de Panamá</a></p>',
@@ -170,7 +172,6 @@ export function adminDetail(page: Page, detail: Awaited<ReturnType<ReturnType<ty
 }
 export function clientPanel(pages: Awaited<ReturnType<ReturnType<typeof rankRentRepository>['clientPages']>>) {
   return panel('Mis páginas alquiladas', pages.map(page => {
-    const value = page.business;
     const metrics = page.metrics ? '<dl>' + Object.entries({
       VISIT: 'Visitas con consentimiento', WHATSAPP: 'Clics en WhatsApp', PHONE: 'Clics en teléfono',
       DIRECTIONS: 'Clics en Cómo llegar',
@@ -178,13 +179,44 @@ export function clientPanel(pages: Awaited<ReturnType<ReturnType<typeof rankRent
     return '<section class="s"><h2>' + escape(page.title) + '</h2><p>' + escape(stateLabels[page.kind]) +
       ' · Vence <time>' + escape(new Date(page.expires_at).toISOString()) + '</time></p>' + metrics +
       (page.editorial_state === 'PUBLISHED' ? '<p><a href="' + escape(page.route) + '">Ver página</a></p>' : '') +
-      (page.kind === 'RENTED' ? '<form method="post" action="' + clientPath + page.id + '/" class="form">' +
-        input('name', 'Nombre comercial', value.name, 'required maxlength="150"') +
-        input('phone', 'Teléfono', value.phone) + input('whatsapp', 'WhatsApp', value.whatsapp) +
-        input('hours', 'Horario', value.hours) + input('location', 'Ubicación', value.location) +
-        input('website', 'Sitio web', value.website, 'type="url"') + input('map', 'Mapa', value.map, 'type="url"') +
-        paletteSelect(value.palette ?? 'forest') + textarea('media', 'Logotipo, fotos, servicios y redes sociales (JSON)', {
-          logo: value.logo, photos: value.photos, services: value.services, socials: value.socials,
-        }) + button('Guardar información comercial') + '</form>' : '') + '</section>';
+      (page.kind === 'RENTED' ? '<p><a class="btn" href="' + clientPath + page.id + '/">Editar página</a></p>' : '') + '</section>';
   }).join('') || '<p>No tienes asignaciones activas.</p>', [['/panel', 'Mi cuenta']]);
+}
+
+export function clientEditor(page: Page, assignment: string, saved: boolean, upload: boolean) {
+  const value = business(page.business);
+  const currentModel = value.model ?? page.content.model;
+  const path = clientPath + page.id + '/';
+  const sections = value.order.map(key => {
+    const label = commercialSections[key as CommercialSection];
+    return '<li data-section-row><input type="hidden" name="order" value="' + key + '">' +
+      '<label><input type="checkbox" name="visible" value="' + key + '"' + (value.hidden.includes(key) ? '' : ' checked') + '>' +
+      escape(label) + '</label><button type="button" class="btn ghost" aria-label="Subir ' + escape(label) +
+      '" data-move-section="-1">↑</button><button type="button" class="btn ghost" aria-label="Bajar ' + escape(label) +
+      '" data-move-section="1">↓</button></li>';
+  }).join('');
+  return panel('Editar página alquilada', '<p>' + escape(page.title) + ' · <a href="' + escape(page.route) + '">Ver página</a></p>' +
+    (saved ? '<p role="status">Cambios guardados.</p>' : '') +
+    '<div class="rank-editor"><form method="post" action="' + path + '" class="form" data-tenant-editor data-preview-url="' + path +
+    'vista-previa/"' + (upload ? ' data-upload-url="' + path + 'subir-imagen/"' : '') + '><input type="hidden" name="assignment" value="' + assignment + '">' +
+    '<div class="rank-form-grid">' + modelsSelect(currentModel) + paletteSelect(value.palette ?? page.content.palette, 'palette', currentModel) + '</div>' +
+    '<fieldset><legend>Presentación y contacto</legend><div class="rank-form-grid">' +
+    input('name', 'Nombre comercial', value.name, 'required maxlength="150"') +
+    input('phone', 'Teléfono', value.phone, 'type="tel"') + input('whatsapp', 'WhatsApp', value.whatsapp, 'type="tel"') +
+    input('hours', 'Horarios', value.hours, 'maxlength="500"') + input('location', 'Ubicación', value.location, 'maxlength="300"') +
+    input('website', 'Sitio web', value.website, 'type="url"') + input('map', 'Enlace del mapa', value.map, 'type="url"') +
+    '</div><label>Descripción del negocio<textarea name="intro" maxlength="2500">' + escape(value.intro) + '</textarea></label></fieldset>' +
+    '<fieldset><legend>Logotipo</legend><div class="rank-form-grid">' +
+    input('logo_url', 'URL HTTPS del logotipo', value.logo?.url, 'type="url"') +
+    input('logo_alt', 'Texto alternativo del logotipo', value.logo?.alt, 'maxlength="180"') +
+    (upload ? '<label>Subir logotipo<input type="file" accept="image/jpeg,image/png,image/webp" data-upload-image="logo_url"></label>' : '') +
+    '</div></fieldset>' +
+    fieldGroup('photos', 'Fotografías', value.photos.map(photo => ({ title: photo.alt, body: photo.url })), 'photo', upload) +
+    fieldGroup('products', 'Productos', value.products) + fieldGroup('services', 'Servicios', value.services) +
+    fieldGroup('socials', 'Redes sociales', value.socials.map(link => ({ title: link.name, body: link.url })), 'link') +
+    fieldGroup('faq', 'Preguntas frecuentes', value.faq) +
+    '<fieldset><legend>Orden y visibilidad de secciones comerciales</legend><ol class="rank-section-order">' + sections + '</ol></fieldset>' +
+    button('Guardar cambios') + '</form><aside class="rank-editor-preview"><h2>Vista previa</h2>' +
+    '<p data-preview-status role="status"></p><iframe title="Vista previa de la página" sandbox="allow-same-origin"></iframe></aside></div>',
+    [[clientPath, 'Mis páginas alquiladas'], ['/panel', 'Mi Panel']]);
 }

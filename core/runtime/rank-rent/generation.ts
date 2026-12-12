@@ -2,7 +2,7 @@ import type { Sql } from 'postgres';
 import { countryConfiguration, requestCountry } from '../country-configuration';
 import reference from '../radar/data/panama-adm1-reference.json';
 import { slug } from './engine.mjs';
-import { draft, models, palette, RankRentError } from './model';
+import { draft, model, palette, RankRentError } from './model';
 import { pilotDrafts } from './pilots';
 import { insertRankRentDraft } from './repository';
 
@@ -33,8 +33,7 @@ export function generationInput(form: URLSearchParams): Input[] {
   const category = text(form.get('category') ?? undefined, 80, true);
   slug(category);
   const country = requestCountry(form.get('country'));
-  const model = form.get('model') ?? 'nature-cinematic';
-  if (model !== 'nature-cinematic' || !models[model].ready) throw new RankRentError('El modelo seleccionado aún no está disponible.');
+  const selectedModel = model(form.get('model'));
   const selected = form.get('palette') ?? 'auto';
   if (selected !== 'auto' && selected !== palette(selected)) throw new RankRentError('Paleta inválida.');
   const source = text(form.get('source') ?? undefined, 2000);
@@ -51,7 +50,7 @@ export function generationInput(form: URLSearchParams): Input[] {
     throw new RankRentError('Selecciona entre 1 y 24 localidades.');
   }
   return locality.map((value, i) => ({
-    country, category, model, palette: selected, notes, source,
+    country, category, model: selectedModel, palette: selected, notes, source,
     province: text(province[i], 65, true), district: text(district[i], 65, true), locality: text(value, 65, true),
   }));
 }
@@ -102,7 +101,7 @@ export function generateDraft(input: Input) {
   };
   const generated = draft({ ...base, content });
   const existing = pilotDrafts.find(page => page.route === generated.route);
-  return existing ? draft({ ...existing, content: { ...existing.content, palette: selected } }) : generated;
+  return existing ? draft({ ...existing, content: { ...existing.content, model: input.model, palette: selected } }) : generated;
 }
 
 export function generationRepository(sql: Sql) {

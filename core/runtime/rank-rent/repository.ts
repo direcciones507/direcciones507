@@ -153,7 +153,9 @@ export function rankRentRepository(sql: Sql) {
           if (!reserved && !monthsPrice) throw new RankRentError('Configura el precio mensual antes de asignar.');
           const [user] = await tx`SELECT id FROM ad507.users WHERE id=${client} AND status='ACTIVE'`;
           if (!user) throw new RankRentError('El cliente debe tener una cuenta activa.');
-          const details = renewal ? business(assignment.business) : business(data.business ?? {});
+          const details = renewal
+            ? { ...business(assignment.business), uploads: assignment.business.uploads ?? [] }
+            : business(data.business ?? {});
           if (!reserved && !details.name) throw new RankRentError('Indica el nombre comercial.');
           const hours = duration(data.hours ?? (reserved ? 72 : 720), reserved ? 720 : 8760);
           if (assignment) await tx`UPDATE ad507.rank_rent_assignments SET closed_at=now() WHERE id=${assignment.id}`;
@@ -192,17 +194,45 @@ export function rankRentRepository(sql: Sql) {
         FROM ad507.rank_rent_assignments a JOIN ad507.rank_rent_pages p ON p.id=a.page_id
         WHERE a.client_id=${client} AND a.closed_at IS NULL AND a.expires_at > now() ORDER BY p.title LIMIT 100`;
     },
-    async editBusiness(id: string, actor: string, value: unknown) {
+    async clientPage(id: string, actor: string) {
+      const [page] = await sql.unsafe<(Page & { assignment: string })[]>(`
+        SELECT ${projection}, a.id AS assignment FROM ad507.rank_rent_pages p ${join}
+        WHERE p.id=$1 AND a.client_id=$2 AND a.kind='RENTED' AND a.expires_at>now()`, [id, actor]);
+      if (!page) throw new RankRentError('No hay un alquiler activo para esta página.', 404);
+      return page;
+    },
+    async editBusiness(id: string, actor: string, value: unknown, assignment: string | null = null) {
       const details = business(value);
       if (!details.name) throw new RankRentError('Indica el nombre comercial.');
       return sql.begin(async tx => {
         await lock(tx, id);
-        const rows = await tx`UPDATE ad507.rank_rent_assignments SET business=${tx.json(details)}
+        const rows = await tx`UPDATE ad507.rank_rent_assignments SET business=${tx.json(details)}::jsonb ||
+          jsonb_build_object('uploads', COALESCE(business->'uploads', '[]'::jsonb))
           WHERE page_id=${id} AND client_id=${actor} AND closed_at IS NULL AND expires_at > now()
-            AND kind='RENTED' RETURNING id`;
+            AND kind='RENTED' AND (${assignment}::uuid IS NULL OR id=${assignment}) RETURNING id`;
         if (!rows.length) throw new RankRentError('No hay un alquiler activo para esta página.', 404);
         await audit(tx, id, actor, 'UPDATE_BUSINESS', rows[0].id);
       });
+    },
+    async reserveMedia(id: string, actor: string, assignment: string, hash: string) {
+      return sql.begin(async tx => {
+        await lock(tx, id);
+        const [row] = await tx`SELECT business FROM ad507.rank_rent_assignments WHERE id=${assignment}
+          AND page_id=${id} AND client_id=${actor} AND kind='RENTED' AND closed_at IS NULL AND expires_at>now()`;
+        if (!row) throw new RankRentError('No hay un alquiler activo para esta página.', 404);
+        const uploads: string[] = row.business.uploads ?? [];
+        if (uploads.includes(hash)) return;
+        if (uploads.length >= 100) throw new RankRentError('Se alcanzó el límite de archivos de este alquiler.', 409);
+        await tx`UPDATE ad507.rank_rent_assignments SET business=jsonb_set(business,'{uploads}',${tx.json([...uploads, hash])})
+          WHERE id=${assignment}`;
+      });
+    },
+    async mediaAssignment(id: string, owner: string, hash: string) {
+      const [row] = await sql`SELECT p.editorial_state, a.business FROM ad507.rank_rent_assignments a
+        JOIN ad507.rank_rent_pages p ON p.id=a.page_id
+        WHERE a.page_id=${id} AND a.client_id=${owner} AND a.kind='RENTED' AND a.closed_at IS NULL AND a.expires_at>now()
+          AND a.business->'uploads' ? ${hash}`;
+      return row;
     },
     async track(id: string, kind: Event) {
       await sql.begin(async tx => {

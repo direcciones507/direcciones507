@@ -8,11 +8,30 @@ export const palettes = {
 } as const;
 export const models = {
   'nature-cinematic': { name: 'Nature Cinematic', palettes, ready: true },
-  'luxury-editorial': { name: 'Luxury Editorial', ready: false },
-  'urban-motion': { name: 'Urban Motion', ready: false },
-  'modern-business': { name: 'Modern Business', ready: false },
-  'experience-immersive': { name: 'Experience Immersive', ready: false },
+  'luxury-editorial': { name: 'Luxury Editorial', ready: true, palettes: {
+    forest: 'Marfil y champán', earth: 'Terracota pulida', mist: 'Porcelana azul', black: 'Ónix y oro',
+  } },
+  'urban-motion': { name: 'Urban Motion', ready: true, palettes: {
+    forest: 'Verde eléctrico', earth: 'Naranja señal', mist: 'Azul neón', black: 'Asfalto violeta',
+  } },
+  'modern-business': { name: 'Modern Business', ready: true, palettes: {
+    forest: 'Jade corporativo', earth: 'Arcilla cálida', mist: 'Azul profesional', black: 'Grafito digital',
+  } },
+  'experience-immersive': { name: 'Experience Immersive', ready: true, palettes: {
+    forest: 'Selva luminosa', earth: 'Atardecer mineral', mist: 'Horizonte lavanda', black: 'Noche coral',
+  } },
 } as const;
+export type Model = keyof typeof models;
+export const commercialSections = {
+  profile: 'Presentación', products: 'Productos', services: 'Servicios', photos: 'Fotografías',
+  contact: 'Contacto y ubicación', faq: 'Preguntas frecuentes del negocio',
+} as const;
+export type CommercialSection = keyof typeof commercialSections;
+export function model(value: unknown): Model {
+  if (value == null || value === '') return 'nature-cinematic';
+  if (typeof value !== 'string' || !Object.hasOwn(models, value)) throw new RankRentError('Modelo visual inválido.');
+  return value as Model;
+}
 export const countries = Object.fromEntries(INITIAL_COUNTRIES.map(code => [code, slug(countryConfiguration(code).name)]));
 export const publicPagePattern = new RegExp('^/(?:' + Object.values(countries).join('|') + ')/[a-z0-9-]+(?:/[a-z0-9-]+){0,2}/$');
 export const editorialTransitions = {
@@ -86,9 +105,8 @@ export function palette(value: unknown): Palette {
 }
 export function editorial(value: unknown) {
   const data = object(value);
-  if (data.model !== undefined && data.model !== 'nature-cinematic') throw new RankRentError('El modelo aún está en preparación.');
   return {
-    model: 'nature-cinematic' as const, palette: palette(data.palette), keyword: field(data.keyword, 150, true),
+    model: model(data.model), palette: palette(data.palette), keyword: field(data.keyword, 150, true),
     intro: field(data.intro, 2500), district: field(data.district, 100),
     sections: sections(data.sections), faq: sections(data.faq), services: sections(data.services),
     photos: list(data.photos, 16, photo),
@@ -96,7 +114,19 @@ export function editorial(value: unknown) {
 }
 export function business(value: unknown) {
   const data = object(value);
+  const keys = Object.keys(commercialSections) as CommercialSection[];
+  const order = list(data.order, keys.length, value => {
+    if (typeof value !== 'string' || !Object.hasOwn(commercialSections, value)) throw new RankRentError('Sección comercial inválida.');
+    return value as CommercialSection;
+  });
+  const hidden = list(data.hidden, keys.length, value => {
+    if (typeof value !== 'string' || !Object.hasOwn(commercialSections, value)) throw new RankRentError('Sección comercial inválida.');
+    return value as CommercialSection;
+  });
   return {
+    model: data.model ? model(data.model) : null, intro: field(data.intro, 2500),
+    products: sections(data.products), faq: sections(data.faq),
+    order: [...new Set([...order, ...keys])], hidden: [...new Set(hidden)],
     name: field(data.name, 150), logo: data.logo ? photo(data.logo) : null,
     photos: list(data.photos, 16, photo), services: sections(data.services), palette: data.palette ? palette(data.palette) : null,
     phone: phone(data.phone), whatsapp: phone(data.whatsapp).replace(/^\+/, ''),

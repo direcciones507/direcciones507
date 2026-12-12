@@ -83,3 +83,105 @@ if (progress) {
   form?.addEventListener('submit', event => { event.preventDefault(); void process(); });
   if (form && Number(progress.value) < Number(progress.max)) void process();
 }
+
+document.querySelectorAll('[data-model-select]').forEach(select => {
+  const scope = select.form ?? select.closest('.rank-form-grid');
+  const palette = scope?.querySelector('[data-palette-select]');
+  if (!palette) return;
+  const update = () => {
+    const labels = JSON.parse(select.selectedOptions[0].dataset.palettes);
+    for (const option of palette.options) {
+      if (labels[option.value]) option.textContent = labels[option.value];
+    }
+  };
+  select.addEventListener('change', update);
+  update();
+});
+
+document.querySelectorAll('[data-editor-group]').forEach(group => {
+  group.addEventListener('click', event => {
+    const button = event.target.closest('[data-remove-editor-row]');
+    if (!button) return;
+    button.closest('.rank-editor-row').remove();
+    group.querySelector('[data-add-editor-row]').focus();
+    group.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+});
+
+const editor = document.querySelector('[data-tenant-editor]');
+if (editor) {
+  const preview = document.querySelector('.rank-editor-preview iframe');
+  const status = document.querySelector('[data-preview-status]');
+  let timer, current;
+  async function refreshPreview() {
+    const controller = new AbortController();
+    current = controller;
+    status.textContent = 'Actualizando vista previa…';
+    try {
+      const response = await fetch(editor.dataset.previewUrl, {
+        method: 'POST', body: new URLSearchParams(new FormData(editor)), signal: controller.signal,
+      });
+      if (!response.ok) throw new Error();
+      const content = await response.text();
+      if (controller.signal.aborted) return;
+      preview.srcdoc = content;
+      status.textContent = 'Vista previa actualizada.';
+    } catch {
+      if (!controller.signal.aborted) status.textContent = 'Completa los datos en edición para actualizar la vista previa.';
+    }
+  }
+  function queuePreview() {
+    clearTimeout(timer);
+    current?.abort();
+    timer = setTimeout(refreshPreview, 180);
+  }
+  editor.addEventListener('input', queuePreview);
+  editor.addEventListener('change', queuePreview);
+  editor.addEventListener('click', event => {
+    const button = event.target.closest('[data-move-section]');
+    if (!button) return;
+    const row = button.closest('[data-section-row]');
+    const moveUp = button.dataset.moveSection === '-1';
+    const sibling = moveUp ? row.previousElementSibling : row.nextElementSibling;
+    if (!sibling) return;
+    sibling.insertAdjacentElement(moveUp ? 'beforebegin' : 'afterend', row);
+    button.focus();
+    queuePreview();
+  });
+  queuePreview();
+}
+
+if (editor?.dataset.uploadUrl) {
+  const submit = editor.querySelector('button:not([type])');
+  let uploading = 0;
+  editor.addEventListener('change', async event => {
+    const picker = event.target.closest('[data-upload-image]');
+    if (!picker?.files[0]) return;
+    const row = picker.closest('.rank-editor-row, fieldset');
+    const target = row.querySelector('[name="' + picker.dataset.uploadImage + '"]');
+    const message = document.createElement('span');
+    message.setAttribute('role', 'status');
+    message.textContent = 'Subiendo imagen…';
+    picker.after(message);
+    picker.disabled = true;
+    uploading++;
+    submit.disabled = true;
+    try {
+      const file = picker.files[0];
+      const response = await fetch(editor.dataset.uploadUrl, { method: 'POST',
+        body: file, headers: { 'content-type': file.type } });
+      if (!response.ok) throw new Error();
+      const result = await response.json();
+      target.value = result.url;
+      target.dispatchEvent(new Event('input', { bubbles: true }));
+      message.textContent = 'Imagen subida. Completa el texto alternativo y guarda los cambios.';
+    } catch {
+      message.textContent = 'No se pudo subir la imagen. Comprueba el formato y el tamaño (máximo 8 MB).';
+    } finally {
+      picker.value = '';
+      picker.disabled = false;
+      uploading--;
+      submit.disabled = uploading > 0;
+    }
+  });
+}

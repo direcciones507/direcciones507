@@ -2,7 +2,7 @@ import adminScript from './admin-client.js' with { type: 'text' };
 import style from './nature.css' with { type: 'text' };
 import script from './nature-client.js' with { type: 'text' };
 import { countryConfiguration, INITIAL_COUNTRIES } from '../country-configuration';
-import { marketPath, models, origin, palettes, type Page, type Palette, type Photo, type Section } from './model';
+import { business, commercialSections, marketPath, models, origin, type Model, type Page, type Palette, type Photo, type Section } from './model';
 
 export const assets = {
   '/rank-rent/admin.js': { body: adminScript, type: 'text/javascript' },
@@ -16,10 +16,10 @@ export function escape(value: unknown) {
   })[c]!);
 }
 export function shell(title: string, body: string, options: {
-  palette?: Palette; description?: string; canonical?: string; image?: string; schema?: object; analytics?: boolean; admin?: boolean;
+  palette?: Palette; model?: Model; description?: string; canonical?: string; image?: string; schema?: object; analytics?: boolean; admin?: boolean;
 } = {}) {
   const { description, canonical, image, schema } = options;
-  return '<!doctype html><html lang="es" data-palette="' + (options.palette ?? 'forest') + '"><head>' +
+  return '<!doctype html><html lang="es" data-palette="' + (options.palette ?? 'forest') + '" data-model="' + (options.model ?? 'nature-cinematic') + '"><head>' +
     '<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">' +
     '<title>' + escape(title) + '</title>' +
     '<meta name="robots" content="' + (canonical ? 'index,follow' : 'noindex,nofollow') + '">' +
@@ -36,13 +36,13 @@ export function html(body: string, isPublic = false, status = 200) {
   return new Response(body, { status, headers: {
     'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store',
     'x-robots-tag': isPublic ? 'index, follow' : 'noindex, nofollow',
-    'content-security-policy': "default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; img-src 'self' https:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+    'content-security-policy': "default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-src 'self'; img-src 'self' https:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
     'referrer-policy': 'no-referrer', 'x-content-type-options': 'nosniff',
   } });
 }
-export function paletteSelect(value: Palette = 'forest', name = 'palette') {
+export function paletteSelect(value: Palette = 'forest', name = 'palette', model: Model = 'nature-cinematic') {
   return '<label>Paleta <select data-palette-select name="' + escape(name) + '">' +
-    Object.entries(palettes).map(([key, label]) => '<option value="' + key + '"' + (key === value ? ' selected' : '') + '>' + label + '</option>').join('') +
+    Object.entries(models[model].palettes).map(([key, label]) => '<option value="' + key + '"' + (key === value ? ' selected' : '') + '>' + label + '</option>').join('') +
     '</select></label>';
 }
 export function navigation(links: [string, string][] = []) {
@@ -65,9 +65,9 @@ function image(value: Photo, className = 'art', eager = false) {
 function entries(items: Section[]) {
   return items.map(item => '<article class="fd" data-reveal><h3>' + escape(item.title) + '</h3><p>' + escape(item.body) + '</p></article>').join('');
 }
-function gallery(photos: Photo[]) {
+function gallery(photos: Photo[], id = 'galeria') {
   if (!photos.length) return '';
-  return '<section id="galeria" class="s wrap sec" data-gallery><h2>Galería</h2>' +
+  return '<section id="' + id + '" class="s wrap sec" data-gallery><h2>Galería</h2>' +
     '<ul class="gallery-fallback">' + photos.map(photo => '<li>' + image(photo) + '</li>').join('') + '</ul>' +
     '<div class="gal" hidden><div><div class="stage" tabindex="0" role="region" aria-label="Galería de fotos">' +
     '<button type="button" class="pv" aria-label="Foto anterior">‹</button><button type="button" class="nx" aria-label="Foto siguiente">›</button>' +
@@ -79,10 +79,25 @@ export function amount(page: Page) {
   return page.monthly_cents == null ? 'Precio pendiente de aprobación' :
     new Intl.NumberFormat('es', { style: 'currency', currency: page.currency, currencyDisplay: 'code', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(page.monthly_cents / 100) + ' al mes';
 }
-function nature(page: Page, options: { preview?: boolean; palette?: Palette; market?: boolean; related?: string; analytics?: boolean }) {
+export function rentalOffer(page: Page) {
+  return '<aside class="rent s" id="alquiler"><div class="wrap in2"><div><h2>Cómo funciona</h2>' +
+    '<p>Solicita el alquiler con tu cuenta de Direcciones LATAM. El equipo confirma disponibilidad, plazo y condiciones antes de habilitar tu acceso.</p>' +
+    '<h3>Personaliza la página</h3><p>Presenta tu negocio con tus fotografías, catálogo y horarios. Puedes cambiar el modelo y la paleta en Mi Panel. La dirección web y la guía editorial se conservan.</p>' +
+    '<h3>Beneficios comerciales</h3><p>Reúne tus servicios y canales de contacto en una página que puedes compartir con tus clientes.</p></div>' +
+    '<div><h3>Condiciones del alquiler</h3><p><strong>' + escape(amount(page)) + '</strong></p>' +
+    '<p>La solicitud está sujeta a confirmación. La tarifa, la vigencia y la renovación se acuerdan antes de activar el alquiler. El acceso de edición dura mientras la asignación esté activa.</p>' +
+    '<a class="btn" href="' + marketPath + page.id + '/">Alquila esta página</a></div></div></aside>';
+}
+function questions(items: Section[]) {
+  return items.map(item => '<details><summary>' + escape(item.title) + '</summary><p>' +
+    escape(item.body) + '</p></details>').join('');
+}
+export function landing(page: Page, options: { preview?: boolean; palette?: Palette; model?: Model; embedded?: boolean; market?: boolean; related?: string; analytics?: boolean } = {}) {
   const { content } = page;
-  const tenant = page.commercial_state === 'RENTED' ? page.business : null;
-  const photos = [...(tenant?.photos ?? []), ...content.photos];
+  const tenant = page.commercial_state === 'RENTED' && page.business ? business(page.business) : null;
+  const model = options.model ?? tenant?.model ?? content.model;
+  const photos = content.photos;
+  const cover = (tenant && !tenant.hidden.includes('photos') ? tenant.photos[0] : null) ?? photos[0];
   const country = countryConfiguration(page.country).name;
   const location = [...new Set([page.locality, content.district, page.province, country].filter(Boolean))].join(', ');
   const title = page.title.split(' | ')[0];
@@ -99,14 +114,24 @@ function nature(page: Page, options: { preview?: boolean; palette?: Palette; mar
     ...tenant.socials.map(({ url, name }) => [url, name]),
   ].filter(([href]) => href).map(([href, label, event]) => '<a class="btn ghost" href="' + escape(href) +
     '"' + (event ? ' data-rank-event="' + event + '"' : '') + ' rel="noopener noreferrer">' + escape(label) + '</a>').join('') : '';
+  const commercial = tenant ? {
+    profile: tenant.logo || tenant.intro ? '<section class="s wrap sec"><h3>Presentación</h3>' +
+      (tenant.logo ? image(tenant.logo, 'logo') : '') + '<p>' + escape(tenant.intro) + '</p></section>' : '',
+    products: tenant.products.length ? '<section class="s wrap sec"><h3>Productos</h3><div class="svc">' + entries(tenant.products) + '</div></section>' : '',
+    services: tenant.services.length ? '<section class="s wrap sec"><h3>Servicios del negocio</h3><div class="svc">' + entries(tenant.services) + '</div></section>' : '',
+    photos: gallery(tenant.photos, 'fotos-negocio'),
+    contact: tenant.location || tenant.hours || contactLinks ? '<section class="s wrap sec"><h3>Contacto y ubicación</h3><p>' +
+      escape(tenant.location) + '</p><p>' + escape(tenant.hours) + '</p><div class="ctas">' + contactLinks + '</div></section>' : '',
+    faq: tenant.faq.length ? '<section class="s wrap sec"><h3>' + escape(commercialSections.faq) + '</h3>' + questions(tenant.faq) + '</section>' : '',
+  } : null;
   const canonical = options.preview ? undefined : origin + page.route;
   const palette = options.palette ?? tenant?.palette ?? content.palette;
   return shell(page.title, navigation(links) +
-    (options.preview ? '<div class="panel-controls"><div class="wrap actions"><b>Vista previa</b>' + paletteSelect(palette) + '</div></div>' : '') +
-    '<main id="principal"' + (options.analytics ? ' data-rank-page="' + escape(page.id) + '"' : '') + '><header class="hero">' + (photos[0] ? image(photos[0], 'hero-image', true) : illustration()) +
+    (options.preview && !options.embedded ? '<div class="panel-controls"><div class="wrap actions"><b>Vista previa</b>' + paletteSelect(palette, 'palette', model) + '</div></div>' : '') +
+    '<main id="principal"' + (options.analytics ? ' data-rank-page="' + escape(page.id) + '"' : '') + '><header class="hero">' + (cover ? image(cover, 'hero-image', true) : illustration()) +
     '<div class="wrap copy"><span class="eyebrow">' + escape(location) + '</span><h1>' + heading + '</h1><p>' + escape(page.description) +
     '</p><div class="ctas"><a class="btn ghost" href="#historia">Explorar la guía <i aria-hidden="true">→</i></a>' +
-    (tenant ? '<a class="btn" href="#negocio">Ver negocio</a>' : '') + '</div></div></header>' +
+    (tenant ? '<a class="btn" href="#negocio">Ver negocio</a>' : '') + '</div></div></header><div class="rank-layout">' +
     '<section id="historia" class="s wrap sec"><div class="' + (photos[1] ? 'story' : '') + '">' +
     (photos[1] ? '<div class="fig rv" data-reveal>' + image(photos[1]) + '</div>' : '') +
     '<div class="fd" data-reveal><h2>Planifica tu estadía</h2><p>' + escape(content.intro || page.description) + '</p></div></div>' +
@@ -114,32 +139,24 @@ function nature(page: Page, options: { preview?: boolean; palette?: Palette; mar
     (content.services.length ? '<section class="s band"><div class="wrap sec"><h2>Servicios</h2><ul class="acts">' +
       content.services.map(item => '<li><h3>' + escape(item.title) + '</h3><p>' + escape(item.body) + '</p></li>').join('') + '</ul></div></section>' : '') +
     gallery(photos) +
-    (tenant ? '<section id="negocio" class="s band"><div class="wrap sec"><span class="eyebrow">Negocio asociado</span>' +
-      (tenant.logo ? image(tenant.logo, 'logo') : '') + '<h2>' + escape(tenant.name) + '</h2><p>' +
-      escape(tenant.location) + '</p><p>' + escape(tenant.hours) + '</p>' +
-      entries(tenant.services) + '<div class="ctas">' + contactLinks + '</div></div></section>' : '') +
-    (content.faq.length ? '<section class="s wrap sec" id="faq"><h2>Preguntas frecuentes</h2>' + content.faq.map(item =>
-      '<details><summary>' + escape(item.title) + '</summary><p>' + escape(item.body) + '</p></details>').join('') + '</section>' : '') +
-    (available ? '<aside class="rent panel-controls"><div class="wrap"><a href="' + marketPath + page.id +
-      '/">¿Tienes un negocio? Alquila esta página.</a></div></aside>' : '') + '</main>' +
+    (tenant && commercial ? '<section id="negocio" class="band"><header class="wrap tenant-header"><span class="eyebrow">Negocio asociado</span><h2>' +
+      escape(tenant.name) + '</h2></header>' + tenant.order.filter(key => !tenant.hidden.includes(key)).map(key => commercial[key]).join('') + '</section>' : '') +
+    (content.faq.length ? '<section class="s wrap sec" id="faq"><h2>Preguntas frecuentes</h2>' + questions(content.faq) + '</section>' : '') +
+    '</div>' + (available ? rentalOffer(page) : '') + '</main>' +
     '<footer><div class="wrap g"><a href="/">Direcciones LATAM</a>' +
     (options.related ?? '') + (options.analytics ? '<button class="btn ghost" type="button" data-cookie-settings>Preferencias de privacidad</button>' : '') + '</div></footer>', {
-      palette, description: page.description, canonical, image: photos[0]?.url, analytics: options.analytics,
+      palette, model, description: page.description, canonical, image: photos[0]?.url, analytics: options.analytics,
       schema: { '@context': 'https://schema.org', '@type': 'WebPage', name: page.title, description: page.description,
         inLanguage: 'es', url: canonical, ...(photos[0] ? { primaryImageOfPage: photos[0].url } : {}) },
     });
 }
-const renderers = { 'nature-cinematic': nature };
-export function landing(page: Page, options: Parameters<typeof nature>[1] = {}) {
-  return renderers[page.content.model](page, options);
-}
 export function marketplace(pages: Page[], search: URLSearchParams, pageNumber: number) {
   const cards = pages.slice(0, 24).map(page =>
-    '<article class="card" data-palette-card data-palette="' + page.content.palette + '">' +
+    '<article class="card" data-palette-card data-model="' + page.content.model + '" data-palette="' + page.content.palette + '">' +
     (page.content.photos[0] ? image(page.content.photos[0]) : '') + '<h2>' + escape(page.title) + '</h2>' +
     '<small>' + escape([page.locality, page.province, countryConfiguration(page.country).name].filter(Boolean).join(', ')) +
     ' · ' + escape(models[page.content.model].name) + '</small><p>' + escape(page.description) + '</p><b>' + escape(amount(page)) + '</b>' +
-    paletteSelect(page.content.palette) + '<div class="actions"><a class="btn ghost" data-preview href="' + marketPath + page.id +
+    paletteSelect(page.content.palette, 'palette', page.content.model) + '<div class="actions"><a class="btn ghost" data-preview href="' + marketPath + page.id +
     '/vista-previa/">Vista previa</a><a class="btn" href="' + marketPath + page.id + '/">Solicitar alquiler</a></div></article>').join('');
   const controls = [['q', 'Buscar'], ['province', 'Provincia'], ['locality', 'Localidad'], ['category', 'Categoría']];
   const filter = '<form class="filters" action="' + marketPath + '">' +

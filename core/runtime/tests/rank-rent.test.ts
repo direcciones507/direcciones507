@@ -5,7 +5,7 @@ import { afterAll, beforeAll, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import postgres from 'postgres';
 import sharp from 'sharp';
-import { draft, marketPath, models, origin, type Model, type Palette } from '../rank-rent/model';
+import { business, draft, marketPath, models, origin, type Model, type Palette } from '../rank-rent/model';
 import { pilotDrafts, pilotPage } from '../rank-rent/pilots';
 import { landing, marketplace } from '../rank-rent/render';
 import { rankRentRepository } from '../rank-rent/repository';
@@ -93,6 +93,35 @@ test('selects five layouts with four palettes and preserves editorial metadata',
       expect(html).toContain('rel="canonical" href="' + origin + page.route);
       expect(html).toContain('¿Puedo viajar con mascotas?');
     }
+  }
+});
+
+test('derives SEO from active visible business fields and restores editorial metadata on expiry', () => {
+  const page = { ...pilotPage(pilotDrafts[1]), editorial_state: 'PUBLISHED' as const };
+  const details = business({ name: 'Negocio & Jardín', location: 'Boquete centro', phone: '+507 6000-0000',
+    hours: 'Lunes a viernes 09:00 a 17:00', services: [{ title: 'Alojamiento', body: 'Servicio de prueba' }] });
+  const active = { ...page, commercial_state: 'RENTED' as const, business: details };
+  const canonical = 'rel="canonical" href="' + origin + page.route + '"';
+  const html = landing(active);
+  expect(html).toContain('<title>Negocio &amp; Jardín | ' + page.title + '</title>');
+  expect(html).toContain('property="og:title" content="Negocio &amp; Jardín | ' + page.title + '"');
+  expect(html).toContain('Ubicación: Boquete centro. Contacto: +50760000000. Horario: Lunes a viernes 09:00 a 17:00. Servicios: Alojamiento.');
+  expect(html).toContain(canonical);
+  expect(html).toContain('"mainEntity":{"@type":"LocalBusiness","name":"Negocio & Jardín"');
+  const hidden = landing({ ...active, business: business({ ...details, hidden: ['contact','services'] }) });
+  expect(hidden).not.toContain('60000000');
+  expect(hidden).not.toContain('Boquete centro');
+  const preview = landing(active, { preview: true });
+  expect(preview).toContain('noindex,nofollow');
+  expect(preview).not.toContain('rel="canonical"');
+  expect(preview).not.toContain('application/ld+json');
+  for (const commercial_state of ['AVAILABLE','RESERVED','EXPIRED'] as const) {
+    const inactive = landing({ ...active, commercial_state });
+    expect(inactive).toContain('<title>' + page.title + '</title>');
+    expect(inactive).toContain(canonical);
+    expect(inactive).not.toContain('Negocio &amp; Jardín');
+    expect(inactive).not.toContain('60000000');
+    expect(inactive).not.toContain('"mainEntity"');
   }
 });
 
@@ -193,6 +222,7 @@ test.skipIf(!external)('persists unique pages and isolates editorial, administra
   const business = { name: 'Registro de prueba aislado', whatsapp: '+507 1234-5678', hours: '09:00–17:00' };
   await apply(id, 'rent', { client_id: owner, business });
   const rented = await (await handle(request(seed.route)))!.text();
+  expect(rented).toContain('<title>' + business.name + ' | ' + seed.title + '</title>');
   expect(rented).toContain(business.name);
   expect(rented).toContain('https://wa.me/50712345678');
   expect(rented).not.toContain('Alquila esta página');
@@ -242,7 +272,7 @@ test.skipIf(!external)('persists unique pages and isolates editorial, administra
   expect((await mediaHandler(request(imagePath)))?.status).toBe(404);
   expect((await mediaHandler(request(imagePath, owner)))?.status).toBe(200);
   const form = new URLSearchParams({
-    assignment: (await repo.clientPage(id, owner)).assignment, name: business.name, intro: 'Perfil comercial de prueba',
+    assignment: (await repo.clientPage(id, owner)).assignment, name: 'Nombre comercial actualizado', intro: 'Perfil comercial de prueba',
     model: 'urban-motion', palette: 'earth', photos_title: 'Foto de prueba', photos_body: url,
     faq_title: '¿Atienden con cita?', faq_body: 'Consulta el horario.',
     products_title: 'Producto de prueba', products_body: 'Descripción de prueba.',
@@ -265,6 +295,8 @@ test.skipIf(!external)('persists unique pages and isolates editorial, administra
   expect(saved.business?.order.slice(0, 2)).toEqual(['products', 'faq']);
   expect((await mediaHandler(request(imagePath)))?.status).toBe(200);
   const personalized = await (await handle(request(seed.route)))!.text();
+  expect(personalized).toContain('<title>Nombre comercial actualizado | ' + seed.title + '</title>');
+  expect(personalized).toContain('rel="canonical" href="' + origin + seed.route + '"');
   expect(personalized).toContain('Producto de prueba');
   expect(personalized).toContain('¿Atienden con cita?');
   expect(personalized).not.toContain('Perfil comercial de prueba');
@@ -280,6 +312,8 @@ test.skipIf(!external)('persists unique pages and isolates editorial, administra
   expect((await repo.page(seed.route, 'public'))?.commercial_state).toBe('EXPIRED');
   const expired = await (await handle(request(seed.route)))!.text();
   expect(expired).not.toContain(business.name);
+  expect(expired).not.toContain('Nombre comercial actualizado');
+  expect(expired).toContain('<title>' + seed.title + '</title>');
   expect(expired).not.toContain('Alquila esta página');
   expect((await repo.clientPages(owner))).toBeEmpty();
   expect((await mediaHandler(request(imagePath, owner)))?.status).toBe(404);

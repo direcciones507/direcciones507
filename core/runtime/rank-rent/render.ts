@@ -92,6 +92,55 @@ function questions(items: Section[]) {
   return items.map(item => '<details><summary>' + escape(item.title) + '</summary><p>' +
     escape(item.body) + '</p></details>').join('');
 }
+// Derive public metadata from the active assignment on every render, without
+// changing the editorial record, route or canonical. Respect hidden sections.
+function landingMetadata(page: Page, tenant: ReturnType<typeof business> | null, canonical: string | undefined, cover: Photo | undefined) {
+  const title = tenant?.name ? tenant.name + ' | ' + page.title.split(' | ')[0] : page.title;
+  const visible = (key: keyof typeof commercialSections) => !!tenant && !tenant.hidden.includes(key);
+  const clean = (value: string, max: number) => {
+    const normalized = value.replace(/\s+/g, ' ').trim();
+    return normalized.length > max ? normalized.slice(0, max - 1).trimEnd() + '…' : normalized;
+  };
+  const parts: string[] = [];
+  if (tenant && visible('contact')) {
+    if (tenant.location) parts.push('Ubicación: ' + clean(tenant.location, 90));
+    if (tenant.phone) parts.push('Contacto: ' + tenant.phone);
+    else if (tenant.whatsapp) parts.push('WhatsApp: +' + tenant.whatsapp);
+    if (tenant.hours) parts.push('Horario: ' + clean(tenant.hours, 70));
+  }
+  if (tenant && visible('services') && tenant.services.length) parts.push('Servicios: ' + clean(tenant.services.map(item => item.title).join(', '), 70));
+  if (tenant && visible('products') && tenant.products.length) parts.push('Productos: ' + clean(tenant.products.map(item => item.title).join(', '), 70));
+  if (!parts.length && tenant && visible('profile') && tenant.intro) parts.push(clean(tenant.intro, 300));
+  const description = parts.length ? clean(parts.join('. ') + '.', 320) : page.description;
+  const schema: Record<string, unknown> = {
+    '@context': 'https://schema.org', '@type': 'WebPage', name: title, description,
+    inLanguage: 'es', url: canonical, ...(cover ? { primaryImageOfPage: cover.url } : {}),
+  };
+  if (tenant?.name && canonical) {
+    const types: Record<string, string> = {
+      restaurantes: 'Restaurant', restaurante: 'Restaurant', cafeterias: 'CafeOrCoffeeShop',
+      hoteles: 'Hotel', hotel: 'Hotel', barberias: 'HairSalon', talleres: 'LocalBusiness',
+      bares: 'BarOrPub', clinicas: 'MedicalClinic', ferreterias: 'HardwareStore',
+    };
+    const entity: Record<string, unknown> = {
+      '@type': Object.hasOwn(types, page.category) ? types[page.category] : 'LocalBusiness',
+      name: tenant.name, url: canonical,
+    };
+    if (visible('profile') && tenant.logo) entity.logo = tenant.logo.url;
+    if (visible('profile') && tenant.intro) entity.description = tenant.intro;
+    if (visible('photos') && tenant.photos.length) entity.image = tenant.photos.map(photo => photo.url);
+    if (visible('contact')) {
+      if (tenant.location) entity.address = tenant.location;
+      if (tenant.phone) entity.telephone = tenant.phone;
+      else if (tenant.whatsapp) entity.telephone = '+' + tenant.whatsapp;
+      const links = [tenant.website, ...tenant.socials.map(item => item.url)].filter(Boolean);
+      if (links.length) entity.sameAs = links;
+    }
+    // Free-form hours remain in the snippet; do not invent structured schedules.
+    schema.mainEntity = entity;
+  }
+  return { title, description, schema };
+}
 export function landing(page: Page, options: { preview?: boolean; palette?: Palette; model?: Model; embedded?: boolean; market?: boolean; related?: string; analytics?: boolean } = {}) {
   const { content } = page;
   const tenant = page.commercial_state === 'RENTED' && page.business ? business(page.business) : null;
@@ -100,7 +149,7 @@ export function landing(page: Page, options: { preview?: boolean; palette?: Pale
   const cover = (tenant && !tenant.hidden.includes('photos') ? tenant.photos[0] : null) ?? photos[0];
   const country = countryConfiguration(page.country).name;
   const location = [...new Set([page.locality, content.district, page.province, country].filter(Boolean))].join(', ');
-  const title = page.title.split(' | ')[0];
+  const title = tenant?.name ? tenant.name + ' | ' + page.title.split(' | ')[0] : page.title.split(' | ')[0];
   const heading = escape(title).replace(/(\S+)$/, '<em>$1</em>');
   const available = options.market && page.commercial_state === 'AVAILABLE' && page.editorial_state === 'PUBLISHED';
   const links: [string, string][] = [['#historia', 'La guía']];
@@ -126,7 +175,8 @@ export function landing(page: Page, options: { preview?: boolean; palette?: Pale
   } : null;
   const canonical = options.preview ? undefined : origin + page.route;
   const palette = options.palette ?? tenant?.palette ?? content.palette;
-  return shell(page.title, navigation(links) +
+  const metadata = landingMetadata(page, tenant, canonical, cover);
+  return shell(metadata.title, navigation(links) +
     (options.preview && !options.embedded ? '<div class="panel-controls"><div class="wrap actions"><b>Vista previa</b>' + paletteSelect(palette, 'palette', model) + '</div></div>' : '') +
     '<main id="principal"' + (options.analytics ? ' data-rank-page="' + escape(page.id) + '"' : '') + '><header class="hero">' + (cover ? image(cover, 'hero-image', true) : illustration()) +
     '<div class="wrap copy"><span class="eyebrow">' + escape(location) + '</span><h1>' + heading + '</h1><p>' + escape(page.description) +
@@ -145,9 +195,8 @@ export function landing(page: Page, options: { preview?: boolean; palette?: Pale
     '</div>' + (available ? rentalOffer(page) : '') + '</main>' +
     '<footer><div class="wrap g"><a href="/">Direcciones LATAM</a>' +
     (options.related ?? '') + (options.analytics ? '<button class="btn ghost" type="button" data-cookie-settings>Preferencias de privacidad</button>' : '') + '</div></footer>', {
-      palette, model, description: page.description, canonical, image: photos[0]?.url, analytics: options.analytics,
-      schema: { '@context': 'https://schema.org', '@type': 'WebPage', name: page.title, description: page.description,
-        inLanguage: 'es', url: canonical, ...(photos[0] ? { primaryImageOfPage: photos[0].url } : {}) },
+      palette, model, description: metadata.description, canonical, image: cover?.url, analytics: options.analytics,
+      schema: metadata.schema,
     });
 }
 export function marketplace(pages: Page[], search: URLSearchParams, pageNumber: number) {

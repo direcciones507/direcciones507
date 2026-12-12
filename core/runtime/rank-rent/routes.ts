@@ -20,6 +20,22 @@ export function rankRentPublicEnabled(env: Env) {
 function redirect(path: string) {
   return new Response(null, { status: 303, headers: { ...privateHeaders, location: path } });
 }
+const rentalIntent = '__Host-rank_rent_intent';
+const intentPaths = new Set(['/', '/panel', '/panel/', '/mi-cuenta', '/commercial/international']);
+function rentalIntentRedirect(path: string, id: string | null) {
+  const response = redirect(path);
+  response.headers.set('set-cookie', rentalIntent + '=' + (id ?? '') +
+    '; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=' + (id ? 1800 : 0));
+  return response;
+}
+function pendingRental(req: Request) {
+  const value = (req.headers.get('cookie') ?? '').split(';').map(entry => entry.trim())
+    .find(entry => entry.startsWith(rentalIntent + '='))?.slice(rentalIntent.length + 1);
+  try { return uuid(value); } catch { return null; }
+}
+export function isRankRentAccountReturn(req: Request) {
+  return req.method === 'GET' && intentPaths.has(new URL(req.url).pathname) && !!pendingRental(req);
+}
 function sameOrigin(req: Request) {
   const supplied = req.headers.get('origin');
   if (supplied === origin) return;
@@ -86,6 +102,18 @@ export function createRankRentRoutes(sql: Sql, auth: Auth, env: Env, mediaFetch:
     const url = new URL(req.url);
     if (url.hostname !== 'direcciones.lat') return null;
     const path = url.pathname;
+    if (published && isRankRentAccountReturn(req)) {
+      const id = pendingRental(req)!;
+      try {
+        if (!await auth.currentUser(req)) return null;
+        const page = await repo.page(id, 'private');
+        const available = page?.editorial_state === 'PUBLISHED' && page.commercial_state === 'AVAILABLE';
+        return rentalIntentRedirect(available ? marketPath + id + '/' : marketPath, null);
+      } catch {
+        // A pending rental must not interrupt access to the existing account panel.
+        return null;
+      }
+    }
     const get = req.method === 'GET';
     const post = req.method === 'POST';
     if (get && Object.hasOwn(assets, path)) {
@@ -239,8 +267,12 @@ export function createRankRentRoutes(sql: Sql, auth: Auth, env: Env, mediaFetch:
         if (match[2]) return get ? html(landing(page, { preview: true, market: true, palette: url.searchParams.has('palette') ? palette(url.searchParams.get('palette')) : undefined })) :
           new Response(null, { status: 405, headers: { ...privateHeaders, allow: 'GET' } });
         const user = await auth.currentUser(req);
+        const listing = marketPath + id + '/';
+        if (get && url.searchParams.get('acceder') === '1') {
+          return rentalIntentRedirect(user ? listing : '/commercial/international?access=1', user ? null : id);
+        }
         if (post) {
-          if (!user) return redirect('/panel');
+          if (!user) return rentalIntentRedirect('/commercial/international?access=1', id);
           await repo.request(id, user.id);
           return redirect(marketPath + id + '/?solicitud=enviada');
         }
@@ -248,7 +280,7 @@ export function createRankRentRoutes(sql: Sql, auth: Auth, env: Env, mediaFetch:
           '<main class="pane wrap" id="principal"><h1>' + escape(page.title) + '</h1><p>' + escape(amount(page)) + '</p>' +
           (user && url.searchParams.get('solicitud') === 'enviada' ? '<p role="status">Solicitud registrada.</p>' :
             user ? '<form method="post"><button class="btn">Enviar solicitud de alquiler</button></form>' :
-              '<a class="btn" href="/panel?access=1">Accede a tu cuenta para solicitar</a>') + '</main>'));
+              '<a class="btn" href="' + listing + '?acceder=1">Ingresa o crea una cuenta para solicitar</a>') + '</main>'));
       }
       const page = await repo.page(path, 'public');
       if (!page) return null;

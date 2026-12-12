@@ -1,4 +1,4 @@
-import {createRankRentRoutes,rankRentPublicEnabled} from './rank-rent/routes';
+import {createRankRentRoutes,isRankRentAccountReturn,rankRentPublicEnabled} from './rank-rent/routes';
 import {reconcileTemporaryPagaditoEvent} from './pagadito-temporary-event-ledger';
 import {handlePagaditoTemporaryCheckout,pagaditoCommercialEnabled} from './pagadito-temporary-checkout-route';
 import {handlePagaditoWebhook} from './pagadito-webhook-route';
@@ -106,6 +106,10 @@ startLegacyCore(withCoreSecurityHeaders(async req => {
   const legalResponse=handleLegalRoutes(req);if(legalResponse)return legalResponse;
   const accountLegal=await handleAccountLegal(req,sql,auth);if(accountLegal)return accountLegal;
   const url = new URL(req.url);
+  if (rankRentPublic && url.hostname === 'direcciones.lat' && isRankRentAccountReturn(req)) {
+    const resumeRental = await rankRent(req);
+    if (resumeRental) return resumeRental;
+  }
   const adminBillingResponse=await handleAdminBillingGuard(req,sql,auth,process.env);if(adminBillingResponse)return adminBillingResponse;
   // Panamá uses the LATAM account panel, not a second session or identity.
   // Only redirect account entry paths; preserve historical AD507 pages and assets.

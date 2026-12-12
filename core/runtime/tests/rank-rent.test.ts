@@ -1,3 +1,6 @@
+import { createGeneralAuth } from '../general-auth';
+import { handleAccountLegal } from '../legal-account';
+import { LEGAL_VERSION } from '../legal';
 import { afterAll, beforeAll, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import postgres from 'postgres';
@@ -30,9 +33,10 @@ beforeAll(async () => {
   const root = new URL('../../../db/migrations/', import.meta.url);
   const setup = await sql.reserve();
   try {
-    for (const name of ['0001_core_foundation', '0028_rank_rent', '0028_rank_rent']) {
+    for (const name of ['0001_core_foundation', '0005_general_google_auth', '0028_rank_rent', '0028_rank_rent']) {
       await setup.unsafe(readFileSync(new URL(name + '.sql', root), 'utf8'));
     }
+    await setup.unsafe(readFileSync(new URL('../schema-proposals/email-auth.sql', import.meta.url),'utf8'));
   } finally {
     setup.release();
   }
@@ -127,11 +131,44 @@ test.skipIf(!external)('persists unique pages and isolates editorial, administra
   expect(await handle(new Request('https://direcciones507.com' + seed.route))).toBeNull();
 
   const listing = marketPath + id + '/';
+  const guest = await handle(request(listing + '?acceder=1'));
+  expect(guest?.headers.get('location')).toBe('/commercial/international?access=1');
+  const marker = guest!.headers.get('set-cookie')!.split(';')[0];
+  expect(guest!.headers.get('set-cookie')).toContain('Secure; HttpOnly');
+  const outbound: string[] = [];
+  const realAuth = createGeneralAuth(sql, {
+    AD507_GOOGLE_CLIENT_ID: 'fixture', AD507_GOOGLE_CLIENT_SECRET: 'fixture', AD507_SESSION_SECRET: crypto.randomUUID(),
+    AD507_GOOGLE_REDIRECT_URI: origin + '/auth/google/callback', AD507_AUTH_SUCCESS_URL: '/panel',
+    RESEND_API_KEY: 'fixture', EMAIL_FROM: 'no-reply@example.test',
+  }, fetch, (async (_url, init) => {
+    outbound.push(JSON.parse(String(init?.body)).text);
+    return Response.json({ id: 'isolated-test-mail' });
+  }) as typeof fetch);
+  const publicFlow = createRankRentRoutes(sql, realAuth, env);
+  const email = 'rank-new-account@example.test', password = 'Isolated-register-test-123';
+  const authRequest = (action: string, data: object) => new Request(origin + '/v1/auth/email/' + action, {
+    method: 'POST', headers: { origin, 'content-type': 'application/json', cookie: marker },
+    body: JSON.stringify({ email, ...data }),
+  });
+  expect((await publicFlow(new Request(origin + '/panel', { headers: { cookie: marker } })))).toBeNull();
+  expect((await handleAccountLegal(authRequest('register', { password, legalAcceptance: { accepted: true, version: LEGAL_VERSION } }), sql, realAuth))?.status).toBe(200);
+  expect(outbound).toHaveLength(1);
+  const verification = new URL(outbound[0]).searchParams.get('token');
+  expect((await realAuth.handle(authRequest('verify', { token: verification })))?.status).toBe(200);
+  const signedIn = await realAuth.handle(authRequest('login', { password }));
+  expect(signedIn?.status).toBe(200);
+  const cookie = marker + '; ' + signedIn!.headers.getSetCookie()[0].split(';')[0];
+  const returned = await publicFlow(new Request(origin + '/panel', { headers: { cookie } }));
+  expect(returned?.headers.get('location')).toBe(listing);
+  expect(returned?.headers.get('set-cookie')).toContain('Max-Age=0');
+  const sent = await publicFlow(new Request(origin + listing, { method: 'POST', headers: { origin, cookie } }));
+  expect(sent?.headers.get('location')).toBe(listing + '?solicitud=enviada');
+
   const recent = await Promise.all([
     handle(request(listing, client, {})), handle(request(listing, client, {})),
   ]);
   expect(recent.every(response => response?.status === 303)).toBe(true);
-  expect((await repo.detail(id)).requests).toHaveLength(1);
+  expect((await repo.detail(id)).requests.filter(row => row.client_id === client)).toHaveLength(1);
   const revision = (await repo.page(id, 'private'))!.revision;
   const simultaneous = await Promise.allSettled([
     repo.apply(id, admin, { action: 'reserve', revision, client_id: client }, true),

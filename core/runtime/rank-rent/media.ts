@@ -29,8 +29,8 @@ async function bytes(stream: ReadableStream<Uint8Array> | null) {
   return Buffer.concat(parts);
 }
 
-export function rankRentMedia(settings: R2Settings, http: typeof fetch = fetch) {
-  const key = (page: string, actor: string, hash: string) => 'rank-rent/' + page + '/' + actor + '/' + hash + '.webp';
+export function rankRentMedia(settings: R2Settings, http: typeof fetch = fetch, scope: 'testing' | null = null) {
+  const key = (page: string, actor: string, hash: string) => 'rank-rent/' + (scope ? scope + '/' : '') + page + '/' + actor + '/' + hash + '.webp';
   async function transfer(method: 'PUT' | 'GET', path: string, payload = new Uint8Array()) {
     try {
       const signed = signedR2Request(settings, method, path, payload, 'image/webp');

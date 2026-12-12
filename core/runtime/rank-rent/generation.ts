@@ -1,3 +1,4 @@
+import { validateEditorialEvidence } from './research';
 import type { Sql } from 'postgres';
 import { countryConfiguration, requestCountry } from '../country-configuration';
 import reference from '../radar/data/panama-adm1-reference.json';
@@ -38,19 +39,13 @@ export function generationInput(form: URLSearchParams): Input[] {
   if (selected !== 'auto' && selected !== palette(selected)) throw new RankRentError('Paleta inválida.');
   const source = text(form.get('source') ?? undefined, 2000);
   const notes = text(form.get('notes') ?? undefined, 1200);
-  if (source || notes) {
-    let url: URL | undefined;
-    try { url = new URL(source); } catch {}
-    if (!url || url.protocol !== 'https:' || url.username || url.password || !notes) {
-      throw new RankRentError('Para guardar hallazgos, incluye una referencia HTTPS y un resumen.');
-    }
-  }
+  const evidence = validateEditorialEvidence(source, notes);
   const province = form.getAll('province'), district = form.getAll('district'), locality = form.getAll('locality');
   if (!locality.length || locality.length > 24 || province.length !== locality.length || district.length !== locality.length) {
     throw new RankRentError('Selecciona entre 1 y 24 localidades.');
   }
   return locality.map((value, i) => ({
-    country, category, model: selectedModel, palette: selected, notes, source,
+    country, category, model: selectedModel, palette: selected, notes: evidence?.notes ?? '', source: evidence?.source ?? '',
     province: text(province[i], 65, true), district: text(district[i], 65, true), locality: text(value, 65, true),
   }));
 }

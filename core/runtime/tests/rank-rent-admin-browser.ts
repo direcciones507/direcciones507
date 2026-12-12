@@ -1,6 +1,6 @@
 import { models } from '../rank-rent/model';
 import { chromium } from '@playwright/test';
-import { createHash, createHmac, randomBytes } from 'node:crypto';
+import { createHash, createHmac, randomBytes, scryptSync } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { mkdir } from 'node:fs/promises';
 import postgres from 'postgres';
@@ -22,6 +22,7 @@ try {
   for (const file of ['0001_core_foundation', '0005_general_google_auth', '0028_rank_rent', '0029_rank_rent_generation']) {
     await sql.unsafe(readFileSync(new URL('../../../db/migrations/' + file + '.sql', import.meta.url), 'utf8'));
   }
+  await sql.unsafe(readFileSync(new URL('../schema-proposals/email-auth.sql', import.meta.url), 'utf8'));
   const uid = crypto.randomUUID(), email = 'rank-admin@example.test', secret = randomBytes(48).toString('hex');
   const sid = randomBytes(32).toString('base64url'), exp = Math.floor(Date.now() / 1000) + 3600;
   await sql`INSERT INTO ad507.users(id,email) VALUES(${uid},${email})`;
@@ -37,7 +38,7 @@ try {
   core = Bun.spawn([process.execPath, 'server.ts'], {
     cwd: new URL('..', import.meta.url).pathname, stdout: 'inherit', stderr: 'inherit',
     env: { PATH: process.env.PATH!, PORT: String(port), DATABASE_URL: url.href,
-      AD507_RANK_RENT_ENABLED: 'true', AD507_RANK_RENT_PUBLIC_ENABLED: 'false',
+      AD507_RANK_RENT_ENABLED: 'true', AD507_RANK_RENT_PUBLIC_ENABLED: 'true',
       AD507_GOOGLE_CLIENT_ID: 'local-browser-fixture', AD507_GOOGLE_CLIENT_SECRET: 'local-browser-fixture',
       AD507_SESSION_SECRET: secret, AD507_GOOGLE_REDIRECT_URI: 'https://direcciones.lat/auth/google/callback',
       AD507_AUTH_SUCCESS_URL: '/panel' },
@@ -61,6 +62,7 @@ try {
   browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH, args: ['--no-sandbox'] });
   const context = await browser.newContext({ viewport: { width: 1440, height: 980 }, reducedMotion: 'reduce' });
   await context.addCookies([{ name: 'ad507_session', value: token, url: proxy.url.href, httpOnly: true }]);
+  await context.route('https://example.test/**', route => route.abort());
   const page = await context.newPage();
   if (output) await mkdir(output, { recursive: true });
   async function screenshot(name: string) { if (output) await page.screenshot({ path: output + '/' + name + '.png', fullPage: true }); }
@@ -167,6 +169,22 @@ try {
   await preview.getByText('Presentación de prueba del editor').waitFor({ state: 'detached' });
   await page.getByRole('checkbox', { name: 'Presentación' }).check();
   await preview.getByText('Presentación de prueba del editor').waitFor();
+  const commercialInputs = {
+    name: 'Perfil comercial de prueba', phone: '+50760001234', whatsapp: '+50761111234',
+    hours: '08:00–17:00', location: 'Ubicación de prueba', website: 'https://example.test/sitio',
+    map: 'https://example.test/mapa', logo_url: 'https://example.test/logo.webp', logo_alt: 'Logotipo de prueba',
+    photos_title: 'Fotografía de prueba', photos_body: 'https://example.test/foto.webp',
+    products_title: 'Producto de prueba', products_body: 'Descripción del producto',
+    services_title: 'Servicio de prueba', services_body: 'Descripción del servicio',
+    socials_title: 'Red de prueba', socials_body: 'https://example.test/red',
+    faq_title: '¿Cómo consultar?', faq_body: 'Consulta el horario y contacto.',
+  };
+  for (const [field, value] of Object.entries(commercialInputs)) {
+    await page.locator('[name="' + field + '"]').fill(value);
+  }
+  await page.getByRole('button', { name: 'Subir Productos' }).click();
+  await page.getByRole('checkbox', { name: 'Preguntas frecuentes del negocio' }).uncheck();
+  await preview.getByText('Producto de prueba', { exact: true }).waitFor();
   await page.getByRole('button', { name: 'Guardar cambios' }).click();
   await page.getByText('Cambios guardados.', { exact: true }).waitFor();
   await screenshot('09-editor-del-cliente');
@@ -176,6 +194,58 @@ try {
       profile.business.model !== 'luxury-editorial' || profile.business.palette !== 'mist') {
     throw Error('La edición del cliente no conservó la URL o los metadatos');
   }
+  const edited = profile.business;
+  if (edited.name !== commercialInputs.name || edited.phone !== commercialInputs.phone ||
+      edited.whatsapp !== commercialInputs.whatsapp.slice(1) || edited.hours !== commercialInputs.hours ||
+      edited.location !== commercialInputs.location || edited.website !== commercialInputs.website ||
+      edited.map !== commercialInputs.map || edited.logo?.url !== commercialInputs.logo_url ||
+      edited.photos[0]?.url !== commercialInputs.photos_body || edited.products[0]?.title !== commercialInputs.products_title ||
+      edited.services[0]?.title !== commercialInputs.services_title || edited.socials[0]?.url !== commercialInputs.socials_body ||
+      edited.faq[0]?.title !== commercialInputs.faq_title || edited.order[0] !== 'products' || !edited.hidden.includes('faq')) {
+    throw Error('El editor no guardó todos los elementos comerciales');
+  }
+  const international = await browser.newPage();
+  await international.context().addCookies([{ name: 'ad507_session', value: token, url: proxy.url.href, httpOnly: true }]);
+  await international.goto(new URL('/admin/rank-rent/', proxy.url).href);
+  await international.getByLabel('País').selectOption('CO');
+  await international.getByLabel('Categoría comercial').fill('Restauración de libros');
+  await international.locator('[name=province]').fill('Cundinamarca');
+  await international.locator('[name=district]').fill('Facatativá');
+  await international.locator('[name=locality]').fill('Facatativá');
+  await international.getByRole('button', { name: 'Generar página' }).click();
+  await international.getByRole('link', { name: 'Editar borrador' }).waitFor();
+  const [otherCountry] = await sql`SELECT country, editorial_state FROM ad507.rank_rent_pages WHERE category='restauracion-de-libros'`;
+  if (otherCountry.country !== 'CO' || otherCountry.editorial_state !== 'DRAFT') throw Error('Generación territorial manual inválida');
+  await international.close();
+
+  const customer = crypto.randomUUID();
+  const customerEmail = 'rank-client@example.test', password = 'Isolated-client-test-123';
+  const salt = randomBytes(16).toString('hex');
+  const passwordHash = 'scrypt:' + salt + ':' + scryptSync(password, Buffer.from(salt, 'hex'), 64).toString('hex');
+  await sql`INSERT INTO ad507.users(id,email) VALUES(${customer},${customerEmail})`;
+  await sql`INSERT INTO ad507.user_roles(user_id,role) VALUES(${customer},'CLIENT')`;
+  await sql`INSERT INTO ad507.email_credentials(user_id,password_hash,email_verified_at) VALUES(${customer},${passwordHash},now())`;
+  // A disposable non-pilot listing is the only public Rank & Rent page in this database.
+  const [listing] = await sql`UPDATE ad507.rank_rent_pages SET editorial_state='PUBLISHED', monthly_cents=1000
+    WHERE category='categoria-de-prueba' RETURNING id,route`;
+  const guest = await browser.newPage();
+  await guest.goto(new URL(listing.route, proxy.url).href);
+  await guest.getByRole('link', { name: 'Alquila esta página', exact: true }).click();
+  await guest.getByRole('link', { name: 'Ingresa o crea una cuenta para solicitar' }).click();
+  await guest.waitForURL('**/commercial/international?access=1');
+  await guest.locator('#latamCreateAccount').click();
+  await guest.getByRole('button', { name: 'Crear cuenta con correo' }).waitFor();
+  await guest.locator('#latamHaveAccount').click();
+  await guest.locator('#latamAccessEmail').fill(customerEmail);
+  await guest.locator('#latamAccessPassword').fill(password);
+  await guest.getByRole('button', { name: 'Ingresar con correo' }).click();
+  await guest.waitForURL('**/alquilar-una-pagina/' + listing.id + '/');
+  await guest.getByRole('button', { name: 'Enviar solicitud de alquiler' }).click();
+  await guest.getByRole('status').getByText('Solicitud registrada.').waitFor();
+  const [request] = await sql`SELECT client_id FROM ad507.rank_rent_requests WHERE page_id=${listing.id}`;
+  if (request.client_id !== customer) throw Error('La solicitud no se vinculó a la cuenta existente');
+  await guest.close();
+  console.log('Alquiler: entrada desde landing, acceso al registro y retorno automático tras login real, solicitud asociada al cliente.');
   console.log('Mi Panel: varias asignaciones, editor visual, vista previa real y guardado sin alterar URL ni SEO.');
   console.log('ADMIN Core: seis casos obligatorios, lote de seis, duplicado y fuente reutilizada, fallo reanudado, edición visual y 11 borradores.');
 } finally {

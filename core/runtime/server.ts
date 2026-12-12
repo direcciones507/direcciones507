@@ -1,3 +1,4 @@
+import {createRankRentRoutes,rankRentPublicEnabled} from './rank-rent/routes';
 import {reconcileTemporaryPagaditoEvent} from './pagadito-temporary-event-ledger';
 import {handlePagaditoTemporaryCheckout,pagaditoCommercialEnabled} from './pagadito-temporary-checkout-route';
 import {handlePagaditoWebhook} from './pagadito-webhook-route';
@@ -54,6 +55,8 @@ import {createPagaditoSandboxOrderBridge} from './pagadito-sandbox-order-bridge'
 const sql = postgres(process.env.DATABASE_URL!, { max: 2, connect_timeout: 5, idle_timeout: 30, max_lifetime: 1800, connection:{statement_timeout:'15000',lock_timeout:'5000'}, application_name: 'ad507-core-general-auth' });
 void runOptInDatabaseSecurityAudit(sql,process.env);
 const auth = createGeneralAuth(sql, process.env);
+const rankRent = createRankRentRoutes(sql, auth, process.env);
+const rankRentPublic = rankRentPublicEnabled(process.env);
 const radarHandler = createRadarIntegration(sql, auth, process.env);
 const coreRadarAdmin=createCoreRadarAdmin(sql,auth,process.env);
 if(process.env.AD507_TEMPORARY_EVENTS_ENABLED==='true'){
@@ -115,12 +118,12 @@ startLegacyCore(withCoreSecurityHeaders(async req => {
     return new Response(null,{status:302,headers:{location:destination.toString(),'cache-control':'no-store','referrer-policy':'no-referrer'}});
   }
   const emailEntry=accountEmailEntry(req);if(emailEntry)return emailEntry;
-  if(req.method==='GET' && url.hostname==='direcciones.lat' && url.pathname==='/robots.txt')return new Response('User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /mi-cuenta\nDisallow: /crear-cuenta\n\nSitemap: https://direcciones.lat/sitemap.xml\n',{headers:{'content-type':'text/plain; charset=utf-8','cache-control':'public, max-age=3600'}});
+  if(req.method==='GET' && url.hostname==='direcciones.lat' && url.pathname==='/robots.txt')return new Response('User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /mi-cuenta\nDisallow: /crear-cuenta\n\nSitemap: https://direcciones.lat/sitemap.xml\n'+(rankRentPublic?'Sitemap: https://direcciones.lat/sitemap-rank-rent.xml\n':''),{headers:{'content-type':'text/plain; charset=utf-8','cache-control':'public, max-age=3600'}});
   if(req.method==='GET' && ['direcciones.lat','direcciones507.com'].includes(url.hostname) && (url.pathname==='/sitemap-comercios.xml'||(url.hostname==='direcciones.lat'&&url.pathname==='/sitemap.xml'))){
     const result=await handleAutomaticSitemap({sql,env:{...process.env,AD507_PUBLIC_BASE_URL:'https://'+url.hostname}});
     return new Response(result.body,{status:result.status,headers:result.headers});
   }
-  if(sharedCommercialRoot(req,process.env)){const nonce=crypto.randomUUID().replaceAll('-','');return new Response(commercialEntryHtml(url.hostname==='direcciones.lat',url).replaceAll('<script>','<script nonce="'+nonce+'">'),{headers:{'content-type':'text/html; charset=utf-8','cache-control':'no-store','x-robots-tag':url.hostname==='direcciones.lat'&&url.pathname==='/'?'index, follow':'noindex, nofollow','content-security-policy':"default-src 'self'; img-src 'self' https: blob:; style-src 'unsafe-inline'; script-src 'nonce-"+nonce+"'; base-uri 'none'; frame-ancestors 'none'; connect-src 'self' https://ad507-core-production.up.railway.app https://*.google-analytics.com https://*.analytics.google.com; object-src 'none'"}});}
+  if(sharedCommercialRoot(req,process.env)){const nonce=crypto.randomUUID().replaceAll('-','');return new Response(commercialEntryHtml(url.hostname==='direcciones.lat',url,rankRentPublic).replaceAll('<script>','<script nonce="'+nonce+'">'),{headers:{'content-type':'text/html; charset=utf-8','cache-control':'no-store','x-robots-tag':url.hostname==='direcciones.lat'&&url.pathname==='/'?'index, follow':'noindex, nofollow','content-security-policy':"default-src 'self'; img-src 'self' https: blob:; style-src 'unsafe-inline'; script-src 'nonce-"+nonce+"'; base-uri 'none'; frame-ancestors 'none'; connect-src 'self' https://ad507-core-production.up.railway.app https://*.google-analytics.com https://*.analytics.google.com; object-src 'none'"}});}
   const pagaditoTemporary=await handlePagaditoTemporaryCheckout(req,{sql,auth,env:process.env,activate:id=>requestRepository.activatePaid(id)});
   if(pagaditoTemporary)return pagaditoTemporary;
   const pagaditoWebhook=await handlePagaditoWebhook(req,(() => {
@@ -195,7 +198,7 @@ startLegacyCore(withCoreSecurityHeaders(async req => {
   if (req.method === 'GET' && url.pathname === '/' && req.headers.get('cookie')?.includes('ad507_session=')) {
     try { const user = await auth.currentUser(req); if (user) return new Response(null, { status: 302, headers: { location: user.roles.includes('ADMIN') ? '/admin' : '/panel', 'cache-control': 'no-store' } }); } catch {}
   }
-  if (req.method === 'GET' && (url.pathname === '/admin' || url.pathname === '/admin/')) { const nonce=crypto.randomUUID().replaceAll('-',''); return new Response(withCoreRadarAdmin(adminHtml,process.env).replaceAll('<script>','<script nonce="'+nonce+'">'), { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'content-security-policy': "default-src 'self'; style-src 'unsafe-inline'; script-src 'nonce-"+nonce+"'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'", 'referrer-policy': 'no-referrer', 'x-content-type-options': 'nosniff' } }); }
+  if (req.method === 'GET' && (url.pathname === '/admin' || url.pathname === '/admin/')) { const nonce=crypto.randomUUID().replaceAll('-',''); return new Response(withCoreRadarAdmin(adminHtml,process.env).replace('<p id="identity"',url.hostname==='direcciones.lat'&&process.env.AD507_RANK_RENT_ENABLED==='true'?'<a class="btn google" href="/admin/rank-rent/">Rank &amp; Rent</a><p id="identity"':'<p id="identity"').replaceAll('<script>','<script nonce="'+nonce+'">'), { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'content-security-policy': "default-src 'self'; style-src 'unsafe-inline'; script-src 'nonce-"+nonce+"'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'", 'referrer-policy': 'no-referrer', 'x-content-type-options': 'nosniff' } }); }
   if (req.method === 'GET' && url.pathname === '/v1/admin/addresses') {
     try {
       const user = await auth.currentUser(req);
@@ -242,5 +245,7 @@ startLegacyCore(withCoreSecurityHeaders(async req => {
       return Response.json({ ok: ready, database: rows[0]?.ready === true, authConfigured: auth.configured }, { status: ready ? 200 : 503, headers: { 'cache-control': 'no-store' } });
     } catch { return Response.json({ ok: false, database: false }, { status: 503 }); }
   }
+  const rankRentResponse = await rankRent(req);
+  if (rankRentResponse) return rankRentResponse;
   return auth.handle(req);
 }));

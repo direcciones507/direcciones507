@@ -1,22 +1,33 @@
-# Rank & Rent LATAM — fase 1: motor aislado
+# Rank & Rent LATAM
 
-Estado: prototipo de borradores; sin publicación, sin rutas registradas, sin migraciones ni cambios en producción. La URL canónica de cada borrador es una propuesta de diseño, no una URL activa. No se garantiza indexación.
+Módulo optativo del Core que utiliza Bun, TypeScript, PostgreSQL y la sesión general existente. Sus tablas, auditoría y métricas tienen el prefijo `ad507.rank_rent_`. La revisión comercial existente registra la migración como optativa.
 
-## Flujo previsto
-1. Seleccionar categoría, país y ubicación; comprobar demanda e inventario existente.
-2. Generar borrador con identificador estable, ruta única, título y descripción. Revisar contenido original y fuentes verificables; no inventar negocios, fotografías, disponibilidad ni reseñas.
-3. Revisión editorial y aprobación explícita. Solo después, integración Core con rutas, canonical, sitemap de páginas elegibles y política de despublicación. No indexar borradores ni duplicar el directorio comercial existente.
-4. Medir visitas, impresiones y contactos con herramientas SEO y eventos existentes, sin exponer datos personales.
-5. Asignar un espacio comercial o patrocinador autorizado; distinguir contenido patrocinado. La URL y su contenido editorial siguen bajo control de Direcciones LATAM. Al vencer el alquiler, retirar la asignación sin modificar la URL; evitar redirigir visitantes a negocios irrelevantes. Precios y cobros quedan fuera de esta fase.
+## Entorno local
 
-## Integración futura
-Reutilizar Core/PostgreSQL para registro y estados, catálogo territorial de Radar cuando aplique, y arquitectura SEO de docs/architecture/seo-intelligence.md. Separar registros de páginas, negocios, asignaciones, contactos y eventos. Validar unicidad de país/categoría/localidad y rutas a nivel persistente. Estados editoriales propuestos: draft, review, published, archived; estados de alquiler separados: unassigned, reserved, rented, expired. Verificar rutas contra router y sitemap actuales antes de activarlas. No generar páginas en masa: exigir valor editorial diferenciado y fuentes por zona.
+1. Usa PostgreSQL 18.1 desechable. Carga el esquema base del Core y aplica `db/migrations/0028_rank_rent.sql` con `psql -v ON_ERROR_STOP=1`. El módulo no ejecuta DDL durante el arranque.
+2. En `core/runtime`, instala con `bun install --frozen-lockfile`. Arranca con `bun run start` y la conexión a tu base local.
+3. `AD507_RANK_RENT_ENABLED=true` habilita los recursos estáticos y los paneles en el host canónico `direcciones.lat`. La sesión real del Core requiere su configuración normal de autenticación. Un usuario activo con rol ADMIN accede a `/admin/rank-rent/`. Un cliente autenticado accede a sus asignaciones en `/panel/rank-rent/`.
+4. Mantén `AD507_RANK_RENT_PUBLIC_ENABLED` desactivado para el piloto. Esta segunda bandera habilita el catálogo, las landings elegibles, el sitemap y la acción de publicación. Nunca se publican los borradores de ejemplo al arrancar.
+5. `AD507_RANK_RENT_ANALYTICS_ENABLED=true` habilita la medición propia opcional. La landing usa la elección de privacidad existente y agrega eventos sin almacenar IP, identidad ni identificadores de dispositivo. Los contadores de clientes pertenecen a la asignación en curso y se reinician al renovar. Un clic es una interacción, no una conversión verificada.
 
-## Piloto
-- Cabañas en Panamá: /panama/cabanas/
-- Cabañas en Boquete: /panama/cabanas/boquete/
+## Flujo editorial y comercial
 
-Ambas son borradores de alcance, sin fichas comerciales. El motor inicial crea metadatos, impide duplicados dentro del inventario recibido y renderiza una vista previa HTML noindex con escape de texto. No hay persistencia, autenticación, editor administrativo, leads, publicación ni facturación aún.
+- En el panel administrativo se pueden previsualizar y guardar como borrador **Cabañas en Panamá** y **Cabañas en Boquete**. Sus rutas previstas son `/panama/cabanas/` y `/panama/cabanas/boquete/`. El título, el contenido y las preguntas de Boquete reutilizan el trabajo editorial previo. El hero ilustrado proviene del diseño adjunto y se sustituye por la primera fotografía autorizada al cargarla.
+- Los borradores se revisan y aprueban antes de publicar. Regresar una página publicada a borrador retira la landing y el sitemap sin destruir su ruta. Un cambio de cliente conserva la URL y el contenido editorial. Solo las páginas publicadas están en el sitemap y solo las publicadas y disponibles se muestran en el marketplace.
+- Un índice único impide dos asignaciones abiertas para la misma página. Las transacciones serializan solicitudes, reservas, alquileres, liberaciones y cambios de estado por página. Las reservas y alquileres vencidos dejan de exponer los datos comerciales inmediatamente. Un administrador debe liberar la asignación vencida para volver a ofrecer la página.
+- El precio se configura en centavos. Una página sin precio indica que está pendiente de aprobación. El contrato de alquiler conserva su importe al renovar. El módulo almacena estado de pago y términos sin realizar cobros, iniciar pagos ni enviar mensajes comerciales.
+- La plantilla Nature Cinematic usa las cuatro paletas de la referencia. La biblioteca identifica los cuatro modelos siguientes como pendientes. Las imágenes se cargan por URL HTTPS con texto alternativo. Usa referencias autorizadas y ya publicadas en R2, si están disponibles. La carga directa y la moderación de esas imágenes quedan pendientes.
+- Los paneles iniciales combinan formularios con campos JSON para contenido estructurado. El catálogo usa la configuración de países del Core. La selección provincial por catálogo validado y las fuentes verificadas de Radar y AS SEARCH quedan pendientes. No hay importación de negocios automática.
+- Se generan canonical, Open Graph, datos estructurados WebPage y sitemap optativo. No se muestran métricas SEO externas ficticias. Search Console, GA4, conversiones verificadas, Natalie, AS CRM y conciliación de Yappy/Pagadito requieren integraciones posteriores. La comprobación local de rutas no sustituye revisar las reglas DNS, Railway y Cloudflare antes de activar la publicación regional.
 
-## Pruebas
-Desde core/runtime: bun test rank-rent/engine.test.mjs. No modificar checkout, Radar, portada ni sistema histórico. Integrar solo tras revisión y pruebas de regresión.
+## Validación
+
+Desde `core/runtime`:
+
+```sh
+bun test rank-rent/engine.test.mjs tests/rank-rent.test.ts
+bun run check:legacy
+bun build server.ts --target bun --external postgres --outfile /tmp/ad507-rank-rent-build.js
+```
+
+Configura `AD507_TEST_DATABASE_URL` con la conexión a PostgreSQL **local y desechable** para ejecutar las pruebas de integración. Estas crean y eliminan una base dedicada. Desde la raíz, ejecuta `python3 scripts/validate-migrations.py`. Usa el mismo PostgreSQL local para la regresión `bun test tests`. Antes de publicar se necesita aprobación editorial, revisión de medios y tarifas, y validación visual y de rutas en un entorno autorizado.

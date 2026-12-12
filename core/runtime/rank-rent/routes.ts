@@ -1,0 +1,188 @@
+import type { Sql } from 'postgres';
+import { draft, marketPath, object, origin, palette, publicPagePattern, RankRentError, uuid } from './model';
+import { pilotDrafts, pilotPage } from './pilots';
+import { adminDetail, adminList, adminPath, clientPanel, clientPath } from './panels';
+import { rankRentRepository } from './repository';
+import { amount, assets, escape, html, landing, marketplace, navigation, shell } from './render';
+
+type Env = Record<string, string | undefined>;
+type Auth = { currentUser(req: Request): Promise<{ id: string; roles: readonly unknown[] } | null> };
+const sitemapPath = '/sitemap-rank-rent.xml';
+const trackingPath = '/rank-rent/event/';
+const privateHeaders = { 'cache-control': 'no-store', 'x-robots-tag': 'noindex, nofollow' };
+const allowedEvents = ['VISIT', 'WHATSAPP', 'PHONE', 'DIRECTIONS', 'INQUIRY'] as const;
+export function rankRentPublicEnabled(env: Env) {
+  return env.AD507_RANK_RENT_ENABLED === 'true' && env.AD507_RANK_RENT_PUBLIC_ENABLED === 'true';
+}
+function redirect(path: string) {
+  return new Response(null, { status: 303, headers: { ...privateHeaders, location: path } });
+}
+function sameOrigin(req: Request) {
+  if (req.headers.get('origin') !== origin) throw new RankRentError('Origen no autorizado.', 403);
+}
+async function formData(req: Request) {
+  if (!req.headers.get('content-type')?.startsWith('application/x-www-form-urlencoded')) {
+    throw new RankRentError('Formato de formulario inválido.', 415);
+  }
+  const reader = req.body?.getReader();
+  const decoder = new TextDecoder();
+  let length = 0, raw = '';
+  while (reader) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    length += value.byteLength;
+    if (length > 160_000) {
+      await reader.cancel();
+      throw new RankRentError('Formulario demasiado grande.', 413);
+    }
+    raw += decoder.decode(value, { stream: true });
+  }
+  return new URLSearchParams(raw + decoder.decode());
+}
+function jsonField(form: URLSearchParams, name: string) {
+  const value = form.get(name);
+  if (!value) return {};
+  try { return object(JSON.parse(value)); }
+  catch { throw new RankRentError('JSON inválido en ' + name + '.'); }
+}
+function draftForm(form: URLSearchParams) {
+  const data = Object.fromEntries(form);
+  return { ...data, content: { ...jsonField(form, 'content'), district: data.district, keyword: data.keyword, palette: data.palette } };
+}
+function pageNumber(search: URLSearchParams) {
+  const raw = search.get('page') ?? '';
+  return /^[1-9]\d{0,4}$/.test(raw) ? Number(raw) : 1;
+}
+function errorPage(message: string, status: number) {
+  return html(shell(message, navigation() + '<main class="pane wrap" id="principal"><h1>' + escape(message) +
+    '</h1><p><a href="' + adminPath + '">Administración Rank &amp; Rent</a></p></main>'), false, status);
+}
+export function createRankRentRoutes(sql: Sql, auth: Auth, env: Env) {
+  const repo = rankRentRepository(sql);
+  const published = rankRentPublicEnabled(env);
+  return async function rankRent(req: Request): Promise<Response | null> {
+    if (env.AD507_RANK_RENT_ENABLED !== 'true') return null;
+    const url = new URL(req.url);
+    if (url.hostname !== 'direcciones.lat') return null;
+    const path = url.pathname;
+    const get = req.method === 'GET';
+    const post = req.method === 'POST';
+    if (get && Object.hasOwn(assets, path)) {
+      const asset = assets[path as keyof typeof assets];
+      return new Response(asset.body, { headers: { 'content-type': asset.type + '; charset=utf-8',
+        'cache-control': 'public, max-age=300', 'x-content-type-options': 'nosniff' } });
+    }
+    const admin = path.startsWith(adminPath);
+    const client = path.startsWith(clientPath);
+    const market = published && path.startsWith(marketPath);
+    const landingPath = published && get && publicPagePattern.test(path);
+    const sitemap = published && get && path === sitemapPath;
+    const eventPath = published && env.AD507_RANK_RENT_ANALYTICS_ENABLED === 'true' && post && path === trackingPath;
+    if (!admin && !client && !market && !landingPath && !sitemap && !eventPath) return null;
+    if (!get && !post) return new Response(null, { status: 405, headers: { ...privateHeaders, allow: 'GET, POST' } });
+    try {
+      if (post) sameOrigin(req);
+      if (admin) {
+        const user = await auth.currentUser(req);
+        if (!user) return redirect('/admin');
+        if (!user.roles.includes('ADMIN')) return errorPage('Acceso restringido.', 403);
+        const pilot = /^piloto\/(panama|boquete)\/$/.exec(path.slice(adminPath.length));
+        if (pilot) {
+          const value = pilotDrafts[pilot[1] === 'boquete' ? 1 : 0];
+          if (get) return html(landing(pilotPage(value), { preview: true, palette: palette(url.searchParams.get('palette')) }));
+          const id = await repo.create(value, user.id);
+          return redirect(adminPath + id + '/');
+        }
+        if (path === adminPath) {
+          const number = pageNumber(url.searchParams);
+          if (get) return html(adminList(await repo.adminPages(number), await repo.dashboard(), number));
+          const form = await formData(req);
+          const id = await repo.create(draft(draftForm(form)), user.id);
+          return redirect(adminPath + id + '/');
+        }
+        const match = /^([a-f0-9-]{36})\/(vista-previa\/)?$/i.exec(path.slice(adminPath.length));
+        if (!match) return errorPage('Página no encontrada.', 404);
+        const id = uuid(match[1]);
+        const page = await repo.page(id, 'private');
+        if (!page) return errorPage('Página no encontrada.', 404);
+        if (match[2]) return get ? html(landing(page, { preview: true, palette: url.searchParams.has('palette') ? palette(url.searchParams.get('palette')) : undefined })) :
+          new Response(null, { status: 405, headers: { ...privateHeaders, allow: 'GET' } });
+        if (get) return html(adminDetail(page, await repo.detail(id), published));
+        const form = await formData(req);
+        const action = form.get('action');
+        await repo.apply(id, user.id, {
+          action, revision: Number(form.get('revision')), client_id: form.get('client_id'),
+          hours: form.get('hours') ? Number(form.get('hours')) : undefined,
+          monthly_cents: form.get('monthly_cents') ? Number(form.get('monthly_cents')) : null,
+          currency: form.get('currency') ?? undefined,
+          page: action === 'edit' ? draftForm(form) : undefined,
+          business: action === 'rent' ? jsonField(form, 'business') : undefined,
+        }, published);
+        return redirect(adminPath + id + '/');
+      }
+      if (client) {
+        const user = await auth.currentUser(req);
+        if (!user) return redirect('/panel');
+        if (get && path === clientPath) return html(clientPanel(await repo.clientPages(user.id)));
+        if (!post || !/^\/panel\/rank-rent\/[a-f0-9-]{36}\/$/i.test(path)) return errorPage('Página no encontrada.', 404);
+        const form = await formData(req);
+        await repo.editBusiness(uuid(path.slice(clientPath.length, -1)), user.id, {
+          ...jsonField(form, 'media'), ...Object.fromEntries(form),
+        });
+        return redirect(clientPath);
+      }
+      if (eventPath) {
+        const form = await formData(req);
+        const kind = allowedEvents.find(value => value === form.get('kind'));
+        if (!kind || form.get('consent') !== 'true') return new Response(null, { status: 204 });
+        await repo.track(uuid(form.get('page')), kind);
+        return new Response(null, { status: 204 });
+      }
+      if (sitemap) {
+        const rows = await repo.sitemap();
+        return new Response('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +
+          rows.map(({ route }) => '<url><loc>' + escape(origin + route) + '</loc></url>').join('') + '</urlset>',
+          { headers: { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'no-store' } });
+      }
+      if (market) {
+        if (path === marketPath && get) return html(marketplace(await repo.catalog(url.searchParams), url.searchParams, pageNumber(url.searchParams)), !url.searchParams.size);
+        const match = /^([a-f0-9-]{36})\/(vista-previa\/)?$/i.exec(path.slice(marketPath.length));
+        if (!match) return errorPage('Página no encontrada.', 404);
+        const id = uuid(match[1]);
+        // Availability is checked again under the same lock used by assignments on submission.
+        const page = await repo.page(id, 'private');
+        if (page?.editorial_state !== 'PUBLISHED' || page.commercial_state !== 'AVAILABLE') return errorPage('Esta página no está disponible.', 404);
+        if (match[2]) return get ? html(landing(page, { preview: true, palette: palette(url.searchParams.get('palette')) })) :
+          new Response(null, { status: 405, headers: { ...privateHeaders, allow: 'GET' } });
+        const user = await auth.currentUser(req);
+        if (post) {
+          if (!user) return redirect('/panel');
+          await repo.request(id, user.id);
+          return redirect(marketPath + id + '/?solicitud=enviada');
+        }
+        return html(shell('Solicitar alquiler', navigation([[marketPath, 'Páginas disponibles']]) +
+          '<main class="pane wrap" id="principal"><h1>' + escape(page.title) + '</h1><p>' + escape(amount(page)) + '</p>' +
+          (user && url.searchParams.get('solicitud') === 'enviada' ? '<p role="status">Solicitud registrada.</p>' :
+            user ? '<form method="post"><button class="btn">Enviar solicitud de alquiler</button></form>' :
+              '<a class="btn" href="/panel?access=1">Accede a tu cuenta para solicitar</a>') + '</main>'));
+      }
+      const page = await repo.page(path, 'public');
+      if (!page) return null;
+      const otherPilot = pilotDrafts.find(value => value.category === page.category && value.route !== page.route &&
+        pilotDrafts.some(pilot => pilot.route === page.route));
+      const related = otherPilot && await repo.page(otherPilot.route, 'public');
+      return html(landing(page, { market: true, analytics: env.AD507_RANK_RENT_ANALYTICS_ENABLED === 'true', related: related ? '<a href="' + related.route + '">' + escape(related.title) + '</a>' : undefined }), true);
+    } catch (error) {
+      if (error instanceof RankRentError) return errorPage(error.message, error.status);
+      if ((error as { code?: string }).code === '23505') return errorPage('Ya existe una página con esta ruta o alcance.', 409);
+      if ((error as Error).message === 'INVALID_COUNTRY' || (error as Error).message === 'Invalid slug') return errorPage('País, categoría o localidad inválidos.', 400);
+      if (landingPath) {
+        // Preserve Core routing if the optional module is unavailable.
+        console.error('RANK_RENT_LANDING_LOOKUP_UNAVAILABLE');
+        return null;
+      }
+      console.error('RANK_RENT_ROUTE_UNAVAILABLE', (error as { code?: string }).code ?? 'internal');
+      return errorPage('Rank & Rent no está disponible temporalmente.', 503);
+    }
+  };
+}

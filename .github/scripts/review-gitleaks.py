@@ -13,6 +13,7 @@ import sys
 RELAY = "core/runtime/pagadito-certification-relay.ts"
 TEST = "core/runtime/tests/payment-policy.test.ts"
 TEMP = "core/runtime/temporary-event-repository.ts"
+RANK_R2 = "core/runtime/scripts/rank-rent-r2-smoke.ts"
 HISTORY = {
     ("058ba6efec60e3f849aba8d214f370a853a255d5", RELAY, 101),
     ("9cbe66ad31f36dcf429c9154acbe5d1f7dacbea0", RELAY, 101),
@@ -23,6 +24,7 @@ HISTORY = {
     ("113b55a76fb4ae4c2cb513ba0e236d7e821efb8d", RELAY, 35),
     ("a669278a6c364a381e8f3eebc3e60c6ea2695ca1", TEST, 50),
     ("e4aef9476bc3858603345a3e6602fb7fc6e4e6bc", TEMP, 57),
+    ("95810722e292f7cc12fc9f553d7d720916681096", RANK_R2, 7),
     ("7ad9d6c8055c5aad751d75a9abd403cdaf4ed193", "index.html", 932),
     ("37f6482e880e427f159aeec8903aed5f04ee83a9", "index.html", 908),
 }

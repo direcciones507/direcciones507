@@ -25,13 +25,13 @@ export function latamPresentation(html:string){
  const css=`
 .latam-footer{display:flex;justify-content:space-between;gap:24px;flex-wrap:wrap;padding:28px 0 92px;border-top:1px solid #263951;color:#aabbd0}.latam-footer strong{font-size:21px;color:#fff}.latam-footer p{font-size:14px}.latam-footer nav{display:grid;grid-template-columns:repeat(2,minmax(140px,1fr));gap:12px 24px;align-content:start}.latam-footer button{padding:0;min-height:36px;background:none!important;box-shadow:none!important;color:#cbd8ec!important;text-align:left;justify-content:start;font-weight:400;font-size:14px}.latam-footer a{min-height:36px;display:inline-flex;align-items:center}.latam-plan-card p{font-size:13px;line-height:1.6;color:#b8c7da;margin:0 0 16px}.latam-plan-card>span{margin-top:auto}.latam-plan-card h3{margin-bottom:10px!important}body.latam .natalie-chat{max-height:min(540px,70dvh);bottom:84px;width:min(360px,calc(100vw - 32px));right:16px}body.latam .natalie-launcher{right:16px;bottom:16px}body.latam .natalie-messages{min-height:80px;max-height:35dvh}body.latam .latam-benefit-grid article{padding:20px}body.latam .latam-benefits{padding-bottom:24px}@media(max-width:620px){.latam-footer nav{width:100%}.latam-plan-card{min-height:230px}}
 
-body.latam{background:#071321;color:#f4f7fc;color-scheme:dark}body.latam header a{background:transparent}body.latam header a.button{background:#1f6fff}body.latam a{color:#cbd8ec;text-decoration:none}body.latam a:hover{color:white}body.latam a:focus-visible,body.latam summary:focus-visible{outline:3px solid #8bbcff;outline-offset:4px}body.latam main{max-width:1280px;margin:0 auto;padding:0 32px}body.latam .card,body.latam .section-card,body.latam .request-shell,body.latam .review-card,body.latam .address-card,body.latam .address-empty,body.latam .upload-box{background:#0e2036;color:#f4f7fc;border:1px solid #263951;box-shadow:none}body.latam input,body.latam select,body.latam textarea{background:#091827;color:#f4f7fc;border-color:#40516b}body.latam .muted{color:#b8c7da}body.latam button,body.latam .button{background:#1f6fff;color:white}body.latam .error{color:#ffaaa3}body.latam .latam-header{max-width:1440px;margin:auto;background:#071321;border-bottom:1px solid #203047;padding:22px 32px;gap:24px}body.latam .latam-brand{display:flex;align-items:center;gap:12px;font-size:23px;font-weight:750;color:white;white-space:nowrap}.latam-brand>span{color:#438bff;font-size:38px}.latam-brand strong{color:#438bff}.latam-brand small{display:block;font-size:11px;font-weight:400;color:#aabbd0;margin-top:4px}.latam-menu summary{display:none}.latam-menu nav{gap:22px;font-size:14px}.latam-account{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.latam-account a{min-height:44px;padding:12px 16px;border-radius:9px;font-size:14px}.latam-outline{border:1px solid #32445e}.latam-hero{position:relative;isolation:isolate;min-height:570px;padding:64px 0 36px}.latam-art{position:absolute;z-index:-1;right:-32px;top:0;width:78%;height:100%;object-fit:contain;object-position:right;mask-image:linear-gradient(90deg,transparent 0%,#000 40%),linear-gradient(180deg,transparent,#000 15%,#000 80%,transparent);mask-composite:intersect;opacity:.95}.latam-copy{max-width:520px}.latam-copy h1{font-size:clamp(40px,4.6vw,64px);line-height:1.06;letter-spacing:-.035em;margin:0 0 24px}.latam-copy>p{max-width:460px;color:#c5d2e4;line-height:1.65;font-size:18px}.latam-cta{display:flex!important;justify-content:space-between!important;width:100%;margin:26px 0 30px;min-height:56px!important}.latam-country-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.latam-country-grid a{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:98px;background:#0d1f35e6;border:1px solid #2a3c55;border-radius:12px;padding:12px 5px;font-size:13px;text-align:center}.latam-country-grid a[aria-current=true]{border-color:#6fa6ff;background:#163355}.latam-country-grid .flag{display:block;margin:4px 0 7px}.latam-country-grid small{font-size:10px;color:#b3c3d7;margin-top:5px}.latam-country-label{font-weight:700;margin-bottom:14px}.latam-secondary-countries{margin-top:16px}.latam-secondary-countries summary{padding:10px 0}.latam-benefits{padding:20px 0 36px}.latam-benefits h2{font-size:20px;margin:0 0 22px}.latam-benefit-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}.latam-benefit-grid article{background:#0e2036;border:1px solid #263951;border-radius:15px;padding:26px}.latam-benefit-grid .symbol{color:#438bff;font-size:32px}.latam-benefit-grid h3{font-size:17px}.latam-benefit-grid p{font-size:14px;line-height:1.65;color:#b8c7da}.latam-info{padding:26px 0;line-height:1.65;border-top:1px solid #203047}.latam-info h2{font-size:21px}.latam-info p{color:#b8c7da}.latam-info a{text-decoration:underline!important}body.latam footer.card{margin-top:30px;color:#aabbd0!important}body.latam #commercialWelcome{background:transparent;border:0;padding:0;box-shadow:none}body.latam #commercialIdentity,body.latam #commercialAvailability{color:#aabbd0;font-size:12px;line-height:1.5}body.latam #commercialCountry{max-width:320px}body.latam #loading,body.latam #login{margin-top:20px}body.latam #login h1{font-size:24px}body.latam #cuenta{scroll-margin-top:24px}
+body.latam{background:#071321;color:#f4f7fc;color-scheme:dark}body.latam header a{background:transparent}body.latam header a.button{background:#1f6fff}body.latam a{color:#cbd8ec;text-decoration:none}body.latam a:hover{color:white}body.latam a:focus-visible,body.latam summary:focus-visible{outline:3px solid #8bbcff;outline-offset:4px}body.latam main{max-width:1280px;margin:0 auto;padding:0 32px}body.latam .card,body.latam .section-card,body.latam .request-shell,body.latam .review-card,body.latam .address-card,body.latam .address-empty,body.latam .upload-box{background:#0e2036;color:#f4f7fc;border:1px solid #263951;box-shadow:none}body.latam input,body.latam select,body.latam textarea{background:#091827;color:#f4f7fc;border-color:#40516b}body.latam .muted{color:#b8c7da}body.latam button,body.latam .button{background:#1f6fff;color:white}body.latam .error{color:#ffaaa3}body.latam .latam-header{max-width:1440px;margin:auto;background:#071321;border-bottom:1px solid #203047;padding:22px 32px;gap:24px}body.latam .latam-brand{display:flex;align-items:center;gap:12px;font-size:23px;font-weight:750;color:white;white-space:nowrap}.latam-brand>span{color:#438bff;font-size:38px}.latam-brand strong{color:#438bff}.latam-brand small{display:block;font-size:11px;font-weight:400;color:#aabbd0;margin-top:4px}.latam-menu summary{display:none}.latam-menu nav{gap:22px;font-size:14px}.latam-account{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.latam-account a{min-height:44px;padding:12px 16px;border-radius:9px;font-size:14px}.latam-outline{border:1px solid #32445e}.latam-hero{position:relative;isolation:isolate;min-height:570px;padding:64px 0 36px}.latam-art{position:absolute;z-index:-1;right:-32px;top:0;width:78%;height:100%;object-fit:contain;object-position:right;mask-image:linear-gradient(90deg,transparent 0%,#000 40%),linear-gradient(180deg,transparent,#000 15%,#000 80%,transparent);mask-composite:intersect;opacity:.95}.latam-copy{max-width:520px}.latam-copy h1{font-size:clamp(40px,4.6vw,64px);line-height:1.06;letter-spacing:-.035em;margin:0 0 24px}.latam-copy>p{max-width:460px;color:#c5d2e4;line-height:1.65;font-size:18px}.latam-cta{display:flex!important;justify-content:space-between!important;width:100%;margin:26px 0 30px;min-height:56px!important}.latam-country-label{font-weight:700;margin-bottom:14px}.latam-secondary-countries{margin-top:16px}.latam-secondary-countries summary{padding:10px 0}.latam-benefits{padding:20px 0 36px}.latam-benefits h2{font-size:20px;margin:0 0 22px}.latam-benefit-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}.latam-benefit-grid article{background:#0e2036;border:1px solid #263951;border-radius:15px;padding:26px}.latam-benefit-grid .symbol{color:#438bff;font-size:32px}.latam-benefit-grid h3{font-size:17px}.latam-benefit-grid p{font-size:14px;line-height:1.65;color:#b8c7da}.latam-info{padding:26px 0;line-height:1.65;border-top:1px solid #203047}.latam-info h2{font-size:21px}.latam-info p{color:#b8c7da}.latam-info a{text-decoration:underline!important}body.latam footer.card{margin-top:30px;color:#aabbd0!important}body.latam #commercialWelcome{background:transparent;border:0;padding:0;box-shadow:none}body.latam #commercialIdentity,body.latam #commercialAvailability{color:#aabbd0;font-size:12px;line-height:1.5}body.latam #commercialCountry{max-width:320px}body.latam #loading,body.latam #login{margin-top:20px}body.latam #login h1{font-size:24px}body.latam #cuenta{scroll-margin-top:24px}
 .latam-plan-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px}.latam-info a.latam-plan-card{text-decoration:none!important}.latam-plan-card[hidden]{display:none!important}.latam-plan-card{display:flex;flex-direction:column;justify-content:space-between;min-height:142px;padding:22px 16px;background:#0e2036;border:1px solid #263951;border-radius:14px;text-decoration:none!important}.latam-plan-card h3{font-size:17px;margin:0 0 20px;color:#fff}.latam-plan-card>span{font-size:13px;color:#8db8ff}.latam-plan-card[aria-disabled=true]{opacity:.65}#latamRequestDialog{width:min(1120px,94vw);max-height:90vh;border:1px solid #40516b;border-radius:18px;background:#071321;color:#f4f7fc;padding:24px}#latamRequestDialog::backdrop{background:#020b16cc}#latamRequestClose{margin-bottom:18px}body.latam #latamActionStatus{color:#b8c7da;font-size:13px;line-height:1.5}#latamActionStatus:empty{display:none}@media(max-width:1099px){.latam-plan-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}@media(max-width:620px){.latam-plan-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.latam-plan-card{padding:18px 12px}.latam-plan-card h3{font-size:16px}#latamRequestDialog{padding:16px}}@media(max-width:359px){.latam-plan-grid{grid-template-columns:1fr}}
-@media(min-width:1100px){.latam-title-line{white-space:nowrap}.latam-copy h1{font-size:60px}.latam-menu:not([open]) nav{display:flex}.latam-menu{display:block}.latam-header{flex-wrap:nowrap!important}.latam-account{justify-content:flex-end}.latam-country-grid{max-width:500px}}
+@media(min-width:1100px){.latam-title-line{white-space:nowrap}.latam-copy h1{font-size:60px}.latam-menu:not([open]) nav{display:flex}.latam-menu{display:block}.latam-header{flex-wrap:nowrap!important}.latam-account{justify-content:flex-end}}
 @media(min-width:621px) and (max-width:1099px){.latam-hero{min-height:620px}.latam-art{width:100%;object-position:center bottom;opacity:.35}.latam-copy{max-width:570px}.latam-benefit-grid{gap:12px}.latam-benefit-grid article{padding:20px}.latam-header .latam-account{margin-left:auto}}
 @media(max-width:1099px){.latam-menu summary{display:block;cursor:pointer;min-height:44px;padding:12px;border:1px solid #32445e;border-radius:9px}.latam-menu[open]{order:3;width:100%}.latam-menu nav{padding:18px 0}.latam-menu:not([open]) nav{display:none}}
-@media(max-width:620px){body.latam main{padding:0 20px}body.latam .latam-header{padding:18px 20px;gap:12px}.latam-brand{font-size:20px!important}.latam-brand small{font-size:10px}.latam-account{width:100%}.latam-account a{flex:1;text-align:center;padding:12px 8px}.latam-hero{min-height:0;padding:36px 0 24px}.latam-art{display:block;width:100%;right:0;top:16px;height:270px;object-fit:contain;opacity:.17;pointer-events:none}.latam-copy{text-align:center;max-width:none}.latam-copy h1{font-size:clamp(34px,9vw,44px)}.latam-copy>p{font-size:16px;margin-left:auto;margin-right:auto}.latam-country-label{text-align:left}.latam-country-grid{gap:7px}.latam-country-grid a{font-size:11px;padding:10px 3px;min-height:96px}.latam-country-grid .flag{font-size:26px}.latam-secondary-countries{text-align:left}.latam-benefits{padding-top:8px}.latam-benefits h2{font-size:18px}.latam-benefit-grid{gap:8px}.latam-benefit-grid article{padding:16px 9px;text-align:center}.latam-benefit-grid h3{font-size:13px;line-height:1.4}.latam-benefit-grid p{font-size:12px;line-height:1.6}.latam-info{padding:20px 0}body.latam #commercialCountry{max-width:none}}
-@media(max-width:359px){.latam-country-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.latam-benefit-grid{grid-template-columns:1fr}.latam-benefit-grid article{text-align:left}.latam-brand{white-space:normal}}
+@media(max-width:620px){body.latam main{padding:0 20px}body.latam .latam-header{padding:18px 20px;gap:12px}.latam-brand{font-size:20px!important}.latam-brand small{font-size:10px}.latam-account{width:100%}.latam-account a{flex:1;text-align:center;padding:12px 8px}.latam-hero{min-height:0;padding:36px 0 24px}.latam-art{display:block;width:100%;right:0;top:16px;height:270px;object-fit:contain;opacity:.17;pointer-events:none}.latam-copy{text-align:center;max-width:none}.latam-copy h1{font-size:clamp(34px,9vw,44px)}.latam-copy>p{font-size:16px;margin-left:auto;margin-right:auto}.latam-country-label{text-align:left}.latam-secondary-countries{text-align:left}.latam-benefits{padding-top:8px}.latam-benefits h2{font-size:18px}.latam-benefit-grid{gap:8px}.latam-benefit-grid article{padding:16px 9px;text-align:center}.latam-benefit-grid h3{font-size:13px;line-height:1.4}.latam-benefit-grid p{font-size:12px;line-height:1.6}.latam-info{padding:20px 0}body.latam #commercialCountry{max-width:none}}
+@media(max-width:359px){.latam-benefit-grid{grid-template-columns:1fr}.latam-benefit-grid article{text-align:left}.latam-brand{white-space:normal}}
 `;
  const homeCss=`
 
@@ -107,29 +107,6 @@ body.latam .latam-account a.button:active,body.latam .latam-cta a:active,body.la
 }
 
 
-/* Interactive country selection cards: presentation only. */
-#commercialWelcome .latam-country-grid a{
- cursor:pointer!important;
- transition:transform .22s ease,background-color .22s ease,border-color .22s ease,box-shadow .22s ease,filter .22s ease!important;
-}
-#commercialWelcome .latam-country-grid a:focus-visible{
- outline:3px solid #63d5ff!important;outline-offset:4px!important;
-}
-@media(hover:hover) and (pointer:fine){
- #commercialWelcome .latam-country-grid a:hover{
-  transform:translateY(-7px) scale(1.045)!important;
-  background:#214e7e!important;border-color:#61caff!important;
-  box-shadow:0 14px 28px rgba(2,17,42,.45),0 0 0 2px rgba(97,202,255,.18)!important;
-  filter:brightness(1.15);
- }
- #commercialWelcome .latam-country-grid a:hover .flag{transform:scale(1.16)}
-}
-#commercialWelcome .latam-country-grid .flag{transition:transform .22s ease}
-#commercialWelcome .latam-country-grid a:active{transform:translateY(1px) scale(.97)!important}
-@media(prefers-reduced-motion:reduce){
- #commercialWelcome .latam-country-grid a,#commercialWelcome .latam-country-grid .flag{transition:none!important}
- #commercialWelcome .latam-country-grid a:hover,#commercialWelcome .latam-country-grid a:hover .flag{transform:none!important}
-}
 
 .latam-plan-action{color:inherit!important;text-decoration:none!important;display:contents}.plan-legal a{font-size:12px!important;color:#b4dcff!important;line-height:1.7}/* Homepage layout only; existing palette, map, forms and account remain unchanged. */
 body.latam #commercialWelcome{max-width:1180px;margin-inline:auto}
@@ -142,9 +119,6 @@ body.latam #commercialWelcome{max-width:1180px;margin-inline:auto}
 #commercialWelcome .latam-cta{width:fit-content;max-width:100%;gap:28px;justify-content:center!important;min-height:50px!important;margin:24px 0 0;padding:14px 22px}
 #commercialWelcome #paises{padding:22px 0 26px;border-top:1px solid #203047}
 #commercialWelcome .latam-country-label{margin:0 0 16px;font-size:18px}
-#commercialWelcome .latam-country-grid{max-width:none;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
-#commercialWelcome .latam-country-grid a{min-height:96px;padding:12px 8px}
-#commercialWelcome .latam-country-grid a[aria-current=true]{outline:2px solid #6fa6ff;outline-offset:2px;font-weight:750}
 #commercialWelcome .latam-secondary-countries{margin-top:12px}
 #commercialWelcome #commercialIdentity{margin:14px 0 8px}
 #commercialWelcome #commercialAvailability,#commercialWelcome .latam-availability{padding:12px 16px;border:1px solid #263951;border-radius:10px;line-height:1.6;font-size:13px;margin:10px 0 0}
@@ -180,8 +154,6 @@ body.latam .latam-footer{display:block;padding:24px 0 48px;margin-top:12px}
 #commercialWelcome .latam-copy>p{order:1;font-size:16px;margin-inline:auto}
 #commercialWelcome .latam-art{order:2;height:230px;max-height:230px}
 #commercialWelcome .latam-cta{order:3;margin:0 auto}
-#commercialWelcome .latam-country-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-#commercialWelcome .latam-country-grid a{font-size:13px}
 #commercialWelcome .latam-benefit-grid{grid-template-columns:1fr;gap:12px}
 #commercialWelcome .latam-benefit-grid article{text-align:left;padding:20px}
 #commercialWelcome .latam-benefit-grid h3{font-size:17px;margin:10px 0}
@@ -295,14 +267,9 @@ body.latam .latam-footer-social svg{display:block;flex-shrink:0}
 @property --ad507-angle{syntax:"<angle>";inherits:false;initial-value:0deg}
 @keyframes ad507-border{to{--ad507-angle:360deg}}
 /* Original image presentation retained; reflection is painted above it by the existing hero. */
-#commercialWelcome .latam-country-grid{width:100%;max-width:none;grid-template-columns:repeat(8,minmax(0,1fr));gap:12px}
-#commercialWelcome .latam-country-grid a{min-width:0;overflow-wrap:anywhere;animation:ad507-enter .8s cubic-bezier(.22,1,.36,1) backwards;animation-delay:calc(var(--country-entry,0)*60ms)}
-#commercialWelcome .latam-country-grid a:nth-child(2){--country-entry:1}#commercialWelcome .latam-country-grid a:nth-child(3){--country-entry:2}#commercialWelcome .latam-country-grid a:nth-child(4){--country-entry:3}#commercialWelcome .latam-country-grid a:nth-child(5){--country-entry:4}#commercialWelcome .latam-country-grid a:nth-child(6){--country-entry:5}#commercialWelcome .latam-country-grid a:nth-child(7){--country-entry:6}#commercialWelcome .latam-country-grid a:nth-child(8){--country-entry:7}
-@keyframes ad507-enter{from{opacity:0;transform:translateY(24px);filter:blur(6px)}to{opacity:1;transform:none;filter:none}}
-@media(hover:hover) and (pointer:fine){#commercialWelcome .latam-country-grid a:hover{transform:translateY(-3px)!important}#commercialWelcome .latam-country-grid a:hover .flag{transform:none}}
-@media(max-width:1099px){#commercialWelcome .latam-country-grid{grid-template-columns:repeat(4,minmax(0,1fr))}#commercialWelcome .ad507-title-orbit{inset:-24% 0}}
-@media(max-width:620px){#commercialWelcome .latam-country-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}#commercialWelcome .ad507-title-orbit{inset:-18% -2%}#commercialWelcome .ad507-title-orbit::before{border-width:1px;opacity:.75}}
-@media(prefers-reduced-motion:reduce){#commercialWelcome .ad507-title-orbit::before,#commercialWelcome .latam-art,#commercialWelcome .latam-country-grid a{animation:none!important}}
+@media(max-width:1099px){#commercialWelcome .ad507-title-orbit{inset:-24% 0}}
+@media(max-width:620px){#commercialWelcome .ad507-title-orbit{inset:-18% -2%}#commercialWelcome .ad507-title-orbit::before{border-width:1px;opacity:.75}}
+@media(prefers-reduced-motion:reduce){#commercialWelcome .ad507-title-orbit::before,#commercialWelcome .latam-art{animation:none!important}}
 
 /* LATAM homepage finish: 507 navy, paper and silver. No layout or commercial behavior changes. */
 body.latam:has(#commercialWelcome){background:#F5F1E8;color:#1B2335}
@@ -313,10 +280,6 @@ body.latam:has(#commercialWelcome) .latam-header{background:#0E1D38;border-botto
 /* A surface reflection aligned to the unchanged image box; no frame or image wrapper. */
 #commercialWelcome .latam-hero::after{content:"";position:absolute;left:var(--latam-image-left,0px);top:var(--latam-image-top,0px);width:var(--latam-image-width,0px);height:var(--latam-image-height,0px);border-radius:18px;pointer-events:none;z-index:1;background:linear-gradient(105deg,transparent 36%,#dbe6f510 45%,#eef5ff38 50%,#dbe6f510 55%,transparent 64%);background-size:240% 100%;animation:planMotionSweep 10s ease-in-out infinite;mix-blend-mode:screen}
 #commercialWelcome :is(.latam-country-label,.latam-benefits h2,.latam-info>h2){color:#14284B}
-#commercialWelcome .latam-country-grid a{background:#fff;color:#14284B;border-color:#14284b24;box-shadow:0 10px 28px #14284b0f}
-#commercialWelcome .latam-country-grid a small{color:#5B6578}
-#commercialWelcome .latam-country-grid a[aria-current=true]{background:#14284B;color:#F5F1E8;outline-color:#8FB0EA}
-#commercialWelcome .latam-country-grid a[aria-current=true] small{color:#c9d6e7}
 #commercialWelcome :is(#commercialIdentity,#commercialAvailability,.latam-availability){color:#40546b;border-color:#14284b24}
 #commercialWelcome .latam-benefit-grid article{position:relative;isolation:isolate;background:#fff;border-color:#14284b24;box-shadow:0 10px 40px #14284b0f;transition:box-shadow .3s ease,translate .65s cubic-bezier(.22,1,.36,1),opacity .65s ease}
 #commercialWelcome .latam-benefit-grid article::before{content:"";position:absolute;inset:-1px;border-radius:inherit;padding:2px;pointer-events:none;background:conic-gradient(from var(--ad507-angle),transparent 0,#1D3866 14%,transparent 32%,#8FB0EA 56%,transparent 78%);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;animation:ad507-border 8s linear infinite;opacity:.7}
@@ -345,8 +308,6 @@ body.latam:has(#commercialWelcome) :is(.latam-account a,.latam-cta,.latam-menu s
 #commercialWelcome .ad507-visual-reveal,body.latam:has(#commercialWelcome) .latam-footer-inner.ad507-visual-reveal{opacity:0;translate:0 24px;transition:opacity .8s cubic-bezier(.22,1,.36,1),translate .8s cubic-bezier(.22,1,.36,1)}
 #commercialWelcome .ad507-visual-reveal.ad507-visible,body.latam:has(#commercialWelcome) .latam-footer-inner.ad507-visible{opacity:1;translate:0 0}
 @media(hover:hover) and (pointer:fine){
- #commercialWelcome .latam-country-grid a:hover{background:#e8eef6!important;border-color:#8FB0EA!important;box-shadow:0 14px 28px #14284b26!important;color:#14284B!important;filter:none}
- #commercialWelcome .latam-country-grid a:hover small{color:#40546b}
  #commercialWelcome .latam-benefit-grid article:hover{translate:0 -3px;box-shadow:0 14px 36px #14284b26}
  body.latam:has(#commercialWelcome) :is(.latam-account a,.latam-cta,.latam-menu summary):hover{transform:translateY(-2px)!important;box-shadow:0 8px 22px #8fb0ea26}
 }
@@ -355,7 +316,7 @@ body.latam:has(#commercialWelcome) :is(.latam-account a,.latam-cta,.latam-menu s
  #commercialWelcome .latam-benefit-grid article::before,body.latam:has(#commercialWelcome) :is(.latam-account a,.latam-cta,.latam-menu summary)::after,#commercialWelcome .latam-plan-action>span::after{animation:none!important;opacity:0}
  #commercialWelcome :is(.ad507-visual-reveal,.latam-benefit-grid article),body.latam:has(#commercialWelcome) .latam-footer-inner.ad507-visual-reveal{opacity:1;translate:none;transition:none!important}
  body.latam:has(#commercialWelcome) :is(.latam-account a,.latam-cta,.latam-menu summary),body.latam:has(#commercialWelcome) :is(.latam-account a,.latam-cta,.latam-menu summary):hover{transition:none!important;transform:none!important}
- #commercialWelcome .latam-country-grid a:hover,#commercialWelcome .latam-benefit-grid article:hover{transform:none!important;translate:none!important;transition:none!important}
+ #commercialWelcome .latam-benefit-grid article:hover{transform:none!important;translate:none!important;transition:none!important}
 }
 
 /* Match the owner's 507 screenshots: framed navigation, full-width hero and four plan cards. */
@@ -396,18 +357,67 @@ body.latam #commercialWelcome{max-width:1080px!important}
 @media(max-width:620px){body.latam:has(#commercialWelcome) .latam-header{padding:14px 12px;border-radius:18px}#commercialWelcome .latam-hero{grid-template-columns:1fr!important;padding:32px 20px 40px!important;border-radius:0 0 28px 28px;gap:24px!important}#commercialWelcome .latam-copy h1{font-size:clamp(36px,10vw,52px)!important}#commercialWelcome .latam-copy>p{font-size:16px!important}#commercialWelcome .latam-plan-grid{grid-template-columns:1fr!important}}
 @media(prefers-reduced-motion:reduce){#commercialWelcome .latam-hero::before,#commercialWelcome .latam-copy h1{animation:none!important;color:#f5f1e8!important}}
 
-/* Regional home only: payment marks and clearer country cards. */
-#commercialWelcome .latam-payment-methods{display:flex;align-items:center;flex-wrap:wrap;gap:10px 14px;margin-top:18px;padding-top:14px;border-top:1px solid #f5f1e82e;color:#f5f1e8;font-size:13px;line-height:1.5}
-#commercialWelcome .latam-payment-logos{display:flex;align-items:center;flex-wrap:wrap;gap:7px}
-#commercialWelcome .latam-payment-logo{display:grid;place-items:center;min-width:48px;height:34px;padding:5px 9px;border-radius:8px;background:#fff;box-sizing:border-box}
+/* Regional home only. The existing country selector owns aria-current. */
+#commercialWelcome .latam-payment-methods{
+ display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px;margin-top:18px;padding-top:14px;
+ border-top:1px solid #f5f1e82e;color:#f5f1e8;font-size:13px;line-height:1.5
+}
+#commercialWelcome .latam-payment-logos{display:flex;align-items:center;gap:7px;max-width:100%}
+#commercialWelcome .latam-payment-logo{
+ display:grid;place-items:center;box-sizing:border-box;width:64px;height:34px;
+ padding:5px 8px;border-radius:8px;background:#fff;box-shadow:0 2px 6px #0e1d3826
+}
+#commercialWelcome .latam-payment-logo:last-child{width:82px}
 #commercialWelcome .latam-payment-logo :is(img,svg){display:block;max-width:100%;max-height:22px;height:auto;object-fit:contain}
-#commercialWelcome .latam-payment-note{flex-basis:100%;color:#d2dceb;font-size:11px}
-#commercialWelcome .latam-country-grid a{min-height:112px;border-radius:16px;padding:12px 6px;gap:4px;font-weight:650}
-#commercialWelcome .latam-country-grid .flag{display:grid;place-items:center;width:54px;height:38px;box-sizing:border-box;margin:0 0 4px;padding:3px;background:#f1f4f9;border:1px solid #14284b1c;border-radius:9px}
-#commercialWelcome .latam-country-grid .flag svg{display:block;width:42px;height:28px;border-radius:3px}
-#commercialWelcome .latam-country-grid a[aria-current=true] .flag{background:#fff;border-color:#8fb0ea}
-#commercialWelcome .latam-country-grid a small{margin-top:1px;font-weight:400}
-@media(max-width:620px){#commercialWelcome .latam-payment-methods{gap:8px 10px}#commercialWelcome .latam-country-grid a{min-height:104px}}
+#commercialWelcome .latam-payment-note{flex-basis:100%;color:#d2dceb;font-size:12px}
+
+#commercialWelcome .latam-country-grid{
+ display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:12px;width:100%;max-width:none
+}
+#commercialWelcome .latam-country-grid a{
+ position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;
+ box-sizing:border-box;min-width:0;min-height:120px;padding:14px 6px;
+ text-align:center;overflow-wrap:anywhere;font-size:14px;font-weight:650;line-height:1.35;
+ color:#14284B;background:linear-gradient(150deg,#fff,#ffffffa6);border:1px solid #14284b24;
+ border-radius:18px;box-shadow:inset 0 1px 0 #fff,0 5px 14px #14284b0d;
+ transition:transform 180ms cubic-bezier(.2,.7,.3,1),border-color 160ms ease,box-shadow 180ms ease
+}
+#commercialWelcome .latam-country-grid a small{font-size:11px;font-weight:400;color:#5B6578}
+#commercialWelcome .latam-country-grid .flag{
+ display:block;margin:0 0 5px;overflow:hidden;border-radius:5px;
+ box-shadow:0 0 0 1px #14284b1f,0 3px 7px #14284b1f
+}
+#commercialWelcome .latam-country-grid .flag svg{display:block;width:45px;height:30px}
+#commercialWelcome .latam-country-grid a[aria-current=true]{
+ color:#F5F1E8;background:linear-gradient(145deg,#203e70,#14284B 75%);border-color:#14284B;
+ box-shadow:inset 0 0 0 2px #8FB0EA,0 6px 16px #14284b29
+}
+#commercialWelcome .latam-country-grid a[aria-current=true] small{color:#c9d6e7}
+#commercialWelcome .latam-country-grid a[aria-current=true]::after{
+ content:"";position:absolute;top:10px;right:11px;width:5px;height:9px;
+ border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg)
+}
+#commercialWelcome .latam-country-grid a:focus-visible{outline:3px solid #2e5db0;outline-offset:3px}
+@media(hover:hover) and (pointer:fine){
+ #commercialWelcome .latam-country-grid a:not([aria-current=true]):hover{
+  transform:translateY(-2px);border-color:#8FB0EA;box-shadow:0 8px 18px #14284b1c
+ }
+}
+#commercialWelcome .latam-country-grid a:active{scale:.98}
+@media(max-width:1099px){
+ #commercialWelcome .latam-country-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+@media(max-width:620px){
+ #commercialWelcome .latam-country-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+ #commercialWelcome .latam-country-grid a{min-height:104px;padding-block:11px}
+}
+@media(prefers-reduced-motion:reduce){
+ #commercialWelcome .latam-country-grid a{transition:none;transform:none!important;scale:none}
+}
+@media(forced-colors:active){
+ #commercialWelcome .latam-country-grid a[aria-current=true]{border:3px solid Highlight}
+ #commercialWelcome .latam-country-grid .flag{forced-color-adjust:none}
+}
 `;
  const sessionScript = `
 let latamSessionState='loading',latamCanPrepare=false;

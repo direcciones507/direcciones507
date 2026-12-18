@@ -165,7 +165,7 @@ export async function handlePagaditoTemporaryCheckout(req: Request, ctx: {
         return new Response(null,{status:303,headers:{...headers,location:'/panel/payments/'+id+'?'+query}});
       }
       const nonce = crypto.randomUUID().replaceAll('-','');
-      return new Response(renderCheckout(amount,nonce,commercialMatch ? 'Pagar con Pagadito' : 'Pagar Dirección Temporal',images), {headers:{
+      return new Response(renderCheckout(amount,nonce,commercialMatch ? 'Pagar con Pagadito' : 'Pagar Dirección Temporal',images,'https://'+url.hostname), {headers:{
         ...headers, 'content-type':'text/html; charset=utf-8',
         'content-security-policy':"default-src 'none'; script-src 'nonce-"+nonce+"' https://h.online-metrix.net; img-src https://h.online-metrix.net; connect-src 'self' https://h.online-metrix.net; style-src 'nonce-"+nonce+"'; frame-ancestors 'none'; frame-src 'self' about:; base-uri 'none'; form-action 'none'; object-src 'none'",
       }});
@@ -209,11 +209,11 @@ function parseCheckout(value: Record<string,unknown> | null, amount: number) {
   return {deviceFingerprintID:value.fingerprint,card:{number,expirationDate,cvv,cardHolderName,firstName,lastName,email,billingAddress}};
 }
 
-function renderCheckout(amount: number, nonce: string, title: string, images: string[]) {
+function renderCheckout(amount: number, nonce: string, title: string, images: string[], origin: string) {
   const profiler = '<!doctype html><html><body><script nonce="'+nonce+'">'+pagaditoDeviceFingerprintScript+`
     const session=String(cybs_dfprofiler('pagadito','LIVE'));
     const script=Array.from(document.scripts).find(item=>item.src.includes('h.online-metrix.net/fp/check.js')&&item.src.includes(session));
-    script?.addEventListener('load',()=>parent.postMessage({pagaditoFingerprint:session},'https://direcciones.lat'));
+    script?.addEventListener('load',()=>parent.postMessage({pagaditoFingerprint:session},'${origin}'));
     </script></body></html>`;
   const escapedProfiler = JSON.stringify(profiler).replaceAll('<','\\u003c');
   return `<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">

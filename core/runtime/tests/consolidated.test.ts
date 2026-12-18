@@ -1887,7 +1887,7 @@ test('Premium Pro USD in eight markets: verified Yappy, Pagadito retry, publicat
  const {createPagaditoCommercialSettlement}=await import('../pagadito-commercial-settlement');
  const {createPagaditoProductionOrderLedger}=await import('../pagadito-production-order-ledger');
  const {executePagaditoProductionPayment}=await import('../pagadito-production-payment');
- const {PagaditoApiError}=await import('../pagadito-rest-client');
+ const {PagaditoApiError,createPagaditoRestClient}=await import('../pagadito-rest-client');
  const {INITIAL_COUNTRIES}=await import('../country-configuration');
  const {createHmac}=await import('node:crypto');
  const run=crypto.randomUUID(),owner=crypto.randomUUID();
@@ -1914,6 +1914,16 @@ test('Premium Pro USD in eight markets: verified Yappy, Pagadito retry, publicat
    const card=createPagaditoProductionOrderLedger(sql,{userId:owner,addressId:request.id,key:slug+'-card',mode,expectedAmountCents:amount},settle.confirm);
    await expect(card.reserve()).rejects.toThrow('PAYMENT_ALREADY_EXISTS');
    await yappy.confirm(proof('C'));
+   if(index===1){
+    const rejectedClient=createPagaditoRestClient({environment:'production',uid:'fixture',wsk:'fixture'},
+      (async()=>Response.json({response_code:'PG400-02'},{status:400})) as typeof fetch);
+    const invalid=await executePagaditoProductionPayment(rejectedClient,card,{} as any,{deviceFingerprintID:'fixture',customerIp:'192.0.2.1'});
+    expect(invalid.status).toBe('REJECTED');
+    const [stored]=await sql.unsafe('SELECT status,provider_reference,confirmed_at FROM ad507.orders WHERE id=$1',[order.id]);
+    expect(stored.status).toBe('FAILED');
+    expect(stored.provider_reference).toBe('PAGADITO:REJECTED:PG400-02');
+    expect(stored.confirmed_at).toBeNull();
+   }
    const declined=await executePagaditoProductionPayment({environment:'production',createCustomer:async()=>{throw new PagaditoApiError(402,'PG402-02');}} as any,card,{} as any,{deviceFingerprintID:'fixture',customerIp:'192.0.2.1'});
    expect(declined.status).toBe('REJECTED');
    const retry=await card.reserve();

@@ -35,7 +35,7 @@ export class PagaditoApiError extends Error {
   }
 }
 
-export function createPagaditoRestClient(config: PagaditoConfig, fetcher: typeof fetch = fetch) {
+export function createPagaditoRestClient(config: PagaditoConfig, fetcher?: typeof fetch) {
   if (!config.uid || !config.wsk) throw new Error('Missing Pagadito credentials');
   const base = config.environment === 'sandbox'
     ? 'https://sandbox-api.pagadito.com/v1'
@@ -43,7 +43,7 @@ export function createPagaditoRestClient(config: PagaditoConfig, fetcher: typeof
   const auth = 'Basic ' + Buffer.from(config.uid + ':' + config.wsk, 'utf8').toString('base64');
 
   async function post<T>(endpoint: 'payment' | 'refund' | 'customer', payload: unknown): Promise<T> {
-    const response = await fetcher(base + '/' + endpoint + '/', {
+    const response = await (fetcher??fetch)(base + '/' + endpoint + '/', {
       method: 'POST',
       redirect: 'error',
       headers: { Authorization: auth, 'Content-Type': 'application/json;charset=UTF-8', Accept: 'application/json' },

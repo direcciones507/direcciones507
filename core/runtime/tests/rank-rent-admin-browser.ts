@@ -76,10 +76,12 @@ try {
   await page.goto(new URL('/admin', proxy.url).href);
   await page.locator('#rankRentTile').click();
   await page.getByRole('heading', {name:'Generar páginas'}).waitFor();
-  await page.goto(new URL('/panel', proxy.url).href);
-  await page.getByRole('link', {name:'Administrar Rank & Rent: crear y publicar páginas'}).waitFor();
+  const sharedPanel = await page.request.get(new URL('/panel',proxy.url).href,{maxRedirects:0});
+  if(sharedPanel.status()!==302 || !sharedPanel.headers().location?.startsWith('https://direcciones.lat/panel')) throw Error('Panamá debe conservar Mi Panel compartido');
   await context.addCookies([{name:'ad507_session',value:token,url:proxy.url.href,httpOnly:true}]);
   proxyHost = 'direcciones.lat';
+  await page.goto(new URL('/panel?country=PA', proxy.url).href);
+  await page.getByRole('link', {name:'Administrar Rank & Rent: crear y publicar páginas'}).waitFor();
   await page.goto(new URL('/admin', proxy.url).href);
   await page.getByRole('link', { name: 'Rank & Rent' }).click();
   await page.getByRole('heading', { name: 'Generar páginas' }).waitFor();

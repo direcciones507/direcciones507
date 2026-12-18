@@ -40,7 +40,9 @@ try {
     env: { PATH: process.env.PATH!, PORT: String(port), DATABASE_URL: url.href,
       AD507_RANK_RENT_ENABLED: 'true', AD507_RANK_RENT_PUBLIC_ENABLED: 'true',
       AD507_GOOGLE_CLIENT_ID: 'local-browser-fixture', AD507_GOOGLE_CLIENT_SECRET: 'local-browser-fixture',
-      AD507_SESSION_SECRET: secret, AD507_GOOGLE_REDIRECT_URI: 'https://direcciones.lat/auth/google/callback',
+      AD507_SESSION_SECRET: secret, AD507_GOOGLE_REDIRECT_URI: 'https://direcciones507.com/auth/google/callback',
+      AD507_INTERNATIONAL_DOMAIN_VERIFIED:'true', AD507_GOOGLE_REDIRECT_URI_LATAM:'https://direcciones.lat/auth/google/callback',
+      AD507_PUBLIC_BASE_URL:'https://direcciones507.com',
       AD507_AUTH_SUCCESS_URL: '/panel' },
   });
   for (let i = 0; i < 50; ++i) {

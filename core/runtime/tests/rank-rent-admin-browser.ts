@@ -67,12 +67,16 @@ try {
   const page = await context.newPage();
   if (output) await mkdir(output, { recursive: true });
   async function screenshot(name: string) { if (output) await page.screenshot({ path: output + '/' + name + '.png', fullPage: true }); }
+  const panamaBody = Buffer.from(JSON.stringify({ uid, email, sid, exp, origin: 'https://direcciones507.com' })).toString('base64url');
+  const panamaToken = panamaBody + '.' + createHmac('sha256', secret).update(panamaBody).digest('base64url');
+  await context.addCookies([{name:'ad507_session',value:panamaToken,url:proxy.url.href,httpOnly:true}]);
   proxyHost = 'direcciones507.com';
   await page.goto(new URL('/admin', proxy.url).href);
   await page.locator('#rankRentTile').click();
   await page.getByRole('heading', {name:'Generar páginas'}).waitFor();
   await page.goto(new URL('/panel', proxy.url).href);
   await page.getByRole('link', {name:'Administrar Rank & Rent: crear y publicar páginas'}).waitFor();
+  await context.addCookies([{name:'ad507_session',value:token,url:proxy.url.href,httpOnly:true}]);
   proxyHost = 'direcciones.lat';
   await page.goto(new URL('/admin', proxy.url).href);
   await page.getByRole('link', { name: 'Rank & Rent' }).click();

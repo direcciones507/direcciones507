@@ -1,3 +1,4 @@
+import type {PagaditoDeclineCode} from './pagadito-decline';
 import { PagaditoApiError } from './pagadito-rest-client';
 import type { createPagaditoRestClient } from './pagadito-rest-client';
 import type { PagaditoOrder, PagaditoVerifiedPayment } from './pagadito-order-reconciliation';
@@ -13,7 +14,7 @@ export type PagaditoProductionLedger = {
   reserve(): Promise<ReservedOrder>;
   /** Recheck the proof under an order lock and activate in the same transaction. */
   confirm(payment: PagaditoVerifiedPayment): Promise<void>;
-  reject?(orderId: string, code: 'PG402-01' | 'PG402-02', merchantTransactionId: string): Promise<void>;
+  reject?(orderId: string, code: PagaditoDeclineCode, merchantTransactionId: string): Promise<void>;
 };
 
 /**
@@ -39,8 +40,11 @@ export async function executePagaditoProductionPayment(
     throw Error('INVALID_PAGADITO_ORDER');
 
   const merchantTransactionId = order.merchantTransactionId ?? order.id;
+  const trace = (stage:string, detail:Record<string,string|number>={}) => console.info('PAGADITO_PAYMENT_STAGE', {orderId:order.id, stage,...detail});
+  trace('RESERVED');
   let raw: unknown;
   try {
+    trace('PROVIDER_REQUEST');
     raw = await client.createCustomer({
       card,
       browserInfo,
@@ -55,11 +59,22 @@ export async function executePagaditoProductionPayment(
       },
     });
   } catch (error) {
+    if (error instanceof PagaditoApiError) {
+      const code = error.responseCode??error.code??'';
+      trace('PROVIDER_HTTP_ERROR',{httpStatus:error.status,responseCode:/^PG[0-9]{3}-[0-9]{2}$/.test(code)?code:'UNAVAILABLE'});
+    } else {
+      const stage = error instanceof Error && (error.name==='TimeoutError'||error.name==='AbortError')
+        ? 'PROVIDER_TIMEOUT' : error instanceof Error && error.message==='PAGADITO_INVALID_JSON'
+        ? 'PROVIDER_INVALID_JSON' : 'PROVIDER_TRANSPORT_ERROR';
+      trace(stage);
+    }
     if (error instanceof PagaditoApiError && error.code && ledger.reject) {
       try {
         await ledger.reject(order.id, error.code, merchantTransactionId);
+        trace('REJECTED_RECORDED');
         return { orderId: order.id, status: 'REJECTED' as const };
       } catch {
+        trace('REJECTION_NOT_RECORDED');
         return { orderId: order.id, status: 'PENDING' as const };
       }
     }
@@ -68,11 +83,21 @@ export async function executePagaditoProductionPayment(
 
   try {
     const payment = verifiedPagaditoResponse(raw, 'production');
-    if (reconcilePagaditoPayment({...order,id:merchantTransactionId}, payment).action !== 'MARK_PAID')
+    if (reconcilePagaditoPayment({...order,id:merchantTransactionId}, payment).action !== 'MARK_PAID') {
+      trace('PROOF_MISMATCH');
       return { orderId: order.id, status: 'PENDING' as const };
-    await ledger.confirm(payment);
-    return { orderId: order.id, status: 'PAID' as const };
+    }
+    trace('PROOF_VERIFIED');
+    try {
+      await ledger.confirm(payment);
+      trace('CONFIRMED');
+      return { orderId: order.id, status: 'PAID' as const };
+    } catch {
+      trace('SETTLEMENT_FAILED');
+      return { orderId: order.id, status: 'PENDING' as const };
+    }
   } catch {
+    trace('PROOF_INVALID_OR_UNCONFIRMED');
     return { orderId: order.id, status: 'PENDING' as const };
   }
 }

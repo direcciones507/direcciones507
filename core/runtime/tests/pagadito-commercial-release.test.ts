@@ -50,11 +50,13 @@ test('the isolated fingerprint frame targets the exact checkout origin on each o
   const origin='https://'+host;
   const sql={unsafe:async()=>[{starts_on:'2099-01-01',ends_on:'2099-01-02',event_timezone:'America/Panama',status:'DRAFT',country_code:'PA',payment_order_id:null}]} as unknown as Parameters<typeof handlePagaditoTemporaryCheckout>[1]['sql'];
   const ctx={env,sql,activate:async()=>{throw Error('unexpected activation');},auth:{currentUser:async()=>({id,roles:['CLIENT']})}};
-  const response=await handlePagaditoTemporaryCheckout(new Request(origin+'/panel/pagadito/temporal/'+id),ctx);
-  expect(response?.status).toBe(200);
-  const html=await response!.text();
-  expect(html).toContain("parent.postMessage({pagaditoFingerprint:session},'"+origin+"')");
-  expect(html).toContain("event.source!==frame.contentWindow||event.origin!=='null'");
-  expect(html).not.toContain("parent.postMessage({pagaditoFingerprint:session},'*')");
+  for(const transport of ['https://','http://']){
+   const response=await handlePagaditoTemporaryCheckout(new Request(transport+host+'/panel/pagadito/temporal/'+id),ctx);
+   expect(response?.status).toBe(200);
+   const html=await response!.text();
+   expect(html).toContain("parent.postMessage({pagaditoFingerprint:session},'"+origin+"')");
+   expect(html).toContain("event.source!==frame.contentWindow||event.origin!=='null'");
+   expect(html).not.toContain("parent.postMessage({pagaditoFingerprint:session},'*')");
+  }
  }
 });

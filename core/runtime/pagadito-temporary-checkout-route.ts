@@ -165,7 +165,7 @@ export async function handlePagaditoTemporaryCheckout(req: Request, ctx: {
         return new Response(null,{status:303,headers:{...headers,location:'/panel/payments/'+id+'?'+query}});
       }
       const nonce = crypto.randomUUID().replaceAll('-','');
-      return new Response(renderCheckout(amount,nonce,commercialMatch ? 'Pagar con Pagadito' : 'Pagar Dirección Temporal',images,url.origin), {headers:{
+      return new Response(renderCheckout(amount,nonce,commercialMatch ? 'Pagar con Pagadito' : 'Pagar Dirección Temporal',images,'https://'+url.hostname), {headers:{
         ...headers, 'content-type':'text/html; charset=utf-8',
         'content-security-policy':"default-src 'none'; script-src 'nonce-"+nonce+"' https://h.online-metrix.net; img-src https://h.online-metrix.net; connect-src 'self' https://h.online-metrix.net; style-src 'nonce-"+nonce+"'; frame-ancestors 'none'; frame-src 'self' about:; base-uri 'none'; form-action 'none'; object-src 'none'",
       }});

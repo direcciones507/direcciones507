@@ -166,6 +166,10 @@ test.skipIf(!external)('persists unique pages and isolates editorial, administra
   expect(await (await handle(request(marketPath + '?country=PA&locality=Boquete')))!.text()).toContain(seed.title);
   expect(await (await handle(request(marketPath + '?country=CO')))!.text()).not.toContain(seed.title);
   expect(await handle(new Request('https://direcciones507.com' + seed.route))).toBeNull();
+  expect(await handle(new Request('https://direcciones507.com' + marketPath))).toBeNull();
+  expect((await handle(new Request('https://direcciones507.com' + item, {headers:{'x-fixture-user':admin}})))?.status).toBe(200);
+  expect((await handle(new Request('https://direcciones507.com' + item, {headers:{'x-fixture-user':client}})))?.status).toBe(403);
+  expect((await handle(new Request('https://direcciones507.com' + item, {method:'POST',headers:{'x-fixture-user':admin,origin},body:new URLSearchParams({action:'unpublish',revision:'4'})})))?.status).toBe(403);
 
   const listing = marketPath + id + '/';
   const guest = await handle(request(listing + '?acceder=1'));

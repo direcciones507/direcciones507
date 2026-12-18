@@ -38,7 +38,7 @@ export function isRankRentAccountReturn(req: Request) {
 }
 function sameOrigin(req: Request) {
   const supplied = req.headers.get('origin');
-  if (supplied === origin) return;
+  if (supplied === 'https://' + new URL(req.url).hostname) return;
   // With no-referrer, browsers can send a null Origin on a form navigation.
   // Fetch Metadata still distinguishes same-origin forms from other origins.
   if (supplied === 'null' && req.headers.get('sec-fetch-site') === 'same-origin' &&
@@ -100,9 +100,10 @@ export function createRankRentRoutes(sql: Sql, auth: Auth, env: Env, mediaFetch:
   return async function rankRent(req: Request): Promise<Response | null> {
     if (env.AD507_RANK_RENT_ENABLED !== 'true') return null;
     const url = new URL(req.url);
-    if (url.hostname !== 'direcciones.lat') return null;
+    const publicHost = url.hostname === 'direcciones.lat';
+    if (!publicHost && url.hostname !== 'direcciones507.com') return null;
     const path = url.pathname;
-    if (published && isRankRentAccountReturn(req)) {
+    if (publicHost && published && isRankRentAccountReturn(req)) {
       const id = pendingRental(req)!;
       try {
         if (!await auth.currentUser(req)) return null;
@@ -124,14 +125,15 @@ export function createRankRentRoutes(sql: Sql, auth: Auth, env: Env, mediaFetch:
     const assetMatch = get ? mediaRoute.exec(path) : null;
     const admin = path.startsWith(adminPath);
     const client = path.startsWith(clientPath);
-    const market = published && path.startsWith(marketPath);
-    const landingPath = published && get && publicPagePattern.test(path);
-    const sitemap = published && get && path === sitemapPath;
-    const eventPath = published && env.AD507_RANK_RENT_ANALYTICS_ENABLED === 'true' && post && path === trackingPath;
+    const market = publicHost && published && path.startsWith(marketPath);
+    const landingPath = publicHost && published && get && publicPagePattern.test(path);
+    const sitemap = publicHost && published && get && path === sitemapPath;
+    const eventPath = publicHost && published && env.AD507_RANK_RENT_ANALYTICS_ENABLED === 'true' && post && path === trackingPath;
     if (!assetMatch && !admin && !client && !market && !landingPath && !sitemap && !eventPath) return null;
     if (!get && !post) return new Response(null, { status: 405, headers: { ...privateHeaders, allow: 'GET, POST' } });
     try {
       if (post) sameOrigin(req);
+      const privatePreview = (markup: string) => html(publicHost ? markup : markup.replaceAll('src="' + origin + '/rank-rent/media/', 'src="/rank-rent/media/'));
       if (assetMatch) {
         const [, id, owner, hash] = assetMatch;
         if (!media) return new Response(null, { status: 404 });
@@ -141,7 +143,7 @@ export function createRankRentRoutes(sql: Sql, auth: Auth, env: Env, mediaFetch:
         const url = origin + path;
         const referenced = (!info.hidden.includes('profile') && info.logo?.url === url) ||
           (!info.hidden.includes('photos') && info.photos.some(photo => photo.url === url));
-        if (!(published && active.editorial_state === 'PUBLISHED' && referenced) &&
+        if (!(publicHost && published && active.editorial_state === 'PUBLISHED' && referenced) &&
             (await auth.currentUser(req))?.id !== owner) return new Response(null, { status: 404 });
         return new Response(new Uint8Array(await media.read(id, owner, hash)), {
           headers: { 'content-type': 'image/webp', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' },
@@ -194,7 +196,7 @@ export function createRankRentRoutes(sql: Sql, auth: Auth, env: Env, mediaFetch:
         const id = uuid(match[1]);
         const page = await repo.page(id, 'private');
         if (!page) return errorPage('Página no encontrada.', 404);
-        if (match[2]) return get ? html(landing(page, { preview: true, palette: url.searchParams.has('palette') ? palette(url.searchParams.get('palette')) : undefined })) :
+        if (match[2]) return get ? privatePreview(landing(page, { preview: true, palette: url.searchParams.has('palette') ? palette(url.searchParams.get('palette')) : undefined })) :
           new Response(null, { status: 405, headers: { ...privateHeaders, allow: 'GET' } });
         if (get) return html(adminDetail(page, await repo.detail(id), published));
         const form = await formData(req);
@@ -251,7 +253,7 @@ export function createRankRentRoutes(sql: Sql, auth: Auth, env: Env, mediaFetch:
           products: editorRows(form, 'products'), services: editorRows(form, 'services'), faq: editorRows(form, 'faq'),
           socials: editorRows(form, 'socials').map(row => ({ name: row.title, url: row.body })),
         }) : business({ ...page.business, ...jsonField(form, 'media'), ...data });
-        if (match[2]) return html(landing({ ...page, business: details }, { preview: true, embedded: true }));
+        if (match[2]) return privatePreview(landing({ ...page, business: details }, { preview: true, embedded: true }));
         await repo.editBusiness(id, user.id, details, page.assignment);
         return redirect(form.has('order') ? clientPath + id + '/?guardado=1' : '/panel/#rank-rent');
       }

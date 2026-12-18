@@ -1,7 +1,7 @@
 import { businessSeoFacts, businessSeoFingerprint } from './seo';
 import { provinces, territories, territorySource, type GenerationBatch, type generationRepository } from './generation';
 import { countryConfiguration, INITIAL_COUNTRIES } from '../country-configuration';
-import { business, commercialSections, editorialTransitions, models, marketPath, type CommercialSection, type Model, type Page } from './model';
+import { business, commercialSections, editorialTransitions, models, marketPath, origin, type CommercialSection, type Model, type Page } from './model';
 import { amount, escape, navigation, paletteSelect, shell } from './render';
 import type { rankRentRepository } from './repository';
 
@@ -119,7 +119,7 @@ export function adminList(pages: Page[], counts: Record<string, unknown>, curren
     (pages.length > 50 ? '<a href="?vista=' + view + '&amp;page=' + (current + 1) + '">Siguiente</a>' : '') + '</nav>';
   const content = {
     generar: '', inventario: metrics + catalog, publicaciones: catalog,
-    marketplace: '<p>Publicadas y disponibles.</p>' + (published ? '<p><a href="' + marketPath + '">Abrir marketplace público</a></p>' : '<p>Marketplace público desactivado.</p>') + catalog,
+    marketplace: '<p>Publicadas y disponibles.</p>' + (published ? '<p><a href="' + origin + marketPath + '">Abrir marketplace público</a></p>' : '<p>Marketplace público desactivado.</p>') + catalog,
     alquileres: catalog,
     estadisticas: metrics + '<p>Visitas con consentimiento e interacciones registradas por el Core. Search Console y GA4 aún no están conectados.</p>',
     plantillas: templateCards(),
@@ -147,7 +147,7 @@ export function adminDetail(page: Page, detail: Awaited<ReturnType<ReturnType<ty
     '</dl>' + (page.business?.seoReview === review ? '<p>Datos verificados.</p>' :
       '<form method="post">' + revision + '<input type="hidden" name="seoReview" value="' + review + '">' +
       button('Verificar datos estructurados', 'verify-business-seo') + '</form>') + '</details>' : '';
-  return panel(page.title, '<p>' + escape(page.route) + '</p><p>' + escape(stateLabels[page.editorial_state]) + ' · ' +
+  return panel(page.title, '<p>' + (eligible ? '<a href="' + escape(origin + page.route) + '">Ver página publicada</a>' : escape(page.route)) + '</p><p>' + escape(stateLabels[page.editorial_state]) + ' · ' +
     escape(stateLabels[page.commercial_state]) + '</p><div class="actions"><a class="btn ghost" href="' + adminPath + page.id +
     '/vista-previa/">Vista previa</a><form method="post" class="actions">' + revision + stateButtons +
     (!['PUBLISHED', 'ARCHIVED'].includes(page.editorial_state) ? button('Archivar', 'archive') : '') + '</form></div>' +
@@ -188,7 +188,7 @@ export function clientPanelSection(pages: Awaited<ReturnType<ReturnType<typeof r
       (page.business?.name && page.business.name !== page.title ? '<p>' + escape(page.title) + '</p>' : '') +
       '<p>' + escape(stateLabels[page.kind]) +
       ' · Vence <time>' + escape(new Date(page.expires_at).toISOString()) + '</time></p>' + metrics +
-      (page.editorial_state === 'PUBLISHED' ? '<p><a href="' + escape(page.route) + '">Ver página</a></p>' : '') +
+      (page.editorial_state === 'PUBLISHED' ? '<p><a href="' + escape(origin + page.route) + '">Ver página</a></p>' : '') +
       (page.kind === 'RENTED' ? '<p><a class="btn" href="' + clientPath + page.id + '/">Editar página</a></p>' : '') + '</article>';
   }).join('') || '<p class="muted">No tienes páginas alquiladas ni reservas activas.</p>';
 }
@@ -214,7 +214,7 @@ export function clientEditor(page: Page, assignment: string, saved: boolean, upl
       '" data-move-section="-1">↑</button><button type="button" class="btn ghost" aria-label="Bajar ' + escape(label) +
       '" data-move-section="1">↓</button></li>';
   }).join('');
-  return panel('Editar página alquilada', '<p>' + escape(page.title) + ' · <a href="' + escape(page.route) + '">Ver página</a></p>' +
+  return panel('Editar página alquilada', '<p>' + escape(page.title) + ' · <a href="' + escape(origin + page.route) + '">Ver página</a></p>' +
     (saved ? '<p role="status">Cambios guardados.</p>' : '') +
     (designStatus ? '<p role="status">' + escape(designStatus) + '</p>' : '') +
     '<div class="rank-editor"><form method="post" action="' + path + '" class="form" data-tenant-editor data-preview-url="' + path +

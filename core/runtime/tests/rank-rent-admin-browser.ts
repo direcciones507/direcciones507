@@ -49,12 +49,13 @@ try {
   }
   const ready = await fetch(backend + '/health');
   if (!ready.ok) throw Error('Core not ready');
+  let proxyHost = 'direcciones.lat';
   proxy = Bun.serve({ hostname: '127.0.0.1', port: 0, async fetch(req) {
     const target = new URL(req.url);
     const headers = new Headers(req.headers);
-    headers.set('host', 'direcciones.lat');
+    headers.set('host', proxyHost);
     headers.set('x-forwarded-proto', 'https');
-    if (req.method === 'POST' && headers.get('origin') === target.origin) headers.set('origin', 'https://direcciones.lat');
+    if (req.method === 'POST' && headers.get('origin') === target.origin) headers.set('origin', 'https://' + proxyHost);
     return fetch(backend + target.pathname + target.search, {
       method: req.method, headers, body: req.method === 'GET' ? undefined : await req.arrayBuffer(), redirect: 'manual',
     });
@@ -66,6 +67,13 @@ try {
   const page = await context.newPage();
   if (output) await mkdir(output, { recursive: true });
   async function screenshot(name: string) { if (output) await page.screenshot({ path: output + '/' + name + '.png', fullPage: true }); }
+  proxyHost = 'direcciones507.com';
+  await page.goto(new URL('/admin', proxy.url).href);
+  await page.locator('#rankRentTile').click();
+  await page.getByRole('heading', {name:'Generar páginas'}).waitFor();
+  await page.goto(new URL('/panel', proxy.url).href);
+  await page.getByRole('link', {name:'Administrar Rank & Rent: crear y publicar páginas'}).waitFor();
+  proxyHost = 'direcciones.lat';
   await page.goto(new URL('/admin', proxy.url).href);
   await page.getByRole('link', { name: 'Rank & Rent' }).click();
   await page.getByRole('heading', { name: 'Generar páginas' }).waitFor();

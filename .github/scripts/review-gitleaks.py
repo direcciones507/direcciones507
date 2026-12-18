@@ -78,6 +78,12 @@ def main():
         raise ValueError("Scanner status and report disagree")
     accepted = sum(reviewed(f, mode, root) for f in findings)
     pending = len(findings) - accepted
+    # Print only public repository coordinates, never the Match or Secret fields.
+    for finding in findings:
+        if not reviewed(finding, mode, root):
+            print('Unreviewed location:', str(finding.get('Commit', ''))[:40],
+                  pathlib.PurePosixPath(str(finding.get('File', ''))).as_posix(),
+                  finding.get('StartLine'), finding.get('RuleID'))
     print(f"{mode}: {len(findings)} matches; {accepted} individually reviewed false positives; {pending} unresolved")
     return int(pending > 0)
 

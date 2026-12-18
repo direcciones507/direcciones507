@@ -8,7 +8,7 @@ on:
 jobs:
   compatibility:
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 10
     permissions:
       contents: read
       actions: write
@@ -48,6 +48,15 @@ jobs:
         working-directory: core/runtime
       - run: docker build --tag ad507-core-review --file core/runtime/Dockerfile .
       - run: timeout 90s bun test tests
+        working-directory: core/runtime
+        env:
+          AD507_TEST_DATABASE_URL: postgres://postgres:isolated-test-only@127.0.0.1:55439/postgres
+
+      - name: Install Chromium for Rank & Rent isolated browser validation
+        run: bunx playwright install --with-deps chromium
+        working-directory: core/runtime
+      - name: Exercise Rank & Rent ADMIN, marketplace and editor with synthetic local data
+        run: bun tests/rank-rent-admin-browser.ts
         working-directory: core/runtime
         env:
           AD507_TEST_DATABASE_URL: postgres://postgres:isolated-test-only@127.0.0.1:55439/postgres

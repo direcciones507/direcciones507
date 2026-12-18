@@ -1,4 +1,5 @@
 import { r2Settings } from '../r2-storage';
+import { isRankRentAccountHost } from './hosts';
 import { mediaRoute, rankRentMedia } from './media';
 import { generationInput, generationRepository } from './generation';
 import type { Sql } from 'postgres';
@@ -101,7 +102,7 @@ export function createRankRentRoutes(sql: Sql, auth: Auth, env: Env, mediaFetch:
     if (env.AD507_RANK_RENT_ENABLED !== 'true') return null;
     const url = new URL(req.url);
     const publicHost = url.hostname === 'direcciones.lat';
-    if (!publicHost && url.hostname !== 'direcciones507.com') return null;
+    if (!publicHost && !isRankRentAccountHost(url.hostname)) return null;
     const path = url.pathname;
     if (publicHost && published && isRankRentAccountReturn(req)) {
       const id = pendingRental(req)!;

@@ -1,0 +1,11 @@
+function slug(value){if(typeof value!=="string")throw new Error("Expected text");const s=value.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim().replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"");if(!s||s.length>80)throw new Error("Invalid slug");return s;}
+
+function escapeHtml(value){return String(value).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);}
+
+function draftPage(input){if(!input||input.country!=="PA")throw new Error("Pilot only supports Panama");if(input.status!==undefined&&input.status!=="draft")throw new Error("Publication is disabled in phase one");const category=slug(input.category);const location=input.location==null?null:slug(input.location);const title=String(input.title??"").trim(),description=String(input.description??"").trim();if(!title||!description||title.length>150||description.length>320)throw new Error("Invalid metadata");const route="/panama/"+category+"/"+(location?location+"/":"");return Object.freeze({id:"PA:"+category+":"+(location??"country"),country:"PA",category,location,title,description,route,canonical:"https://direcciones.lat"+route,status:"draft",robots:"noindex,nofollow",rentalStatus:"unassigned"});}
+
+function draftInventory(inputs){if(!Array.isArray(inputs))throw new Error("Expected inventory");const seen=new Set();return inputs.map(input=>{const page=draftPage(input);if(seen.has(page.route))throw new Error("Duplicate route: "+page.route);seen.add(page.route);return page;});}
+
+function renderPreview(page){if(!page||page.status!=="draft"||page.robots!=="noindex,nofollow")throw new Error("Draft only");const title=escapeHtml(page.title),description=escapeHtml(page.description);return '<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>'+title+'</title><meta name="description" content="'+description+'"></head><body><main><p>Vista previa interna · No publicada</p><h1>'+title+'</h1><p>'+description+'</p><p>Contenido y negocios pendientes de revisión editorial.</p></main></body></html>';}
+
+export { slug, draftPage, draftInventory, renderPreview };

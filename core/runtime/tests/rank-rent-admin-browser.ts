@@ -40,7 +40,9 @@ try {
     env: { PATH: process.env.PATH!, PORT: String(port), DATABASE_URL: url.href,
       AD507_RANK_RENT_ENABLED: 'true', AD507_RANK_RENT_PUBLIC_ENABLED: 'true',
       AD507_GOOGLE_CLIENT_ID: 'local-browser-fixture', AD507_GOOGLE_CLIENT_SECRET: 'local-browser-fixture',
-      AD507_SESSION_SECRET: secret, AD507_GOOGLE_REDIRECT_URI: 'https://direcciones.lat/auth/google/callback',
+      AD507_SESSION_SECRET: secret, AD507_GOOGLE_REDIRECT_URI: 'https://direcciones507.com/auth/google/callback',
+      AD507_INTERNATIONAL_DOMAIN_VERIFIED:'true', AD507_GOOGLE_REDIRECT_URI_LATAM:'https://direcciones.lat/auth/google/callback',
+      AD507_PUBLIC_BASE_URL:'https://direcciones507.com',
       AD507_AUTH_SUCCESS_URL: '/panel' },
   });
   for (let i = 0; i < 50; ++i) {
@@ -49,12 +51,13 @@ try {
   }
   const ready = await fetch(backend + '/health');
   if (!ready.ok) throw Error('Core not ready');
+  let proxyHost = 'direcciones.lat';
   proxy = Bun.serve({ hostname: '127.0.0.1', port: 0, async fetch(req) {
     const target = new URL(req.url);
     const headers = new Headers(req.headers);
-    headers.set('host', 'direcciones.lat');
+    headers.set('host', proxyHost);
     headers.set('x-forwarded-proto', 'https');
-    if (req.method === 'POST' && headers.get('origin') === target.origin) headers.set('origin', 'https://direcciones.lat');
+    if (req.method === 'POST' && headers.get('origin') === target.origin) headers.set('origin', 'https://' + proxyHost);
     return fetch(backend + target.pathname + target.search, {
       method: req.method, headers, body: req.method === 'GET' ? undefined : await req.arrayBuffer(), redirect: 'manual',
     });
@@ -66,6 +69,19 @@ try {
   const page = await context.newPage();
   if (output) await mkdir(output, { recursive: true });
   async function screenshot(name: string) { if (output) await page.screenshot({ path: output + '/' + name + '.png', fullPage: true }); }
+  const panamaBody = Buffer.from(JSON.stringify({ uid, email, sid, exp, origin: 'https://direcciones507.com' })).toString('base64url');
+  const panamaToken = panamaBody + '.' + createHmac('sha256', secret).update(panamaBody).digest('base64url');
+  await context.addCookies([{name:'ad507_session',value:panamaToken,url:proxy.url.href,httpOnly:true}]);
+  proxyHost = 'direcciones507.com';
+  await page.goto(new URL('/admin', proxy.url).href);
+  await page.locator('#rankRentTile').click();
+  await page.getByRole('heading', {name:'Generar páginas'}).waitFor();
+  const sharedPanel = await page.request.get(new URL('/panel',proxy.url).href,{maxRedirects:0});
+  if(sharedPanel.status()!==302 || !sharedPanel.headers().location?.startsWith('https://direcciones.lat/panel')) throw Error('Panamá debe conservar Mi Panel compartido');
+  await context.addCookies([{name:'ad507_session',value:token,url:proxy.url.href,httpOnly:true}]);
+  proxyHost = 'direcciones.lat';
+  await page.goto(new URL('/panel?country=PA', proxy.url).href);
+  await page.getByRole('link', {name:'Administrar Rank & Rent: crear y publicar páginas'}).waitFor();
   await page.goto(new URL('/admin', proxy.url).href);
   await page.getByRole('link', { name: 'Rank & Rent' }).click();
   await page.getByRole('heading', { name: 'Generar páginas' }).waitFor();

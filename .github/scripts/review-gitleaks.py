@@ -17,6 +17,8 @@ TEMP = "core/runtime/temporary-event-repository.ts"
 RANK_R2 = "core/runtime/scripts/rank-rent-r2-smoke.ts"
 HISTORY = {
     ("95810722e292f7cc12fc9f553d7d720916681096", RANK_R2, 7),
+    # Same reviewed environment-name destructuring at the PR #526 merge.
+    ("ed0c4d6b3a560f093a12bd79b5ba06e0595cb0e3", RANK_R2, 7),
     ("058ba6efec60e3f849aba8d214f370a853a255d5", RELAY, 101),
     ("9cbe66ad31f36dcf429c9154acbe5d1f7dacbea0", RELAY, 101),
     ("e973711e35e9acdc54f78c175050c172797d4a93", RELAY, 71),

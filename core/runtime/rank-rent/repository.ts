@@ -37,6 +37,19 @@ function duration(value: unknown, maximum: number) {
   return Number(value);
 }
 
+async function validatePublication(tx: Sql, id: string, content: Page['content'], publicationAllowed: boolean) {
+  if (!publicationAllowed) throw new RankRentError('La publicación está desactivada.', 403);
+  if (!content.photos.length || !content.sections.length) {
+    throw new RankRentError('Añade contenido editorial y al menos una fotografía autorizada antes de publicar.', 409);
+  }
+  await tx`SELECT pg_advisory_xact_lock(hashtextextended('rank-rent-editorial-publish', 0))`;
+  const [duplicate] = await tx`SELECT id FROM ad507.rank_rent_pages
+    WHERE id <> ${id} AND editorial_state='PUBLISHED'
+      AND content->>'intro' = ${content.intro}
+      AND content->'sections' = ${tx.json(content.sections)}`;
+  if (duplicate) throw new RankRentError('Ya hay una página publicada con ese contenido editorial.', 409);
+}
+
 export async function insertRankRentDraft(tx: Sql, value: Draft, actor: string) {
   const [page] = await tx`INSERT INTO ad507.rank_rent_pages
     (route, country, province, locality, category, territory_key, title, description, content)
@@ -123,30 +136,23 @@ export function rankRentRepository(sql: Sql) {
         const [assignment] = await tx`SELECT *, expires_at > now() AS active FROM ad507.rank_rent_assignments
           WHERE page_id = ${id} AND closed_at IS NULL`;
         let assignmentId: string | null = assignment?.id ?? null;
-        if (action === 'edit') {
-          if (page.editorial_state !== 'DRAFT') throw new RankRentError('Devuelve la página a borrador antes de editar.', 409);
+        if (action === 'edit' || action === 'update-publication') {
+          const updating = action === 'update-publication';
+          if (page.editorial_state !== (updating ? 'PUBLISHED' : 'DRAFT')) {
+            throw new RankRentError('El estado editorial cambió. Recarga la página.', 409);
+          }
           const next = draft(data.page);
           if (next.route !== page.route || next.territoryKey !== page.territory_key) {
             throw new RankRentError('La ruta y el territorio se conservan.');
           }
+          if (updating) await validatePublication(tx, id, next.content, publicationAllowed);
           await tx`UPDATE ad507.rank_rent_pages SET title=${next.title}, description=${next.description},
             content=${tx.json(next.content)} WHERE id=${id}`;
         } else if (typeof action === 'string' && Object.hasOwn(editorialTransitions, action)) {
           const [from, to] = editorialTransitions[action as keyof typeof editorialTransitions];
           if (page.editorial_state !== from) throw new RankRentError('Transición editorial inválida.', 409);
           if (action === 'review' && !page.content.sections.length) throw new RankRentError('Añade contenido editorial antes de enviar a revisión.');
-          if (action === 'publish') {
-            if (!publicationAllowed) throw new RankRentError('La publicación está desactivada.', 403);
-            if (!page.content.photos.length || !page.content.sections.length) {
-              throw new RankRentError('Añade contenido editorial y al menos una fotografía autorizada antes de publicar.', 409);
-            }
-            await tx`SELECT pg_advisory_xact_lock(hashtextextended('rank-rent-editorial-publish', 0))`;
-            const [duplicate] = await tx`SELECT id FROM ad507.rank_rent_pages
-              WHERE id <> ${id} AND editorial_state='PUBLISHED'
-                AND content->>'intro' = ${page.content.intro}
-                AND content->'sections' = ${tx.json(page.content.sections)}`;
-            if (duplicate) throw new RankRentError('Ya hay una página publicada con ese contenido editorial.', 409);
-          }
+          if (action === 'publish') await validatePublication(tx, id, page.content, publicationAllowed);
           await tx`UPDATE ad507.rank_rent_pages SET editorial_state=${to} WHERE id=${id}`;
         } else if (action === 'verify-business-seo') {
           if (!assignment?.active || assignment.kind !== 'RENTED') {

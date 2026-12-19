@@ -118,6 +118,11 @@ test('derives SEO from active visible business fields and restores editorial met
   expect(preview).toContain('noindex,nofollow');
   expect(preview).not.toContain('rel="canonical"');
   expect(preview).not.toContain('application/ld+json');
+  const customTitle = 'Guía de cabañas y naturaleza en Boquete';
+  const custom = landing({ ...page, title: customTitle });
+  expect(custom).toContain('<title>' + customTitle + '</title>');
+  expect(custom).toContain('property="og:title" content="' + customTitle + '"');
+  expect(landing({ ...active, title: customTitle })).toContain('<title>Negocio &amp; Jardín | Cabañas en Boquete</title>');
   for (const commercial_state of ['AVAILABLE','RESERVED','EXPIRED'] as const) {
     const inactive = landing({ ...active, commercial_state });
     expect(inactive).toContain('<title>Cabañas en Boquete, Panamá</title>');
@@ -362,6 +367,28 @@ test.skipIf(!external)('persists unique pages and isolates editorial, administra
   expect((await mediaHandler(request(imagePath, owner)))?.status).toBe(404);
   await apply(id, 'release');
   expect(await (await handle(request(marketPath)))!.text()).toContain(seed.title);
+
+  const current = (await repo.page(id, 'private'))!;
+  const newIntro = 'Introducción editorial revisada para la página pública.';
+  const edit = {
+    revision: String(current.revision), title: current.title, description: current.description,
+    model: current.content.model, palette: current.content.palette, keyword: current.content.keyword,
+    intro: newIntro, sections_title: 'Guía revisada', sections_body: 'Contenido editorial autorizado.',
+    photos_title: 'Fotografía de prueba', photos_body: 'https://example.test/editorial.webp',
+  };
+  const preview = await handle(request(item, admin, { ...edit, action: 'preview-edit' }));
+  expect(preview?.status).toBe(200);
+  expect(await preview!.text()).toContain(newIntro);
+  expect(preview!.headers.get('x-robots-tag')).toContain('noindex');
+  expect(await (await handle(request(seed.route)))!.text()).not.toContain(newIntro);
+  expect((await handle(request(item, client, { ...edit, action: 'update-publication' })))?.status).toBe(403);
+  expect((await dark(request(item, admin, { ...edit, action: 'update-publication' })))?.status).toBe(403);
+  expect((await handle(request(item, admin, { ...edit, photos_title: '', photos_body: '', action: 'update-publication' })))?.status).toBe(409);
+  expect((await handle(request(item, admin, { ...edit, action: 'update-publication' })))?.status).toBe(303);
+  expect((await repo.page(seed.route, 'public'))?.editorial_state).toBe('PUBLISHED');
+  expect(await (await handle(request(seed.route)))!.text()).toContain(newIntro);
+  expect(await (await handle(request('/sitemap-rank-rent.xml')))!.text()).toContain(seed.route);
+  expect((await handle(request(item, admin, { ...edit, action: 'update-publication' })))?.status).toBe(409);
   await apply(id, 'unpublish');
   await apply(id, 'archive');
   expect(await handle(request(seed.route))).toBeNull();

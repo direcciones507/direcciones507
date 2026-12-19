@@ -279,7 +279,7 @@ export function createRankRentRoutes(sql: Sql, auth: Auth, env: Env, mediaFetch:
         // Availability is checked again under the same lock used by assignments on submission.
         const page = await repo.page(id, 'private');
         if (page?.editorial_state !== 'PUBLISHED' || page.commercial_state !== 'AVAILABLE') return errorPage('Esta página no está disponible.', 404);
-        if (match[2]) return get ? html(landing(page, { preview: true, market: true, palette: url.searchParams.has('palette') ? palette(url.searchParams.get('palette')) : undefined })) :
+        if (match[2]) return get ? html(landing(page, { preview: true, market: true, bodyClass: 'marketplace-preview', palette: url.searchParams.has('palette') ? palette(url.searchParams.get('palette')) : undefined })) :
           new Response(null, { status: 405, headers: { ...privateHeaders, allow: 'GET' } });
         const user = await auth.currentUser(req);
         const listing = marketPath + id + '/';

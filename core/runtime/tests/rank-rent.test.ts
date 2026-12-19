@@ -376,10 +376,10 @@ test.skipIf(!external)('persists unique pages and isolates editorial, administra
     intro: newIntro, sections_title: 'Guía revisada', sections_body: 'Contenido editorial autorizado.',
     photos_title: 'Fotografía de prueba', photos_body: 'https://example.test/editorial.webp',
   };
-  const preview = await handle(request(item, admin, { ...edit, action: 'preview-edit' }));
-  expect(preview?.status).toBe(200);
-  expect(await preview!.text()).toContain(newIntro);
-  expect(preview!.headers.get('x-robots-tag')).toContain('noindex');
+  const editorialPreview = await handle(request(item, admin, { ...edit, action: 'preview-edit' }));
+  expect(editorialPreview?.status).toBe(200);
+  expect(await editorialPreview!.text()).toContain(newIntro);
+  expect(editorialPreview!.headers.get('x-robots-tag')).toContain('noindex');
   expect(await (await handle(request(seed.route)))!.text()).not.toContain(newIntro);
   expect((await handle(request(item, client, { ...edit, action: 'update-publication' })))?.status).toBe(403);
   expect((await dark(request(item, admin, { ...edit, action: 'update-publication' })))?.status).toBe(403);

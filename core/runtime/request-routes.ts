@@ -39,6 +39,7 @@ export async function handleRequestRoutes(req:Request,context:{enabled:boolean;s
   const edit=url.pathname.match(/^\/v1\/(user|admin)\/requests\/([a-f0-9-]{36})\/(edit|history|location-approve|location-reject)$/);
   const availability=url.pathname==='/v1/user/code-availability';
   const residential=url.pathname.match(/^\/v1\/user\/requests\/([a-f0-9-]{36})\/residential(\/qr\.png)?$/);
+  const userQr=url.pathname.match(/^\/v1\/user\/requests\/([a-f0-9-]{36})\/qr\.png$/);
   const preview=url.pathname.match(/^\/v1\/user\/requests\/([a-f0-9-]{36})\/preview$/);
   const userDetail=url.pathname.match(/^\/v1\/user\/requests\/([a-f0-9-]{36})$/);
   const userArchive=url.pathname.match(/^\/v1\/user\/requests\/([a-f0-9-]{36})\/archive$/);
@@ -47,7 +48,7 @@ export async function handleRequestRoutes(req:Request,context:{enabled:boolean;s
   const bridge=url.pathname.match(/^\/v1\/admin\/requests\/([a-f0-9-]{36})\/bridge$/);
   const detail=url.pathname.match(/^\/v1\/admin\/requests\/([a-f0-9-]{36})$/)||userDetail;
   const media=url.pathname.match(/^\/v1\/admin\/requests\/([a-f0-9-]{36})\/media\/([a-f0-9-]{36})$/)||userMedia;
-  if(!preview&&!submit&&!action&&!detail&&!media&&!bridge&&!edit&&!userArchive&&!availability&&!residential)return null;
+  if(!preview&&!submit&&!action&&!detail&&!media&&!bridge&&!edit&&!userArchive&&!availability&&!residential&&!userQr)return null;
   const respond=(status:number,value:unknown)=>Response.json(value,{status,headers:{'cache-control':'no-store','x-content-type-options':'nosniff'}});
   if(!context.enabled)return respond(503,{ok:false,error:'USER_PANEL_SUBMISSION_NOT_ENABLED'});
   if(req.method!==(submit||action||userArchive||(edit&&edit[3]!=='history')?'POST':'GET'))return respond(405,{ok:false,error:'METHOD_NOT_ALLOWED'});
@@ -58,7 +59,7 @@ export async function handleRequestRoutes(req:Request,context:{enabled:boolean;s
     if(req.headers.get('sec-fetch-site')==='cross-site'||(req.method==='POST'&&req.headers.get('origin')!==requestOrigin)||(req.headers.has('origin')&&req.headers.get('origin')!==requestOrigin))return respond(403,{ok:false,error:'ORIGIN_DENIED'});
     const user=await context.auth.currentUser(req);if(!user)return respond(401,{ok:false,error:'UNAUTHENTICATED'});
     const canCreateCommercial=adminCreate&&user.roles.includes('COMMERCIAL');
-    if(!((submit&&!adminCreate||preview||userDetail||userMedia||userArchive||availability||residential||edit?.[1]==='user')?(user.roles.includes('CLIENT')||user.roles.includes('ADMIN')):user.roles.includes('ADMIN'))&&!canCreateCommercial)return respond(403,{ok:false,error:'FORBIDDEN'});
+    if(!((submit&&!adminCreate||preview||userDetail||userMedia||userArchive||availability||residential||userQr||edit?.[1]==='user')?(user.roles.includes('CLIENT')||user.roles.includes('ADMIN')):user.roles.includes('ADMIN'))&&!canCreateCommercial)return respond(403,{ok:false,error:'FORBIDDEN'});
     const now=Date.now();for(const [id,item]of limits)if(now-item.at>60000)limits.delete(id);
     const item=limits.get(user.id);if(item&&++item.count>20||!item&&limits.size>=1024)return respond(429,{ok:false,error:'RATE_LIMITED'});if(!item)limits.set(user.id,{at:now,count:1});
     if(availability){
@@ -107,7 +108,17 @@ export async function handleRequestRoutes(req:Request,context:{enabled:boolean;s
         extras:{publicCode:code,historical:false,countryCode:draft.countryCode,postalCode:draft.extras.postalCode??null,territory:draft.extras.territory??null}},true);
       return new Response(html,{headers:{'content-type':'text/html; charset=utf-8','cache-control':'private, no-store','x-robots-tag':'noindex, nofollow','referrer-policy':'no-referrer','x-content-type-options':'nosniff','content-security-policy':"frame-ancestors 'none'; base-uri 'none'; form-action 'none'"}});
     }
-    if(detail)return respond(200,{ok:true,request:await context.repository.read(user.id,detail[1])});
+    if(userQr){
+      const request=await context.repository.read(user.id,userQr[1]);
+      if(!request.publicUrl||!['BUSINESS','PLACE'].includes(request.type))throw Error('REQUEST_NOT_FOUND');
+      const png=await QRCode.toBuffer(request.publicUrl,{width:640,margin:4,errorCorrectionLevel:'M'});
+      return new Response(new Uint8Array(png),{headers:{'content-type':'image/png','cache-control':'no-store','x-content-type-options':'nosniff','content-disposition':'inline; filename="direccion-qr.png"'}});
+    }
+    if(detail){
+      const request=await context.repository.read(user.id,detail[1]);
+      const qrUrl=request.publicUrl&&['BUSINESS','PLACE'].includes(request.type)?'/v1/user/requests/'+detail[1]+'/qr.png':undefined;
+      return respond(200,{ok:true,request:{...request,...(qrUrl?{qrUrl}:{})}});
+    }
     if(media){
       if(!context.r2)throw Error('R2_NOT_READY');
       // Revalidate actual association and actor in the storage authorizer before GET.

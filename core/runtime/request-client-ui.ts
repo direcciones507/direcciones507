@@ -13,16 +13,21 @@ async function openUserRequest(id,editing=false){
   view.classList.remove('hidden');view.replaceChildren();
   const close=document.createElement('button');close.type='button';close.textContent='Cerrar detalle';close.className='secondary';
   close.onclick=()=>{requestDetailVersion++;view.classList.add('hidden');document.querySelector('[data-request="'+id+'"]')?.focus()};view.append(close);
-  const content=document.createElement('div');content.textContent='Cargando solicitud…';view.append(content);
+  const content=document.createElement('div');content.className='request-detail-body';content.textContent='Cargando solicitud…';view.append(content);
   view.scrollIntoView({block:'start',behavior:'smooth'});
   try{
     const response=await fetch('/v1/user/requests/'+id,{credentials:'same-origin',cache:'no-store'});
     if(!response.ok)throw Error();const {request:r}=await response.json();if(version!==requestDetailVersion)return;
-    content.replaceChildren();const title=document.createElement('h2');title.textContent=r.name;title.tabIndex=-1;content.append(title);
+    content.replaceChildren();const title=document.createElement('h2');title.className='detail-title';title.textContent=r.name;title.tabIndex=-1;content.append(title);
     const labels={ACTIVE:'Activa',PENDING_REVIEW:'En revisión',DRAFT:'Borrador',SUSPENDED:'Suspendida',DISABLED:'Desactivada',ARCHIVED:'Archivada'};
-    const add=(label,value)=>{if(value===undefined||value===null||value==='')return;const p=document.createElement('p'),b=document.createElement('strong');b.textContent=label+': ';p.append(b,document.createTextNode(String(value)));p.style.overflowWrap='anywhere';content.append(p)};
+    const add=(label,value)=>{if(value===undefined||value===null||value==='')return;const p=document.createElement('p'),b=document.createElement('strong');b.textContent=label+': ';p.append(b,document.createTextNode(String(value)));p.style.overflowWrap='anywhere';p.className='detail-line';content.append(p)};
+    const section=label=>{const h=document.createElement('h3');h.className='detail-section-title';h.textContent=label;content.append(h);return h};
+    const safeHttps=value=>{try{const u=new URL(String(value));return u.protocol==='https:'&&!u.username&&!u.password?u.href:''}catch{return ''}};
+    const safeResource=value=>{const raw=String(value??'');return raw.startsWith('/')&&!raw.startsWith('//')?raw:safeHttps(raw)};
+    const phoneDigits=value=>String(value??'').replace(/[^0-9]/g,'');
     add('Tipo',({PLACE:'Lugar',BUSINESS:'Negocio',RESIDENTIAL:'Residencial'})[r.type]||r.type);add('Estado',r.billingExempt&&r.status==='DRAFT'?'Borrador administrativo':r.status==='ACTIVE'?'Activa':r.extras?.workflow==='PAYMENT_CONFIRMED'?'Pago confirmado, publicación pendiente':r.extras?.workflow==='PAYMENT_PENDING'?'Pendiente de pago':r.status==='PENDING_REVIEW'&&(!r.extras?.plan||['BUSINESS_FREE','PLACE'].includes(r.extras.plan))?'En revisión · Plazo de hasta 48 horas':labels[r.status]||r.status);
-    add('Código',r.publicCode||r.code);add('Nombre de código personalizado',r.extras?.namedCode);if(r.type==='PLACE'||r.extras?.plan==='BUSINESS_PREMIUM_PRO')add('Descripción',r.description);add('Referencia',r.reference);add('Ubicación',r.latitude+', '+r.longitude);
+    add('Código',r.code||r.publicCode);add('Código público',r.publicCode&&r.publicCode!==r.code?r.publicCode:undefined);add('Nombre de código personalizado',r.extras?.namedCode);if(r.type==='PLACE'||r.extras?.plan==='BUSINESS_PREMIUM_PRO')add('Descripción',r.description);add('Referencia',r.reference);add('Ubicación',r.latitude+', '+r.longitude);
+    add('Plan',r.planName||r.plan?.name||({RESIDENTIAL:'Residencial',BUSINESS_FREE:'Negocio Gratis',BUSINESS_PREMIUM:'Premium',BUSINESS_PREMIUM_PRO:'Premium Pro',PLACE:'Lugar'})[r.extras?.plan]||r.extras?.plan);add('Código postal',r.extras?.postalCode);
     if(r.type==='RESIDENTIAL'&&r.status==='ACTIVE'&&r.extras?.annualService?.startsAt&&r.ownerId){
       const path='/v1/user/requests/'+id+'/residential';
       for(const [href,label] of [[path,'Abrir dirección privada'],[path+'/qr.png','Descargar QR privado']]){
@@ -31,8 +36,48 @@ async function openUserRequest(id,editing=false){
     }
     add('País',countrySettings[r.countryCode||'PA']?.name||r.countryCode);add('Zona',Object.values(r.extras?.territory||{}).filter(Boolean).join(' · '));
     add('Teléfono',r.phone);add('Teléfono fijo',r.landlinePhone);add('Correo',r.extras?.email);add('Horario',r.hours);add('Descripción comercial',r.commercialDescription);
-    for(const m of r.media||[]){if(m.status!=='READY')continue;const img=document.createElement('img');img.alt=m.type==='LOGO'?'Logo enviado':'Fotografía enviada';img.loading='lazy';img.style.cssText='display:block;max-width:100%;max-height:360px;object-fit:contain;margin:14px 0';img.src='/v1/user/requests/'+id+'/media/'+m.id;content.append(img)}
-    if(r.latitude!=null&&r.longitude!=null){const link=document.createElement('a');link.textContent='Ver ubicación en Google Maps';link.href='https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(r.latitude+','+r.longitude);link.target='_blank';link.rel='noopener';content.append(link)}
+    const readyMedia=(r.media||[]).filter(m=>m.status==='READY');
+    const logos=readyMedia.filter(m=>m.type==='LOGO');
+    const photos=readyMedia.filter(m=>m.type!=='LOGO');
+    const addMedia=(m,className)=>{const img=document.createElement('img');img.alt=m.type==='LOGO'?'Logotipo enviado':'Fotografía enviada';img.loading='lazy';img.className=className;img.src='/v1/user/requests/'+id+'/media/'+m.id;content.append(img)};
+    if(logos.length){section('Logotipo');for(const m of logos)addMedia(m,'detail-logo')}
+    if(photos.length){section('Fotografías');for(const m of photos)addMedia(m,'detail-photo')}
+    if(r.latitude!=null&&r.longitude!=null){
+      const map=document.createElement('a');map.textContent='Ver ubicación en Google Maps';map.href='https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(r.latitude+','+r.longitude);map.target='_blank';map.rel='noopener';map.className='btn secondary';content.append(map);
+      const waze=document.createElement('a');waze.textContent='Abrir ruta en Waze';waze.href='https://waze.com/ul?ll='+encodeURIComponent(r.latitude+','+r.longitude)+'&navigate=yes';waze.target='_blank';waze.rel='noopener';waze.className='btn secondary';content.append(waze);
+    }
+    const activePublic=!!(r.status==='ACTIVE'&&r.publicUrl&&['BUSINESS','PLACE'].includes(r.type)&&safeHttps(r.publicUrl));
+    if(activePublic){
+      section('Dirección pública');
+      const open=document.createElement('a');open.href=safeHttps(r.publicUrl);open.textContent='Abrir dirección digital';open.target='_blank';open.rel='noopener';open.className='btn';content.append(open);
+      const share=document.createElement('button');share.type='button';share.className='btn secondary';share.textContent='Compartir dirección';share.onclick=async()=>{try{if(navigator.share){await navigator.share({title:r.name||'Dirección digital',url:r.publicUrl});}else if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(r.publicUrl);share.textContent='Enlace copiado';}else{window.prompt('Copia el enlace de tu dirección',r.publicUrl);}}catch{}};content.append(share);
+      const canSaveContact=r.type==='BUSINESS'&&r.code&&(!r.extras?.migration||(r.review==='APPROVED'&&r.extras?.origin==='HISTORICAL_IMPORT'&&Array.isArray(r.extras?.migration?.photoProof)));
+      if(canSaveContact){const vcf=document.createElement('a');vcf.href='/v1/addresses/'+encodeURIComponent(r.code)+'/contact.vcf';vcf.textContent='Guardar contacto';vcf.className='btn secondary';vcf.target='_blank';vcf.rel='noopener';content.append(vcf);}
+      if(r.qrUrl){section('Código QR');const qr=document.createElement('img');qr.src=r.qrUrl;qr.alt='Código QR de la dirección digital';qr.className='detail-qr';content.append(qr);const hint=document.createElement('p');hint.className='detail-hint';hint.textContent='Escanéalo para abrir tu dirección digital.';content.append(hint);}
+    }
+    const socialLinks=(r.socials||[]).map(s=>({label:String(s.platform||'Red social'),href:safeHttps(s.url)})).filter(s=>s.href);
+    if(socialLinks.length){section('Redes sociales');for(const s of socialLinks){const a=document.createElement('a');a.href=s.href;a.textContent=s.label;a.className='detail-social';a.target='_blank';a.rel='noopener noreferrer';content.append(a)}}
+    let normalizedPhone=String(r.phone||''),normalizedLandline=String(r.landlinePhone||'');
+    try{if(typeof prepareContacts==='function'){const contacts=prepareContacts(r.phone,r.landlinePhone,countrySettings?.[r.countryCode||'PA']?.prefix||'507');normalizedPhone=contacts.phone||normalizedPhone;normalizedLandline=contacts.landlinePhone||normalizedLandline}}catch{}
+    const freeBusiness=r.type==='BUSINESS'&&r.extras?.plan==='BUSINESS_FREE';
+    const waDigits=phoneDigits(normalizedPhone);
+    if(waDigits){const wa=document.createElement('a');wa.href='https://wa.me/'+waDigits;wa.textContent='Escribir por WhatsApp';wa.className='btn secondary';wa.target='_blank';wa.rel='noopener noreferrer';content.append(wa)}
+    if(r.phone&&!freeBusiness){const call=document.createElement('a');call.href='tel:'+normalizedPhone.replace(/[^0-9+]/g,'');call.textContent='Llamar por teléfono';call.className='btn secondary';content.append(call)}
+    if(r.landlinePhone&&!freeBusiness){const call=document.createElement('a');call.href='tel:'+normalizedLandline.replace(/[^0-9+]/g,'');call.textContent='Llamar al teléfono fijo';call.className='btn secondary';content.append(call)}
+    const business=r.businessContent;
+    if(business&&(business.menu||(business.offers&&business.offers.length))){
+      section('Productos y servicios');
+      const menuUrl=safeResource(business.menu?.url);
+      if(menuUrl){const menu=document.createElement('a');menu.href=menuUrl;menu.textContent=business.menu.kind==='catalog'?'Ver catálogo':'Ver menú';menu.className='btn secondary';menu.target='_blank';menu.rel='noopener noreferrer';content.append(menu)}
+      for(const offer of business.offers||[]){
+        const item=document.createElement('article');item.className='detail-offer';
+        const imageUrl=safeResource(offer.image);
+        if(imageUrl){const img=document.createElement('img');img.src=imageUrl;img.alt=offer.title||'Oferta';img.loading='lazy';img.className='detail-offer-image';item.append(img)}
+        const h=document.createElement('h4');h.textContent=offer.title||'Oferta';item.append(h);
+        if(offer.description){const p=document.createElement('p');p.textContent=offer.description;item.append(p)}
+        content.append(item);
+      }
+    }
 
     if(r.type==='BUSINESS'&&r.status==='DRAFT'&&r.extras?.plan==='BUSINESS_PREMIUM_PRO'&&r.extras?.workflow==='PAYMENT_PENDING'&&!r.extras?.migration){
       const preview=document.createElement('a');preview.className='btn';preview.href='/v1/user/requests/'+id+'/preview';

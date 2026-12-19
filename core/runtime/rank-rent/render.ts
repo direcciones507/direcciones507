@@ -1,5 +1,6 @@
 import { landingSeo } from './seo';
 import adminScript from './admin-client.js' with { type: 'text' };
+import admin from './admin.css' with { type: 'text' };
 import design from './design.css' with { type: 'text' };
 import style from './nature.css' with { type: 'text' };
 import script from './nature-client.js' with { type: 'text' };
@@ -8,7 +9,7 @@ import { acceptedPalettes, business, commercialSections, marketPath, models, ori
 
 export const assets = {
   '/rank-rent/admin.js': { body: adminScript, type: 'text/javascript' },
-  '/rank-rent/nature.css': { body: style + design, type: 'text/css' },
+  '/rank-rent/nature.css': { body: style + design + admin, type: 'text/css' },
   '/rank-rent/nature.js': { body: script, type: 'text/javascript' },
 } as const;
 
@@ -31,7 +32,7 @@ export function shell(title: string, body: string, options: {
         .map(([key, value]) => '<meta property="og:' + key + '" content="' + escape(value) + '">').join('') : '') +
     (schema && canonical ? '<script type="application/ld+json">' + JSON.stringify(schema).replaceAll('<', '\\u003c') + '</script>' : '') +
     '<link rel="stylesheet" href="/rank-rent/nature.css">' +
-    (options.analytics ? '<script defer src="/assets/legal-consent.js"></script>' : '') + '<script defer src="/rank-rent/nature.js"></script>' + (options.admin ? '<script defer src="/rank-rent/admin.js"></script>' : '') + '</head><body>' +
+    (options.analytics ? '<script defer src="/assets/legal-consent.js"></script>' : '') + '<script defer src="/rank-rent/nature.js"></script>' + (options.admin ? '<script defer src="/rank-rent/admin.js"></script>' : '') + '</head><body' + (options.admin ? ' class="admin"' : '') + '>' +
     '<a class="skip" href="#principal">Saltar al contenido</a>' + body + '</body></html>';
 }
 export function html(body: string, isPublic = false, status = 200) {

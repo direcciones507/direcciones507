@@ -19,9 +19,14 @@ async function openUserRequest(id,editing=false){
     const response=await fetch('/v1/user/requests/'+id,{credentials:'same-origin',cache:'no-store'});
     if(!response.ok)throw Error();const {request:r}=await response.json();if(version!==requestDetailVersion)return;
     content.replaceChildren();const title=document.createElement('h2');title.className='detail-title';title.textContent=r.name;title.tabIndex=-1;content.append(title);
+    const layout=document.createElement('div');layout.className='detail-layout';
+    const facts=document.createElement('div');facts.className='detail-facts';
+    const main=document.createElement('div');main.className='detail-main';
+    const side=document.createElement('aside');side.className='detail-aside';
+    layout.append(facts,main,side);content.append(layout);
     const labels={ACTIVE:'Activa',PENDING_REVIEW:'En revisión',DRAFT:'Borrador',SUSPENDED:'Suspendida',DISABLED:'Desactivada',ARCHIVED:'Archivada'};
-    const add=(label,value)=>{if(value===undefined||value===null||value==='')return;const p=document.createElement('p'),b=document.createElement('strong');b.textContent=label+': ';p.append(b,document.createTextNode(String(value)));p.style.overflowWrap='anywhere';p.className='detail-line';content.append(p)};
-    const section=label=>{const h=document.createElement('h3');h.className='detail-section-title';h.textContent=label;content.append(h);return h};
+    const add=(label,value)=>{if(value===undefined||value===null||value==='')return;const p=document.createElement('p'),b=document.createElement('strong');b.textContent=label+': ';p.append(b,document.createTextNode(String(value)));p.style.overflowWrap='anywhere';p.className='detail-line';facts.append(p)};
+    const section=(label,target=main)=>{const h=document.createElement('h3');h.className='detail-section-title';h.textContent=label;target.append(h);return h};
     const safeHttps=value=>{try{const u=new URL(String(value));return u.protocol==='https:'&&!u.username&&!u.password?u.href:''}catch{return ''}};
     const safeResource=value=>{const raw=String(value??'');return raw.startsWith('/')&&!raw.startsWith('//')?raw:safeHttps(raw)};
     const phoneDigits=value=>String(value??'').replace(/[^0-9]/g,'');
@@ -31,7 +36,7 @@ async function openUserRequest(id,editing=false){
     if(r.type==='RESIDENTIAL'&&r.status==='ACTIVE'&&r.extras?.annualService?.startsAt&&r.ownerId){
       const path='/v1/user/requests/'+id+'/residential';
       for(const [href,label] of [[path,'Abrir dirección privada'],[path+'/qr.png','Descargar QR privado']]){
-        const link=document.createElement('a');link.href=href;link.textContent=label;link.className='btn';content.append(link);
+        const link=document.createElement('a');link.href=href;link.textContent=label;link.className='btn';side.append(link);
       }
     }
     add('País',countrySettings[r.countryCode||'PA']?.name||r.countryCode);add('Zona',Object.values(r.extras?.territory||{}).filter(Boolean).join(' · '));
@@ -39,67 +44,67 @@ async function openUserRequest(id,editing=false){
     const readyMedia=(r.media||[]).filter(m=>m.status==='READY');
     const logos=readyMedia.filter(m=>m.type==='LOGO');
     const photos=readyMedia.filter(m=>m.type!=='LOGO');
-    const addMedia=(m,className)=>{const img=document.createElement('img');img.alt=m.type==='LOGO'?'Logotipo enviado':'Fotografía enviada';img.loading='lazy';img.className=className;img.src='/v1/user/requests/'+id+'/media/'+m.id;content.append(img)};
-    if(logos.length){section('Logotipo');for(const m of logos)addMedia(m,'detail-logo')}
-    if(photos.length){section('Fotografías');for(const m of photos)addMedia(m,'detail-photo')}
+    const addMedia=(m,className,target)=>{const img=document.createElement('img');img.alt=m.type==='LOGO'?'Logotipo enviado':'Fotografía enviada';img.loading='lazy';img.className=className;img.src='/v1/user/requests/'+id+'/media/'+m.id;target.append(img)};
+    if(logos.length){section('Logotipo');const row=document.createElement('div');row.className='detail-media-grid detail-media-logos';for(const m of logos)addMedia(m,'detail-logo',row);main.append(row)}
+    if(photos.length){section('Fotografías');const row=document.createElement('div');row.className='detail-media-grid detail-media-photos';for(const m of photos)addMedia(m,'detail-photo',row);main.append(row)}
     if(r.latitude!=null&&r.longitude!=null){
-      const map=document.createElement('a');map.textContent='Ver ubicación en Google Maps';map.href='https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(r.latitude+','+r.longitude);map.target='_blank';map.rel='noopener';map.className='btn secondary';content.append(map);
-      const waze=document.createElement('a');waze.textContent='Abrir ruta en Waze';waze.href='https://waze.com/ul?ll='+encodeURIComponent(r.latitude+','+r.longitude)+'&navigate=yes';waze.target='_blank';waze.rel='noopener';waze.className='btn secondary';content.append(waze);
+      const map=document.createElement('a');map.textContent='Ver ubicación en Google Maps';map.href='https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(r.latitude+','+r.longitude);map.target='_blank';map.rel='noopener';map.className='btn secondary';main.append(map);
+      const waze=document.createElement('a');waze.textContent='Abrir ruta en Waze';waze.href='https://waze.com/ul?ll='+encodeURIComponent(r.latitude+','+r.longitude)+'&navigate=yes';waze.target='_blank';waze.rel='noopener';waze.className='btn secondary';main.append(waze);
     }
     const activePublic=!!(r.status==='ACTIVE'&&r.publicUrl&&['BUSINESS','PLACE'].includes(r.type)&&safeHttps(r.publicUrl));
     if(activePublic){
-      section('Dirección pública');
-      const open=document.createElement('a');open.href=safeHttps(r.publicUrl);open.textContent='Abrir dirección digital';open.target='_blank';open.rel='noopener';open.className='btn';content.append(open);
-      const share=document.createElement('button');share.type='button';share.className='btn secondary';share.textContent='Compartir dirección';share.onclick=async()=>{try{if(navigator.share){await navigator.share({title:r.name||'Dirección digital',url:r.publicUrl});}else if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(r.publicUrl);share.textContent='Enlace copiado';}else{window.prompt('Copia el enlace de tu dirección',r.publicUrl);}}catch{}};content.append(share);
+      section('Dirección pública',side);
+      const open=document.createElement('a');open.href=safeHttps(r.publicUrl);open.textContent='Abrir dirección digital';open.target='_blank';open.rel='noopener';open.className='btn';side.append(open);
+      const share=document.createElement('button');share.type='button';share.className='btn secondary';share.textContent='Compartir dirección';share.onclick=async()=>{try{if(navigator.share){await navigator.share({title:r.name||'Dirección digital',url:r.publicUrl});}else if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(r.publicUrl);share.textContent='Enlace copiado';}else{window.prompt('Copia el enlace de tu dirección',r.publicUrl);}}catch{}};side.append(share);
       const canSaveContact=r.type==='BUSINESS'&&r.code&&(!r.extras?.migration||(r.review==='APPROVED'&&r.extras?.origin==='HISTORICAL_IMPORT'&&Array.isArray(r.extras?.migration?.photoProof)));
-      if(canSaveContact){const vcf=document.createElement('a');vcf.href='/v1/addresses/'+encodeURIComponent(r.code)+'/contact.vcf';vcf.textContent='Guardar contacto';vcf.className='btn secondary';vcf.target='_blank';vcf.rel='noopener';content.append(vcf);}
-      if(r.qrUrl){section('Código QR');const qr=document.createElement('img');qr.src=r.qrUrl;qr.alt='Código QR de la dirección digital';qr.className='detail-qr';content.append(qr);const hint=document.createElement('p');hint.className='detail-hint';hint.textContent='Escanéalo para abrir tu dirección digital.';content.append(hint);}
+      if(canSaveContact){const vcf=document.createElement('a');vcf.href='/v1/addresses/'+encodeURIComponent(r.code)+'/contact.vcf';vcf.textContent='Guardar contacto';vcf.className='btn secondary';vcf.target='_blank';vcf.rel='noopener';side.append(vcf);}
+      if(r.qrUrl){section('Código QR',side);const qr=document.createElement('img');qr.src=r.qrUrl;qr.alt='Código QR de la dirección digital';qr.className='detail-qr';side.append(qr);const hint=document.createElement('p');hint.className='detail-hint';hint.textContent='Escanéalo para abrir tu dirección digital.';side.append(hint);}
     }
     const socialLinks=(r.socials||[]).map(s=>({label:String(s.platform||'Red social'),href:safeHttps(s.url)})).filter(s=>s.href);
-    if(socialLinks.length){section('Redes sociales');for(const s of socialLinks){const a=document.createElement('a');a.href=s.href;a.textContent=s.label;a.className='detail-social';a.target='_blank';a.rel='noopener noreferrer';content.append(a)}}
+    if(socialLinks.length){section('Redes sociales',side);for(const s of socialLinks){const a=document.createElement('a');a.href=s.href;a.textContent=s.label;a.className='detail-social';a.target='_blank';a.rel='noopener noreferrer';side.append(a)}}
     let normalizedPhone=String(r.phone||''),normalizedLandline=String(r.landlinePhone||'');
     try{if(typeof prepareContacts==='function'){const contacts=prepareContacts(r.phone,r.landlinePhone,countrySettings?.[r.countryCode||'PA']?.prefix||'507');normalizedPhone=contacts.phone||normalizedPhone;normalizedLandline=contacts.landlinePhone||normalizedLandline}}catch{}
     const freeBusiness=r.type==='BUSINESS'&&r.extras?.plan==='BUSINESS_FREE';
     const waDigits=phoneDigits(normalizedPhone);
-    if(waDigits){const wa=document.createElement('a');wa.href='https://wa.me/'+waDigits;wa.textContent='Escribir por WhatsApp';wa.className='btn secondary';wa.target='_blank';wa.rel='noopener noreferrer';content.append(wa)}
-    if(r.phone&&!freeBusiness){const call=document.createElement('a');call.href='tel:'+normalizedPhone.replace(/[^0-9+]/g,'');call.textContent='Llamar por teléfono';call.className='btn secondary';content.append(call)}
-    if(r.landlinePhone&&!freeBusiness){const call=document.createElement('a');call.href='tel:'+normalizedLandline.replace(/[^0-9+]/g,'');call.textContent='Llamar al teléfono fijo';call.className='btn secondary';content.append(call)}
+    if(waDigits){const wa=document.createElement('a');wa.href='https://wa.me/'+waDigits;wa.textContent='Escribir por WhatsApp';wa.className='btn secondary';wa.target='_blank';wa.rel='noopener noreferrer';side.append(wa)}
+    if(r.phone&&!freeBusiness){const call=document.createElement('a');call.href='tel:'+normalizedPhone.replace(/[^0-9+]/g,'');call.textContent='Llamar por teléfono';call.className='btn secondary';side.append(call)}
+    if(r.landlinePhone&&!freeBusiness){const call=document.createElement('a');call.href='tel:'+normalizedLandline.replace(/[^0-9+]/g,'');call.textContent='Llamar al teléfono fijo';call.className='btn secondary';side.append(call)}
     const business=r.businessContent;
     if(business&&(business.menu||(business.offers&&business.offers.length))){
       section('Productos y servicios');
       const menuUrl=safeResource(business.menu?.url);
-      if(menuUrl){const menu=document.createElement('a');menu.href=menuUrl;menu.textContent=business.menu.kind==='catalog'?'Ver catálogo':'Ver menú';menu.className='btn secondary';menu.target='_blank';menu.rel='noopener noreferrer';content.append(menu)}
+      if(menuUrl){const menu=document.createElement('a');menu.href=menuUrl;menu.textContent=business.menu.kind==='catalog'?'Ver catálogo':'Ver menú';menu.className='btn secondary';menu.target='_blank';menu.rel='noopener noreferrer';main.append(menu)}
       for(const offer of business.offers||[]){
         const item=document.createElement('article');item.className='detail-offer';
         const imageUrl=safeResource(offer.image);
         if(imageUrl){const img=document.createElement('img');img.src=imageUrl;img.alt=offer.title||'Oferta';img.loading='lazy';img.className='detail-offer-image';item.append(img)}
         const h=document.createElement('h4');h.textContent=offer.title||'Oferta';item.append(h);
         if(offer.description){const p=document.createElement('p');p.textContent=offer.description;item.append(p)}
-        content.append(item);
+        main.append(item);
       }
     }
 
     if(r.type==='BUSINESS'&&r.status==='DRAFT'&&r.extras?.plan==='BUSINESS_PREMIUM_PRO'&&r.extras?.workflow==='PAYMENT_PENDING'&&!r.extras?.migration){
       const preview=document.createElement('a');preview.className='btn';preview.href='/v1/user/requests/'+id+'/preview';
-      preview.target='_blank';preview.rel='noopener noreferrer';preview.textContent='Ver vista previa';content.append(preview);
+      preview.target='_blank';preview.rel='noopener noreferrer';preview.textContent='Ver vista previa';main.append(preview);
     }
     if(!r.billingExempt&&(r.extras?.workflow==='PAYMENT_PENDING'||(r.extras?.founderCheckoutReview===true&&r.status==='PENDING_REVIEW'&&r.review==='APPROVED')||(r.status==='PENDING_REVIEW'&&!r.review&&(!r.extras?.workflow||r.extras.workflow==='PAYMENT_PENDING')))&&(r.countryCode==='PA'||r.extras?.plan==='BUSINESS_PREMIUM_PRO')&&['BUSINESS_PREMIUM','BUSINESS_PREMIUM_PRO','RESIDENTIAL'].includes(r.extras?.plan)){
-      const pay=document.createElement('a');pay.className='btn';pay.href='/panel/payments/'+id;pay.textContent='Ir al pago';pay.style.cssText='display:flex;width:fit-content;max-width:100%;align-items:center;justify-content:center;clear:both;margin:16px 0 12px;padding:12px 18px;font-weight:750';content.append(pay);
-      const note=document.createElement('p');note.className='muted';note.textContent='El pago se confirma cuando el proveedor lo notifica al sistema. No se activará la dirección antes de esa confirmación.';content.append(note);
+      const pay=document.createElement('a');pay.className='btn';pay.href='/panel/payments/'+id;pay.textContent='Ir al pago';pay.style.cssText='display:flex;width:fit-content;max-width:100%;align-items:center;justify-content:center;clear:both;margin:16px 0 12px;padding:12px 18px;font-weight:750';main.append(pay);
+      const note=document.createElement('p');note.className='muted';note.textContent='El pago se confirma cuando el proveedor lo notifica al sistema. No se activará la dirección antes de esa confirmación.';main.append(note);
     }
     if(!r.billingExempt&&r.type==='PLACE'&&r.status==='ACTIVE'&&!r.extras?.migration&&r.countryCode==='PA'){
-      const ad=document.createElement('a');ad.className='btn';ad.href='/panel/payments/'+id+'?advertising=1';ad.textContent='Publicidad: $14.99 / 30 días o $161.89 / 365 días';content.append(ad);
+      const ad=document.createElement('a');ad.className='btn';ad.href='/panel/payments/'+id+'?advertising=1';ad.textContent='Publicidad: $14.99 / 30 días o $161.89 / 365 días';main.append(ad);
       add('Estado de publicidad',r.extras?.adService?.status||'Sin contratar');if(r.extras?.adService?.endsAt)add('Publicidad vigente hasta',new Date(r.extras.adService.endsAt).toLocaleString('es-PA'));
     }
     const service=r.extras?.annualService;
     if(!r.extras?.migration&&service?.policy==='annual-manual-20261113'&&service.endsAt){
       add('Vigencia anual hasta',new Date(service.endsAt).toLocaleString('es-PA'));add('Servicios comerciales',r.commercialService?.expired||service.paymentHold===true?'Dirección desconectada':r.commercialService?.effectivePlan==='BUSINESS_FREE'?'Ficha básica · beneficios comerciales inactivos':'Plan efectivo: '+(r.commercialService?.effectivePlan||service.plan));add('Renovación','Manual. Sin cobros automáticos.');if(r.commercialService?.graceEndsAt)add('Gracia anual hasta',new Date(r.commercialService.graceEndsAt).toLocaleString('es-PA'));
       if(!r.billingExempt&&r.status==='ACTIVE'&&(r.countryCode==='PA'||r.extras?.plan==='BUSINESS_PREMIUM_PRO')){
-        if(service.mode==='INSTALLMENTS'&&!service.fullyPaid&&Date.parse(service.endsAt)>Date.now()){const second=document.createElement('a');second.className='btn';second.href='/panel/payments/'+id+'?installment=2';second.textContent='Revisar segunda cuota';content.append(second);add('Segunda cuota vence',service.secondDueAt?new Date(service.secondDueAt).toLocaleString('es-PA'):'Pendiente');}
-        if(service.mode!=='INSTALLMENTS'||service.fullyPaid||Date.parse(service.endsAt)<=Date.now()){const renew=document.createElement('a');renew.className='btn';renew.href='/panel/payments/'+id+'?renewal=1';renew.textContent='Revisar renovación anual';content.append(renew);}
+        if(service.mode==='INSTALLMENTS'&&!service.fullyPaid&&Date.parse(service.endsAt)>Date.now()){const second=document.createElement('a');second.className='btn';second.href='/panel/payments/'+id+'?installment=2';second.textContent='Revisar segunda cuota';main.append(second);add('Segunda cuota vence',service.secondDueAt?new Date(service.secondDueAt).toLocaleString('es-PA'):'Pendiente');}
+        if(service.mode!=='INSTALLMENTS'||service.fullyPaid||Date.parse(service.endsAt)<=Date.now()){const renew=document.createElement('a');renew.className='btn';renew.href='/panel/payments/'+id+'?renewal=1';renew.textContent='Revisar renovación anual';main.append(renew);}
       }
     }
-    if(r.canPublish){const publish=document.createElement('button');publish.type='button';publish.className='btn';publish.textContent='Publicar gratuitamente';publish.onclick=async()=>{publish.disabled=true;try{const response=await fetch('/v1/admin/requests/'+id+'/publish',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:'{}'});if(!response.ok)throw Error();await load();await openUserRequest(id);}catch{publish.disabled=false;publish.textContent='Reintentar publicación';}};content.append(publish);}
+    if(r.canPublish){const publish=document.createElement('button');publish.type='button';publish.className='btn';publish.textContent='Publicar gratuitamente';publish.onclick=async()=>{publish.disabled=true;try{const response=await fetch('/v1/admin/requests/'+id+'/publish',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:'{}'});if(!response.ok)throw Error();await load();await openUserRequest(id);}catch{publish.disabled=false;publish.textContent='Reintentar publicación';}};main.append(publish);}
     // The detail endpoint grants canEdit on historical imports only to ADMIN.
     // Use the existing ADMIN editor and its server-side role checks for that case.
     const historicalAdmin=!!(r.extras?.migration&&r.canEdit===true);

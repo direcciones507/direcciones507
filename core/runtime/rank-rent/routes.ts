@@ -3,7 +3,7 @@ import { isRankRentAccountHost } from './hosts';
 import { mediaRoute, rankRentMedia } from './media';
 import { generationInput, generationRepository } from './generation';
 import type { Sql } from 'postgres';
-import { acceptedPalettes, business, commercialSections, marketPath, model, object, origin, palette, publicPagePattern, RankRentError, uuid } from './model';
+import { acceptedPalettes, business, commercialSections, draft, marketPath, model, object, origin, palette, publicPagePattern, RankRentError, uuid } from './model';
 import { pilotDrafts, pilotPage } from './pilots';
 import { adminDetail, adminList, adminPath, adminViews, clientEditor, clientPath, generatorForm, generationProgress, type AdminView } from './panels';
 import { rankRentRepository } from './repository';
@@ -202,12 +202,21 @@ export function createRankRentRoutes(sql: Sql, auth: Auth, env: Env, mediaFetch:
         if (get) return html(adminDetail(page, await repo.detail(id), published));
         const form = await formData(req);
         const action = form.get('action');
+        if (action === 'preview-edit') {
+          if (Number(form.get('revision')) !== page.revision) throw new RankRentError('La página cambió. Recarga e intenta nuevamente.', 409);
+          if (page.editorial_state !== 'DRAFT' && page.editorial_state !== 'PUBLISHED') {
+            throw new RankRentError('El estado editorial cambió. Recarga la página.', 409);
+          }
+          const next = draft(draftForm(form, page));
+          if (next.route !== page.route) throw new RankRentError('La ruta y el territorio se conservan.');
+          return privatePreview(landing({ ...page, title: next.title, description: next.description, content: next.content }, { preview: true }));
+        }
         await repo.apply(id, user.id, {
           action, revision: Number(form.get('revision')), seoReview: form.get('seoReview'), client_id: form.get('client_id'),
           hours: form.get('hours') ? Number(form.get('hours')) : undefined,
           monthly_cents: form.get('monthly_cents') ? Number(form.get('monthly_cents')) : null,
           currency: form.get('currency') ?? undefined,
-          page: action === 'edit' ? draftForm(form, page) : undefined,
+          page: action === 'edit' || action === 'update-publication' ? draftForm(form, page) : undefined,
           business: action === 'rent' ? Object.fromEntries(
             ['name','phone','whatsapp','location','hours','website','map'].map(key => [key, form.get('business_' + key)])) : undefined,
         }, published);

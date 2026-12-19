@@ -52,8 +52,10 @@ export function landingSeo(page: Page, tenant: Business | null, preview: boolean
   const locality = page.locality || country;
   const category = categoryLabel(page);
   const geography = category + ' en ' + locality;
+  const defaultTitle = geography + (locality.toLocaleLowerCase('es') === country.toLocaleLowerCase('es') ? '' : ', ' + country);
+  const editorialTitle = page.title.trim();
   const title = tenant?.name ? tenant.name + ' | ' + geography :
-    geography + (locality.toLocaleLowerCase('es') === country.toLocaleLowerCase('es') ? '' : ', ' + country);
+    (!editorialTitle || editorialTitle === geography ? defaultTitle : editorialTitle);
   const facts = tenant && businessSeoFacts(page.category, tenant);
   const services = tenant && !tenant.hidden.includes('services') ?
     [...new Set(tenant.services.map(item => item.title.trim()).filter(Boolean))].slice(0, 2).join(', ') : '';

@@ -151,8 +151,11 @@ export function adminDetail(page: Page, detail: Awaited<ReturnType<ReturnType<ty
     escape(stateLabels[page.commercial_state]) + '</p><div class="actions"><a class="btn ghost" href="' + adminPath + page.id +
     '/vista-previa/">Vista previa</a><form method="post" class="actions">' + revision + stateButtons +
     (!['PUBLISHED', 'ARCHIVED'].includes(page.editorial_state) ? button('Archivar', 'archive') : '') + '</form></div>' +
-    (page.editorial_state === 'DRAFT' ? '<details><summary>Editar borrador</summary><form method="post" class="form">' +
-      revision + draftFields(page) + button('Guardar cambios', 'edit') + '</form></details>' : '') +
+    (page.editorial_state === 'DRAFT' || eligible ? '<details><summary>' +
+      (eligible ? 'Editar página publicada' : 'Editar borrador') + '</summary><form method="post" class="form">' +
+      (eligible ? '<p>Revisa los cambios antes de actualizar la página pública. Se conserva la URL.</p>' : '') +
+      revision + draftFields(page) + '<div class="actions"><button class="btn ghost" name="action" value="preview-edit" formtarget="_blank">Vista previa de cambios</button>' +
+      button(eligible ? 'Actualizar publicación' : 'Guardar cambios', eligible ? 'update-publication' : 'edit') + '</div></form></details>' : '') +
     '<details><summary>Precio de alquiler</summary><form method="post" class="form">' + revision +
     '<p>' + escape(amount(page)) + '</p>' + input('monthly_cents', 'Precio mensual en centavos', page.monthly_cents, 'type="number" min="1"') +
     input('currency', 'Moneda', page.currency, 'maxlength="3" required') + button('Guardar precio', 'price') + '</form></details>' +

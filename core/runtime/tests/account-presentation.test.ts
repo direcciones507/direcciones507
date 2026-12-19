@@ -1,5 +1,5 @@
 import {test,expect} from 'bun:test';
-import {userPanelPresentation,userPanelHtml,handleUserPanel} from '../user-panel';
+import {userPanelPresentation,userPanelHtml,handleUserPanel,adminCreationHtml} from '../user-panel';
 
 test('LATAM presentation changes display brand while Panama and execution logic retain their authority',()=>{
  const latam=userPanelPresentation(new URL('https://direcciones.lat/panel'));
@@ -40,18 +40,69 @@ test('anonymous shared panel stays on the panel behind Railway TLS and retains o
 });
 
 
-test('Radar establishments are placed before addresses, new direction form, and event entry on both account panels',()=>{
- for(const host of ['direcciones507.com','cuenta.direcciones507.com','direcciones.lat']){
-  const html=userPanelPresentation(new URL('https://'+host+'/panel'));
-  const position=(id:string)=>html.indexOf('id="'+id+'"');
-  const radar=position('radarAccountSection');
-  expect(radar).toBeGreaterThan(position('identity'));
-  expect(radar).toBeLessThan(position('addressSection'));
-  expect(radar).toBeLessThan(position('requestDetail'));
-  expect(radar).toBeLessThan(position('actions'));
-  expect(position('actions')).toBeLessThan(position('orderSection'));
-  expect(html.match(/id="radarAccountSection"/g)).toHaveLength(1);
-  expect(html).toContain('id="radarAccountItems"');
-  expect(html).toContain('id="toggleNewRequest"');
+test('Radar stays hidden by default and returns when its public visibility switch is enabled',()=>{
+ const previous=process.env.AD507_RADAR_PUBLIC_ENABLED;
+ try{
+  for(const enabled of [false,true]){
+   if(enabled)process.env.AD507_RADAR_PUBLIC_ENABLED='true';else delete process.env.AD507_RADAR_PUBLIC_ENABLED;
+   for(const host of ['direcciones507.com','cuenta.direcciones507.com','direcciones.lat']){
+    const html=userPanelPresentation(new URL('https://'+host+'/panel'));
+    const position=(id:string)=>html.indexOf('id="'+id+'"');
+    const radar=position('radarAccountSection');
+    if(enabled){
+     expect(radar).toBeGreaterThan(position('identity'));
+     expect(radar).toBeLessThan(position('addressSection'));
+     expect(radar).toBeLessThan(position('requestDetail'));
+     expect(radar).toBeLessThan(position('actions'));
+     expect(position('actions')).toBeLessThan(position('orderSection'));
+     expect(html.match(/id="radarAccountSection"/g)).toHaveLength(1);
+     expect(html).toContain('id="radarAccountItems"');
+    }else{
+     expect(radar).toBe(-1);
+     expect(html).not.toContain('id="radarOwnerCreateButton"');
+     expect(html).not.toContain('id="radarAccountItems"');
+    }
+    expect(html).not.toContain('<button id="refresh">Actualizar</button>');
+    expect(html).toContain('id="toggleNewRequest"');
+   }
+  }
+ }finally{
+  if(previous===undefined)delete process.env.AD507_RADAR_PUBLIC_ENABLED;else process.env.AD507_RADAR_PUBLIC_ENABLED=previous;
  }
+});
+
+test('Dirección Temporal is integrated as one more modality in Crear nueva dirección',()=>{
+ const previous=process.env.AD507_TEMPORARY_EVENTS_ENABLED;
+ try{
+  delete process.env.AD507_TEMPORARY_EVENTS_ENABLED;
+  expect(userPanelPresentation(new URL('https://direcciones.lat/panel'))).not.toContain('id="temporary"');
+  process.env.AD507_TEMPORARY_EVENTS_ENABLED='true';
+  for(const host of ['direcciones507.com','cuenta.direcciones507.com','direcciones.lat']){
+   const html=userPanelPresentation(new URL('https://'+host+'/panel'));
+   const grid=html.slice(html.indexOf('<div id="newRequestContent"'),html.indexOf('<form id="requestForm"'));
+   expect(grid).toContain('id="residential"');
+   expect(grid).toContain('id="business"');
+   expect(grid).toContain('id="place"');
+   expect(grid).toContain('id="temporary"');
+   expect(grid).toContain('Dirección Temporal');
+   expect(grid).toContain('US$12.99');
+   expect(grid).toContain('US$19.99');
+   expect(html).not.toContain('<section class="card temporary-event-entry"');
+   expect(html.match(/id="temporary"/g)).toHaveLength(1);
+   expect(html).toContain("$('temporary')?.addEventListener('click',()=>location.assign('/panel/evento/nuevo'))");
+  }
+  const adminHtml=adminCreationHtml();
+  expect(adminHtml).toContain('id="temporary"');
+  expect(adminHtml).not.toContain('<section class="card temporary-event-entry"');
+ }finally{
+  if(previous===undefined)delete process.env.AD507_TEMPORARY_EVENTS_ENABLED;else process.env.AD507_TEMPORARY_EVENTS_ENABLED=previous;
+ }
+});
+
+test('El botón Actualizar ya no se muestra pero el mecanismo interno de carga permanece',()=>{
+ const html=userPanelPresentation(new URL('https://direcciones.lat/panel'));
+ expect(html).not.toContain('<button id="refresh">Actualizar</button>');
+ expect(html).not.toContain('Pulsa Actualizar');
+ expect(html).toContain('async function load(){');
+ expect(html).toContain("$('refresh')?.addEventListener('click',()=>{addressCursor=null;load()})");
 });

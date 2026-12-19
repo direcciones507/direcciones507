@@ -67,11 +67,17 @@ test('owner creation denies a stranger, invalid validation, disallowed Origin an
  }finally{await pg.close();}
 });
 test('serialized panel registration script parses and retains stable Radar-only returns',()=>{
- expect(()=>new Script(radarAccountScript)).not.toThrow();
- const html=userPanelPresentation(new URL('https://direcciones.lat/panel?radar=1&addLocal=1'));
- expect(html).toContain('id="radarOwnerCreateButton"');
- expect(html).toContain('id="radarOwnerRegistration"');
- expect(html).toContain('id="radarAccountSection"');
- expect(html).toContain('Continuar en Radar');
- expect(panelLogoutDestination('https://direcciones.lat/panel?radar=1&addLocal=1')).toBe('https://radar.direcciones.lat/');
+ const previous=process.env.AD507_RADAR_PUBLIC_ENABLED;
+ try{
+  process.env.AD507_RADAR_PUBLIC_ENABLED='true';
+  expect(()=>new Script(radarAccountScript)).not.toThrow();
+  const html=userPanelPresentation(new URL('https://direcciones.lat/panel?radar=1&addLocal=1'));
+  expect(html).toContain('id="radarOwnerCreateButton"');
+  expect(html).toContain('id="radarOwnerRegistration"');
+  expect(html).toContain('id="radarAccountSection"');
+  expect(html).toContain('Continuar en Radar');
+  expect(panelLogoutDestination('https://direcciones.lat/panel?radar=1&addLocal=1')).toBe('https://radar.direcciones.lat/');
+ }finally{
+  if(previous===undefined)delete process.env.AD507_RADAR_PUBLIC_ENABLED;else process.env.AD507_RADAR_PUBLIC_ENABLED=previous;
+ }
 });

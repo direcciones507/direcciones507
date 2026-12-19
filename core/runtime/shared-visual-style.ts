@@ -245,4 +245,59 @@ body #panel>#orderSection .orders-empty{margin:0;padding:5px 0 2px;font-size:.9r
  body #panel>#orderSection .order-row[open] .order-detail{animation:none}
  body #panel>#rank-rent .rank-explore-button:hover,body #panel>#rank-rent .rank-explore-button:active{transform:none}
 }
+/* Responsive address detail and editor: phone keeps the existing single-column presentation. */
+#requestDetail .detail-layout{display:flex;flex-direction:column;gap:10px;min-width:0}
+#requestDetail .detail-main,#requestDetail .detail-aside,#requestDetail .detail-facts{display:flex;flex-direction:column;gap:10px;min-width:0}
+#requestDetail .detail-main:empty,#requestDetail .detail-aside:empty{display:none}
+#requestDetail .detail-media-grid{display:grid;gap:10px;min-width:0}
+#requestDetail .detail-media-logos{grid-template-columns:minmax(0,260px)}
+#requestDetail .detail-media-grid .detail-logo,#requestDetail .detail-media-grid .detail-photo{width:100%;margin:0}
+.address-edit-form{display:grid;gap:12px;max-width:680px;margin-top:16px;min-width:0;box-sizing:border-box}
+.address-edit-form *{min-width:0}
+.address-edit-form .addr-actions{display:grid;gap:12px}
+.address-edit-form .addr-field{display:block}
+.address-edit-form .addr-status{margin:0}
+@media(min-width:768px){
+ #requestDetail .detail-layout{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(236px,.72fr);gap:16px 24px;align-items:start}
+ #requestDetail .detail-facts{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 22px;align-items:start}
+ #requestDetail .detail-main,#requestDetail .detail-aside{display:flex;flex-direction:column;gap:10px;min-width:0}
+ #requestDetail .detail-layout:has(.detail-aside:empty),#requestDetail .detail-layout:has(.detail-main:empty){grid-template-columns:minmax(0,1fr)}
+ #requestDetail .detail-aside{padding:14px 16px;border:1px solid #dbe6f3;border-radius:16px;background:#f8fbff;align-self:start}
+ #requestDetail .detail-aside>:first-child{margin-top:0}
+ #requestDetail .detail-section-title{margin:10px 0 0}
+ #requestDetail .detail-aside .detail-section-title{margin-top:12px;opacity:.72}
+ #requestDetail .detail-media-grid{grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;align-items:start}
+ #requestDetail .detail-media-logos{grid-template-columns:minmax(0,220px)}
+ #requestDetail .detail-media-grid .detail-photo{height:clamp(120px,17vw,188px);margin:0;border-radius:12px}
+ #requestDetail .detail-media-grid .detail-logo{height:104px;margin:0;padding:7px;border-radius:12px}
+ #requestDetail .detail-main>.btn{align-self:flex-start}
+ body #requestDetail .detail-aside>.btn{width:100%!important;margin:0;min-height:42px}
+ #requestDetail .detail-aside>.detail-social{align-self:flex-start}
+ #requestDetail .detail-aside .detail-qr{width:min(224px,100%);margin:0}
+ #requestDetail .detail-main .detail-offer{margin:0}
+ body #requestDetail .btn.address-edit-trigger,body #requestDetail .btn.address-edit-history{align-self:flex-start;width:auto;margin:0 10px 0 0}
+ .address-edit-form{width:100%;max-width:none;margin-top:14px;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 16px;align-items:start}
+ .address-edit-form .addr-field-wide{grid-column:span 2}
+ .address-edit-form .addr-note,.address-edit-form .addr-media-title,.address-edit-form .addr-check,.address-edit-form .addr-actions,.address-edit-form .addr-status{grid-column:1/-1}
+ .address-edit-form .addr-note{margin:0;font-size:.88rem;line-height:1.45;opacity:.82}
+ .address-edit-form .addr-check{display:flex;align-items:center;justify-content:flex-start;gap:8px}
+ .address-edit-form .addr-check>input{width:18px;height:18px;min-height:18px;margin:0;flex:none}
+ .address-edit-form .addr-field>input,.address-edit-form .addr-field>textarea{min-height:42px;padding:8px 10px;font-size:14px;line-height:1.4}
+ .address-edit-form .addr-field>textarea{min-height:60px;resize:vertical}
+ .address-edit-form .addr-field>small{display:block;margin-top:4px;font-size:.78rem;line-height:1.35;opacity:.8}
+ .address-edit-form .addr-field>p{margin:2px 0 0;font-size:.78rem;line-height:1.35}
+ .address-edit-form .addr-retained{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:4px 8px;min-width:0;padding:8px;border:1px solid #dbe6f3;border-radius:12px;background:#f8fbff}
+ .address-edit-form .addr-retained>input{width:18px;height:18px;margin:0}
+ .address-edit-form .addr-retained>img{grid-column:1/-1;width:100%;height:96px;max-height:none;object-fit:cover;border-radius:8px;background:#fff}
+ .address-edit-form .addr-upload{display:block}
+ .address-edit-form .addr-upload>input{display:block;width:100%;max-width:100%}
+ .address-edit-form .addr-actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:flex-start}
+ .address-edit-form .addr-actions .btn{display:inline-flex;width:auto!important;min-width:0;min-height:42px;margin:0!important;padding:9px 18px;justify-content:center}
+ .address-edit-form .addr-status{margin:0}
+}
+@media(min-width:1100px){
+ #requestDetail .detail-facts{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .address-edit-form{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 18px}
+ .address-edit-form .addr-retained>img{height:108px}
+}
 `;

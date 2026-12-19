@@ -14,11 +14,16 @@ test('shared visual rules reach client, public entry and admin without hiding or
  const server=readFileSync(new URL('../server.ts',import.meta.url),'utf8');expect(server).toContain('${sharedVisualStyle}');
  expect(sharedVisualStyle).toContain('min-height:44px');expect(sharedVisualStyle).toContain('focus-visible');expect(sharedVisualStyle).toContain('max-width:767px');expect(sharedVisualStyle).toContain('max-width:1099px');
  expect(sharedVisualStyle).toContain('body .hidden,body [hidden]{display:none!important}');
- expect(sharedVisualStyle).not.toMatch(/pointer-events\s*:\s*none/);
+  expect(sharedVisualStyle).not.toMatch(/pointer-events\s*:\s*none/);
+  expect(sharedVisualStyle).toContain('.address-edit-form{display:grid;gap:12px;max-width:680px');
+  expect(sharedVisualStyle).toContain('#requestDetail .detail-facts{grid-column:1/-1;display:grid');
+  expect(sharedVisualStyle).toContain('.address-edit-form .addr-actions .btn{display:inline-flex;width:auto!important');
 });
 test('detail avoids duplicate public action while retaining safe map and private media, and admin labels stay presentation only',()=>{
  expect(requestClientScript).not.toContain("link.textContent='Abrir dirección digital'");
  expect(requestClientScript).toContain('www.google.com/maps/search/?api=1&query=');expect(requestClientScript).toContain("'/media/'+m.id");
  expect(()=>new Function(requestAdminScript)).not.toThrow();expect(requestAdminScript).toContain('reviewLabel(r.status)');
- expect(requestAdminScript).toContain("r.status!=='PENDING_REVIEW'");
+  expect(requestAdminScript).toContain("r.status!=='PENDING_REVIEW'");
+  expect(requestClientScript).toContain("layout.className='detail-layout'");
+  expect(requestClientScript).toContain("form.className='address-edit-form'");
 });

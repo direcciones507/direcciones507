@@ -155,4 +155,94 @@ body.latam-account-panel #panel>#actions :is(input,select,textarea,button){scrol
  #requestDetail .detail-offer{padding:12px;border-radius:14px}
 }
 @media(prefers-reduced-motion:reduce){#requestDetail .detail-social{transition:none}}
+
+/* Mi Panel · compactar Mis páginas alquiladas y convertir Mis pedidos en divulgaciones nativas. */
+body #panel>#rank-rent{padding:16px 18px 18px}
+body #panel>#rank-rent .rank-rent-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 14px}
+body #panel>#rank-rent .rank-rent-head h2{margin:0;min-width:0;line-height:1.18}
+body #panel>#rank-rent #rankRentPages{margin:10px 0 0;gap:12px}
+body #panel>#rank-rent #rankRentPages:empty{display:none}
+body #panel>#rank-rent #rankRentPages>p.muted{margin:0;font-size:.88rem;line-height:1.4}
+body #panel>#rank-rent .rank-explore-button{display:inline-flex;flex:none;align-items:center;justify-content:center;gap:6px;width:auto;min-height:44px;margin:0;padding:10px 15px;border:1px solid #1760ce;border-radius:999px;background:#1760ce;color:#fff;box-shadow:0 6px 14px #0d3c7a24;font-size:13.5px;font-weight:750;line-height:1.22;letter-spacing:-.005em;text-align:center;text-decoration:none;transition:transform .16s cubic-bezier(.23,1,.32,1),background-color .16s ease,border-color .16s ease,box-shadow .16s ease}
+body.latam-account-panel #panel>#rank-rent .rank-explore-button{border-color:#65b7f5;background:#1a69bb;color:#fff;box-shadow:0 6px 18px #0003}
+body #panel>#rank-rent .rank-explore-button>span{font-size:1.05em;line-height:1}
+@media(hover:hover) and (pointer:fine){
+ body #panel>#rank-rent .rank-explore-button:hover{background:#1256b0;border-color:#1256b0;box-shadow:0 8px 18px #0d3c7a33;transform:translateY(-1px)}
+ body.latam-account-panel #panel>#rank-rent .rank-explore-button:hover{background:#287fce;border-color:#8acbff;box-shadow:0 8px 20px #0004}
+}
+body #panel>#rank-rent .rank-explore-button:active{transform:translateY(1px);box-shadow:none}
+
+body #panel>#orderSection{--order-rule:#e1e8f1;--order-muted:#60748c;--order-surface:#f4f8fd;--order-hover:#eff5fc;--order-out:cubic-bezier(.23,1,.32,1)}
+body.latam-account-panel #panel>#orderSection{--order-rule:#29445f;--order-muted:#a8bdd6;--order-surface:#0e223a;--order-hover:#142d49}
+body #panel>#orderSection .orders-disclosure{min-width:0}
+body #panel>#orderSection .orders-heading{margin:0;line-height:1.15}
+body #panel>#orderSection .orders-toggle{display:flex;width:100%;min-height:44px;align-items:center;justify-content:flex-start;gap:10px;margin:0;padding:0;border:0;border-radius:10px;background:transparent;color:inherit;box-shadow:none;font:inherit;line-height:1.2;letter-spacing:inherit;text-align:left;cursor:pointer;transition:color .16s ease}
+body #panel>#orderSection .orders-toggle-title{font-weight:inherit;letter-spacing:inherit}
+body #panel>#orderSection .orders-count{display:inline-flex;flex:none;align-items:center;justify-content:center;min-width:24px;height:22px;padding:0 8px;border:1px solid #cbdae9;border-radius:999px;background:#eaf0f8;color:#365576;font-size:12px;font-weight:800;line-height:1;letter-spacing:0;font-variant-numeric:tabular-nums}
+body.latam-account-panel #panel>#orderSection .orders-count{border-color:#365477;background:#1a324e;color:#d8e8fa}
+body #panel>#orderSection .orders-chevron{display:inline-grid;flex:none;place-items:center;width:28px;height:28px;margin-left:auto;border-radius:999px;color:#5f738b;transition:transform .18s var(--order-out),background-color .16s ease,color .16s ease}
+body.latam-account-panel #panel>#orderSection .orders-chevron{color:#9fb8d3}
+body #panel>#orderSection .orders-disclosure[data-open="true"] .orders-toggle .orders-chevron{transform:rotate(180deg)}
+@media(hover:hover) and (pointer:fine){
+ body #panel>#orderSection .orders-toggle:hover .orders-chevron{background:#eef4fb;color:#1d4f86}
+ body.latam-account-panel #panel>#orderSection .orders-toggle:hover .orders-chevron{background:#1a3552;color:#e1f0ff}
+}
+body #panel>#orderSection .orders-toggle:focus-visible,body #panel>#orderSection .order-summary:focus-visible{outline:3px solid #60a5fa;outline-offset:3px}
+body #panel>#orderSection .orders-collapse{display:grid;grid-template-rows:0fr;visibility:hidden;opacity:.35;transition:grid-template-rows .22s var(--order-out),opacity .18s ease,visibility 0s linear .22s}
+body #panel>#orderSection .orders-disclosure[data-open="true"] .orders-collapse{grid-template-rows:1fr;visibility:visible;opacity:1;transition:grid-template-rows .22s var(--order-out),opacity .18s ease,visibility 0s linear 0s}
+body #panel>#orderSection .orders-collapse-inner{min-height:0;overflow:hidden}
+body #panel>#orderSection .orders-list{display:flex;flex-direction:column;min-width:0;padding-top:5px}
+body #panel>#orderSection .order-row{margin:0;padding:0;border:0;border-top:1px solid var(--order-rule);border-radius:0;background:transparent;color:inherit;overflow-wrap:anywhere}
+body #panel>#orderSection .order-row:first-child{border-top:0}
+body #panel>#orderSection .order-row[open]{border-top-color:transparent;border-radius:12px;background:var(--order-surface)}
+body #panel>#orderSection .order-summary{display:grid;grid-template-columns:minmax(0,1fr) auto auto 18px;align-items:center;gap:7px 12px;min-height:46px;padding:9px 8px;border-radius:11px;cursor:pointer;list-style:none;-webkit-tap-highlight-color:transparent}
+body #panel>#orderSection .order-summary::-webkit-details-marker{display:none}
+body #panel>#orderSection .order-summary::marker{content:""}
+body #panel>#orderSection .order-status{display:inline-flex;align-items:center;gap:7px;min-width:0;color:#52657b;font-size:12.5px;font-weight:650;line-height:1.35}
+body #panel>#orderSection .order-status[data-tone="pending"]{color:#8d5900}
+body #panel>#orderSection .order-status[data-tone="complete"]{color:#11664b}
+body #panel>#orderSection .order-status[data-tone="failed"]{color:#a33434}
+body #panel>#orderSection .order-status[data-tone="neutral"]{color:#52657b}
+body.latam-account-panel #panel>#orderSection .order-status[data-tone="pending"]{color:#ffd479}
+body.latam-account-panel #panel>#orderSection .order-status[data-tone="complete"]{color:#82e3b7}
+body.latam-account-panel #panel>#orderSection .order-status[data-tone="failed"]{color:#ffa8a8}
+body.latam-account-panel #panel>#orderSection .order-status[data-tone="neutral"]{color:#b6c9de}
+body #panel>#orderSection .order-status-dot{flex:none;width:7px;height:7px;border-radius:50%;background:currentColor;box-shadow:0 0 0 3px color-mix(in srgb,currentColor 15%,transparent)}
+body #panel>#orderSection .order-amount{white-space:nowrap;color:inherit;font-size:13.5px;font-weight:750;line-height:1.35;font-variant-numeric:tabular-nums}
+body #panel>#orderSection .order-date{white-space:nowrap;color:var(--order-muted);font-size:12px;font-weight:500;line-height:1.35;font-variant-numeric:tabular-nums}
+body #panel>#orderSection .order-chevron{display:inline-grid;place-items:center;width:18px;height:18px;color:#7589a0;transition:transform .18s var(--order-out),color .16s ease}
+body.latam-account-panel #panel>#orderSection .order-chevron{color:#9fb6d0}
+body #panel>#orderSection .order-row[open] .order-summary .order-chevron{transform:rotate(180deg)}
+@media(hover:hover) and (pointer:fine){
+ body #panel>#orderSection .order-row:not([open]) .order-summary:hover{background:var(--order-hover)}
+ body #panel>#orderSection .order-row:not([open]) .order-summary:hover .order-chevron{color:#1d4f86}
+ body.latam-account-panel #panel>#orderSection .order-row:not([open]) .order-summary:hover .order-chevron{color:#e1f0ff}
+}
+body #panel>#orderSection .order-detail{padding:0 12px 12px}
+body #panel>#orderSection .order-row[open] .order-detail{animation:ad507-order-detail-in .18s var(--order-out) both}
+body #panel>#orderSection .order-detail-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px 18px;margin:0;padding:12px 0 0;border-top:1px solid var(--order-rule);min-width:0}
+body #panel>#orderSection .order-detail-grid>div{min-width:0}
+body #panel>#orderSection .order-detail-grid dt{color:var(--order-muted);font-size:11px;font-weight:700;line-height:1.35;letter-spacing:.065em;text-transform:uppercase}
+body #panel>#orderSection .order-detail-grid dd{margin:2px 0 0;color:inherit;font-size:13px;line-height:1.5;overflow-wrap:anywhere}
+body #panel>#orderSection .order-detail-grid dd code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11.5px;line-height:1.5;overflow-wrap:anywhere}
+body #panel>#orderSection .orders-empty{margin:0;padding:5px 0 2px;font-size:.9rem;line-height:1.45}
+@keyframes ad507-order-detail-in{from{opacity:0;transform:translateY(-3px)}to{opacity:1;transform:translateY(0)}}
+@media(max-width:430px){
+ body #panel>#orderSection .order-summary{column-gap:8px;padding-left:5px;padding-right:5px}
+ body #panel>#orderSection .order-amount{font-size:13px}
+ body #panel>#orderSection .order-date{font-size:11.5px}
+}
+@media(max-width:360px){
+ body #panel>#orderSection .order-summary{grid-template-columns:minmax(0,1fr) auto 18px;row-gap:1px}
+ body #panel>#orderSection .order-date{grid-column:1;grid-row:2;white-space:normal}
+ body #panel>#orderSection .order-chevron{grid-column:3;grid-row:1 / span 2}
+ body #panel>#orderSection .order-amount{grid-column:2;grid-row:1}
+ body #panel>#orderSection .order-status{grid-column:1;grid-row:1}
+}
+@media(prefers-reduced-motion:reduce){
+ body #panel>#rank-rent .rank-explore-button,body #panel>#orderSection .orders-chevron,body #panel>#orderSection .order-chevron{transition:none;transform:none}
+ body #panel>#orderSection .orders-collapse{transition:none}
+ body #panel>#orderSection .order-row[open] .order-detail{animation:none}
+ body #panel>#rank-rent .rank-explore-button:hover,body #panel>#rank-rent .rank-explore-button:active{transform:none}
+}
 `;

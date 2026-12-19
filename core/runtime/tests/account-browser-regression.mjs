@@ -580,5 +580,75 @@ try{
   }
   await context.close();
  }
- console.log('PASS: generated JavaScript, 9 account browser scenarios + 3 visual Yappy fixtures, mobile/tablet/desktop, 200/401/503, contrast, detail, plans and Google return context; terminal Yappy retries and preserved Lugar on both production hosts');
+ // Compact rented-pages CTA and closed-by-default orders disclosure.
+ for(const viewport of [{width:320,height:900},{width:390,height:844},{width:820,height:1180},{width:1440,height:1000}]){
+  const context=await browser.newContext({viewport}),page=await context.newPage();page.setDefaultTimeout(7000);
+  const errors=[];page.on('pageerror',e=>errors.push(e.message));
+  const orderFixtures=[
+   {id:'o1',status:'PAID',currency:'USD',amountCents:2499,createdAt:'2026-12-01T15:04:00.000Z',confirmedAt:'2026-12-01T15:05:00.000Z',paymentPlan:'BUSINESS_PREMIUM_PRO',provider:'YAPPY'},
+   {id:'o2',status:'PENDING',currency:'USD',amountCents:2999,createdAt:'2026-12-10T09:34:00.000Z',confirmedAt:null,paymentPlan:'BUSINESS_PREMIUM',provider:'PAGADITO'},
+   {id:'o3',status:'FAILED',currency:'USD',amountCents:1500,createdAt:'2026-11-28T22:10:00.000Z',confirmedAt:null,paymentPlan:null,provider:'YAPPY'},
+  ];
+  let marketplaceVisited=false;
+  await page.route('https://direcciones.lat/**',route=>{
+   const p=new URL(route.request().url()).pathname;
+   if(p==='/panel')return route.fulfill({status:200,contentType:'text/html; charset=utf-8',body:fixtures.panelOrders.html});
+   if(p==='/v1/user/panel')return route.fulfill({json:{ok:true,user:{email:'orders@example.invalid'},billingExempt:false,addresses:[],orders:orderFixtures,plans:[],actions:{prepareRequest:false,submitRequest:false,checkout:false},rankRentPages:'<p class="muted">No tienes páginas alquiladas ni reservas activas.</p>'}});
+   if(p==='/alquilar-una-pagina/'){marketplaceVisited=true;return route.fulfill({status:200,contentType:'text/html; charset=utf-8',body:'<!doctype html><html lang="es"><head><title>Marketplace Rank &amp; Rent</title></head><body><main><h1>Páginas disponibles</h1></main></body></html>'});}
+   return route.fulfill({status:404,body:''});
+  });
+  await page.goto('https://direcciones.lat/panel?country=PA');
+  await page.locator('#ordersToggle').waitFor({state:'visible'});
+  try{const reject=page.getByRole('button',{name:'Rechazar',exact:true});if(await reject.isVisible({timeout:500}))await reject.click();}catch{}
+  assert.equal(await page.locator('#ordersDisclosure').getAttribute('data-open'),'false');
+  assert.equal(await page.locator('#ordersToggle').getAttribute('aria-expanded'),'false');
+  assert.equal(await page.locator('#ordersCollapse').getAttribute('aria-hidden'),'true');
+  assert.notEqual(await page.locator('#ordersCollapse').getAttribute('inert'),null);
+  assert.equal(await page.locator('#ordersCount').innerText(),String(orderFixtures.length));
+  assert.equal(await page.locator('#orderSection').isVisible(),true);
+  assert.equal(await page.locator('.order-summary').first().isVisible(),false);
+  const rent=page.locator('#rank-rent'),explore=rent.locator('.rank-explore-button');
+  await explore.waitFor({state:'visible'});
+  assert.equal(await explore.getAttribute('href'),'https://direcciones.lat/alquilar-una-pagina/');
+  assert.match((await explore.innerText()).trim(),/^Explorar páginas disponibles/);
+  const rentStyle=await explore.evaluate(el=>{const s=getComputedStyle(el),r=el.getBoundingClientRect();return {display:s.display,height:r.height,background:s.backgroundColor,radius:s.borderRadius,width:r.width};});
+  assert.ok(rentStyle.height>=44&&rentStyle.display.includes('flex')&&rentStyle.background!=='rgba(0, 0, 0, 0)'&&parseFloat(rentStyle.radius)>=20,JSON.stringify(rentStyle));
+  const rentBox=await rent.boundingBox();assert.ok(rentBox&&rentBox.height<240,'compact rented-pages container '+JSON.stringify(rentBox));
+  await explore.click();
+  await page.waitForURL('**/alquilar-una-pagina/');
+  assert.equal(new URL(page.url()).pathname,'/alquilar-una-pagina/');
+  assert.equal(await page.title(),'Marketplace Rank & Rent');
+  assert.equal(marketplaceVisited,true);
+  await page.goto('https://direcciones.lat/panel?country=PA');
+  await page.locator('#ordersToggle').click();
+  await page.waitForFunction(()=>document.getElementById('ordersToggle')?.getAttribute('aria-expanded')==='true');
+  assert.equal(await page.locator('#ordersCollapse').getAttribute('aria-hidden'),'false');
+  assert.equal(await page.locator('#ordersCollapse').getAttribute('inert'),null);
+  const opened=await page.evaluate(()=>({rows:[...document.querySelectorAll('.order-summary')].map(el=>el.innerText.replace(/\s+/g,' ').trim()),statuses:[...document.querySelectorAll('.order-summary .order-status')].map(el=>({text:el.innerText.trim(),tone:el.dataset.tone})),heights:[...document.querySelectorAll('.order-summary')].map(el=>el.getBoundingClientRect().height),amounts:[...document.querySelectorAll('.order-summary .order-amount')].map(el=>el.innerText)}));
+  assert.deepEqual(opened.statuses,[{text:'Completado',tone:'complete'},{text:'Pendiente',tone:'pending'},{text:'No completado',tone:'failed'}]);
+  assert.ok(opened.rows[0].includes('1 dic 2026')&&opened.rows[0].includes('USD 24.99'),JSON.stringify(opened.rows));
+  assert.ok(opened.heights.every(h=>h<=60),JSON.stringify(opened.heights));
+  await page.locator('.order-summary').nth(0).click();await page.locator('.order-summary').nth(1).click();
+  const details=page.locator('.order-row .order-detail');
+  await details.nth(0).waitFor({state:'visible'});
+  assert.equal(await page.locator('.order-row').nth(0).getAttribute('open'),'');
+  assert.equal(await page.locator('.order-row').nth(1).getAttribute('open'),'');
+  assert.equal(await page.locator('.order-row').nth(2).getAttribute('open'),null);
+  assert.match(await details.nth(0).innerText(),/Número de pedido/i);
+  assert.match(await details.nth(0).innerText(),/Yappy/);
+  assert.match(await details.nth(0).innerText(),/Premium Pro/);
+  assert.match(await details.nth(0).innerText(),/Fecha de confirmación/i);
+  assert.match(await details.nth(1).innerText(),/Pagadito/);
+  await page.locator('#ordersToggle').click();
+  await page.waitForFunction(()=>document.getElementById('ordersToggle')?.getAttribute('aria-expanded')==='false');
+  assert.equal(await page.locator('#ordersCollapse').getAttribute('aria-hidden'),'true');
+  assert.notEqual(await page.locator('#ordersCollapse').getAttribute('inert'),null);
+  await page.locator('.order-summary').first().waitFor({state:'hidden'});
+  assert.equal(await page.locator('.order-summary').first().isVisible(),false);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth),0);
+  assert.deepEqual(errors,[]);
+  await context.close();
+  console.log('PASS: compact rented-pages CTA and orders disclosure at '+viewport.width+'px.');
+ }
+ console.log('PASS: generated JavaScript, 10 account browser scenarios + 3 visual Yappy fixtures, mobile/tablet/desktop, 200/401/503, contrast, detail, plans and Google return context; terminal Yappy retries and preserved Lugar on both production hosts');
 }finally{await browser.close();}

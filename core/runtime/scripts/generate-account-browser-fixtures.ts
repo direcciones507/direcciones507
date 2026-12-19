@@ -13,6 +13,13 @@ for(const [name,url] of Object.entries({pa:'https://direcciones507.com/panel',la
  const response=await handleUserPanel(new Request(url),null as any,null as any);
  fixtures[name]={html:await response!.text(),headers:Object.fromEntries(response!.headers)};
 }
+// A dedicated fixture exercises the compact rented-pages action and the closed-by-default orders disclosure.
+const rankRentEnabled=process.env.AD507_RANK_RENT_ENABLED,rankRentPublic=process.env.AD507_RANK_RENT_PUBLIC_ENABLED;
+process.env.AD507_RANK_RENT_ENABLED='true';process.env.AD507_RANK_RENT_PUBLIC_ENABLED='true';
+const ordersPanel=await handleUserPanel(new Request('https://direcciones.lat/panel?country=PA'),null as any,null as any);
+fixtures.panelOrders={html:await ordersPanel!.text(),headers:Object.fromEntries(ordersPanel!.headers)};
+if(rankRentEnabled===undefined)delete process.env.AD507_RANK_RENT_ENABLED;else process.env.AD507_RANK_RENT_ENABLED=rankRentEnabled;
+if(rankRentPublic===undefined)delete process.env.AD507_RANK_RENT_PUBLIC_ENABLED;else process.env.AD507_RANK_RENT_PUBLIC_ENABLED=rankRentPublic;
 fixtures.commercial={html:commercialEntryHtml(true,new URL('https://direcciones.lat/')),headers:{}};
 fixtures.payment={html:paymentPage('11111111-1111-4111-8111-111111111111','production'),headers:{}};
 fixtures.paymentWithCard={html:paymentPage('11111111-1111-4111-8111-111111111111','production',false,true),headers:{}};

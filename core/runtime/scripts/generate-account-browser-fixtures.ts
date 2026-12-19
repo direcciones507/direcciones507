@@ -6,6 +6,9 @@ import {writeFileSync,readFileSync} from 'node:fs';
 import {handleUserPanel,commercialEntryHtml,adminCreationHtml} from '../user-panel';
 import {paymentPage} from '../payment-ui';
 const fixtures:any={};
+// Browser fixtures exercise the complete existing flows; the hidden-by-default state is covered by unit tests.
+process.env.AD507_TEMPORARY_EVENTS_ENABLED='true';
+process.env.AD507_RADAR_PUBLIC_ENABLED='true';
 for(const [name,url] of Object.entries({pa:'https://direcciones507.com/panel',latam:'https://direcciones.lat/panel?country=PA&origin=507',cr:'https://direcciones.lat/panel?country=CR',plan:'https://direcciones.lat/panel?country=PA&origin=507&selectedPlan=BUSINESS_PREMIUM_PRO'})){
  const response=await handleUserPanel(new Request(url),null as any,null as any);
  fixtures[name]={html:await response!.text(),headers:Object.fromEntries(response!.headers)};

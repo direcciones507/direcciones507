@@ -460,10 +460,12 @@ try{
   if(await page.getByRole('button',{name:'Rechazar',exact:true}).isVisible())await page.getByRole('button',{name:'Rechazar',exact:true}).click();
   assert.equal(await page.locator('#orderSection').isVisible(),false);
   assert.equal((await page.locator('#plan option').allTextContents()).some(s=>s.includes('$')),false);
-  assert.match(await page.locator('.temporary-event-cta').textContent(),/Gratis/);
-  // Leave focused request creation before navigating to the separate event flow.
+  assert.equal(await page.locator('#newRequestContent>.grid>.temporary-event-cta').count(),1,'Dirección Temporal debe vivir en la rejilla de modalidades');
+  assert.match(await page.locator('#newRequestContent>.grid>.temporary-event-cta').textContent(),/Gratis/);
+  // El formulario enfocado oculta la rejilla de modalidades: ciérralo y vuelve a abrir "Crear nueva dirección".
   await page.locator('#panel-creation-close').click();
-  await page.locator('.temporary-event-cta').click();await page.locator('#temporary-event-draft').waitFor({state:'visible'});
+  await page.locator('#toggleNewRequest').click();
+  await page.locator('#newRequestContent>.grid>.temporary-event-cta').click();await page.locator('#temporary-event-draft').waitFor({state:'visible'});
   assert.equal(await page.locator('btn-yappy').count(),0);assert.equal(await page.locator('#event-alias').count(),0);assert.equal(await page.locator('#event-publish').count(),1);
   await page.goto('https://direcciones.lat/icons');
   const contact=page.locator('.public-lower-layout').getByRole('link',{name:'Guardar contacto vCard'});

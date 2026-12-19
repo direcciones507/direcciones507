@@ -125,7 +125,7 @@ test('derives SEO from active visible business fields and restores editorial met
   expect(landing({ ...active, title: customTitle })).toContain('<title>Negocio &amp; Jardín | Cabañas en Boquete</title>');
   for (const commercial_state of ['AVAILABLE','RESERVED','EXPIRED'] as const) {
     const inactive = landing({ ...active, commercial_state });
-    expect(inactive).toContain('<title>Cabañas en Boquete, Panamá</title>');
+    expect(inactive).toContain('<title>' + page.title + '</title>');
     expect(inactive).toContain(canonical);
     expect(inactive).not.toContain('Negocio &amp; Jardín');
     expect(inactive).not.toContain('60000000');
@@ -162,7 +162,7 @@ test.skipIf(!external)('persists unique pages and isolates editorial, administra
   const available = await (await handle(request(seed.route)))!.text();
   expect(available).toContain('Alquila esta página');
   expect(available).toContain('Cómo funciona');
-  expect(available).toContain('<title>Cabañas en Boquete, Panamá</title>');
+  expect(available).toContain('<title>' + seed.title + '</title>');
   expect(available).not.toContain('"mainEntity"');
   expect(available).toContain('Condiciones del alquiler');
   expect(available).toContain('rel="canonical" href="' + origin + seed.route);
@@ -360,7 +360,7 @@ test.skipIf(!external)('persists unique pages and isolates editorial, administra
   const expired = await (await handle(request(seed.route)))!.text();
   expect(expired).not.toContain(business.name);
   expect(expired).not.toContain('Nombre comercial actualizado');
-  expect(expired).toContain('<title>Cabañas en Boquete, Panamá</title>');
+  expect(expired).toContain('<title>' + seed.title + '</title>');
   expect(expired).not.toContain('"mainEntity"');
   expect(expired).not.toContain('Alquila esta página');
   expect((await repo.clientPages(owner))).toBeEmpty();

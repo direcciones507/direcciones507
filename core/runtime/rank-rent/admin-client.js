@@ -204,3 +204,12 @@ document.querySelectorAll('[data-preview-width]').forEach(button => {
       item.setAttribute('aria-pressed', String(item === button)));
   });
 });
+
+// Mark the active section in the Rank & Rent admin navigation.
+for (const tab of document.querySelectorAll('.rank-tabs a')) {
+  const url = new URL(location.href);
+  const detail = /\/admin\/rank-rent\/[0-9a-f-]{36}\//.test(url.pathname);
+  const active = detail ? 'inventario' : (url.searchParams.get('vista') || 'generar');
+  const key = new URL(tab.href).searchParams.get('vista') || 'generar';
+  if (key === active) { tab.setAttribute('aria-current', 'page'); tab.classList.add('active'); }
+}

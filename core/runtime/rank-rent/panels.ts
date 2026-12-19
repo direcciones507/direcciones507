@@ -109,8 +109,8 @@ export function generationProgress(batch: GenerationBatch) {
 export function adminList(pages: Page[], counts: Record<string, unknown>, current: number, view: AdminView = 'inventario', published = false) {
   const labels = { total: 'Páginas', drafts: 'Borradores', published: 'Publicadas', available: 'Disponibles',
     reserved: 'Reservadas', rented: 'Alquiladas', expired: 'Vencidas', requests: 'Solicitudes', visits: 'Visitas', contacts: 'Contactos' };
-  const metrics = '<dl>' + Object.entries(labels).filter(([key]) => view === 'estadisticas' ? ['visits','contacts'].includes(key) :
-    !['visits','contacts'].includes(key)).map(([key, label]) => '<dt>' + label + '</dt><dd>' + escape(counts[key] ?? 'Sin datos') + '</dd>').join('') + '</dl>';
+  const metrics = '<dl class="metrics">' + Object.entries(labels).filter(([key]) => view === 'estadisticas' ? ['visits','contacts'].includes(key) :
+    !['visits','contacts'].includes(key)).map(([key, label]) => '<div><dt>' + label + '</dt><dd>' + escape(counts[key] ?? 'Sin datos') + '</dd></div>').join('') + '</dl>';
   const catalog = '<div class="cards">' + pages.slice(0, 50).map(page =>
     '<article class="card"><h3><a href="' + adminPath + page.id + '/">' + escape(page.title) + '</a></h3><p>' +
     escape(stateLabels[page.editorial_state]) + ' · ' + escape(stateLabels[page.commercial_state]) + '</p></article>').join('') +
@@ -180,7 +180,7 @@ export function adminDetail(page: Page, detail: Awaited<ReturnType<ReturnType<ty
 }
 export function clientPanelSection(pages: Awaited<ReturnType<ReturnType<typeof rankRentRepository>['clientPages']>>) {
   return pages.map(page => {
-    const metrics = page.metrics ? '<dl>' + Object.entries({
+    const metrics = page.metrics ? '<dl class="metrics" style="display:grid;grid-template-columns:repeat(2,auto);column-gap:1.1rem;row-gap:.3rem;margin:.4rem 0 .6rem">' + Object.entries({
       VISIT: 'Visitas con consentimiento', WHATSAPP: 'Clics en WhatsApp', PHONE: 'Clics en teléfono',
       DIRECTIONS: 'Clics en Cómo llegar',
     }).map(([kind, label]) => '<dt>' + label + '</dt><dd>' + escape(page.metrics[kind] ?? 0) + '</dd>').join('') + '</dl>' : '';

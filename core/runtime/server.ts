@@ -12,6 +12,7 @@ import {verifiedRadarOrdersEnabled} from './radar/verified-orders';
 import {accountEmailEntry} from './account-email';
 import {handleAdminBillingGuard} from './admin-billing-policy';
 import {handlePagaditoSandboxPage} from './pagadito-sandbox-page-route';
+import {handleTikTokSandbox} from './tiktok-sandbox-route';
 import {pagaditoRelayEnabled,createPagaditoCertificationRelay,handlePagaditoCertificationRelay,lookupPagaditoCertification} from './pagadito-certification-relay';
 import {createAccountMailer} from './account-email';
 import {sendAnnualReminders} from './annual-reminders';
@@ -111,6 +112,8 @@ startLegacyCore(withCoreSecurityHeaders(async req => {
     const resumeRental = await rankRent(req);
     if (resumeRental) return resumeRental;
   }
+  const tiktokSandboxResponse = await handleTikTokSandbox(req, {auth, env: process.env});
+  if (tiktokSandboxResponse) return tiktokSandboxResponse;
   const adminBillingResponse=await handleAdminBillingGuard(req,sql,auth,process.env);if(adminBillingResponse)return adminBillingResponse;
   // Panamá uses the LATAM account panel, not a second session or identity.
   // Only redirect account entry paths; preserve historical AD507 pages and assets.

@@ -112,7 +112,7 @@ startLegacyCore(withCoreSecurityHeaders(async req => {
     const resumeRental = await rankRent(req);
     if (resumeRental) return resumeRental;
   }
-  const tiktokSandboxResponse = await handleTikTokSandbox(req, {auth, env: process.env});
+  const tiktokSandboxResponse = await handleTikTokSandbox(req, {auth, env: process.env, sql});
   if (tiktokSandboxResponse) return tiktokSandboxResponse;
   const adminBillingResponse=await handleAdminBillingGuard(req,sql,auth,process.env);if(adminBillingResponse)return adminBillingResponse;
   // Panamá uses the LATAM account panel, not a second session or identity.

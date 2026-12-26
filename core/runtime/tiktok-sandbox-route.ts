@@ -70,6 +70,15 @@ function uploadDestination(value: unknown): URL {
   return url;
 }
 
+const existingDraftCanBeReplaced = (attempt: {phase: string; error_code: string; updated_at: string | Date}, status: unknown, bytes: unknown) =>
+  attempt.phase === 'upload_not_started' && attempt.error_code === 'response_unavailable'
+  && Date.now() - new Date(attempt.updated_at).getTime() >= 60 * 60 * 1000
+  && (status === 'PROCESSING_UPLOAD' || status === 'FAILED') && bytes === 0;
+
+function draftForm(action: string, label: string) {
+  return `<form method="post" enctype="multipart/form-data" action="${action}"><label>Select an MP4 (up to 16 MiB) <input type="file" name="video" accept="video/mp4" required></label><p><label><input type="checkbox" name="consent" value="yes" required> I authorize sending this video to my TikTok inbox as a draft.</label></p><button>${label}</button></form>`;
+}
+
 const draftStatuses = new Set(['PROCESSING_UPLOAD', 'PROCESSING_DOWNLOAD', 'SEND_TO_USER_INBOX', 'PUBLISH_COMPLETE', 'FAILED']);
 
 async function tiktok(path: string, token: string, payload: object) {
@@ -108,7 +117,7 @@ export async function handleTikTokSandbox(req: Request, {env, auth, sql}: Contex
       const [attempt] = await sql`select phase from ad507.tiktok_sandbox_draft_attempts where owner_id = ${user.id}::uuid`;
       if (attempt) return redirect(route + '/status');
       if (!demo?.token) return page(200, `<form method="post" action="${route}/connect"><button>Connect with TikTok</button></form>`);
-      return page(200, `<p>TikTok account authorized for this Sandbox.</p><form method="post" enctype="multipart/form-data" action="${route}/draft"><label>Select an MP4 (up to 16 MiB) <input type="file" name="video" accept="video/mp4" required></label><p><label><input type="checkbox" name="consent" value="yes" required> I authorize sending this video to my TikTok inbox as a draft.</label></p><button>Send draft to TikTok</button></form>`);
+      return page(200, '<p>TikTok account authorized for this Sandbox.</p>' + draftForm(route + '/draft', 'Send draft to TikTok'));
     }
     if (url.pathname === route + '/connect' && req.method === 'POST') {
       if (demos.size >= 32) return page(409, '<p>Sandbox demo unavailable.</p>');
@@ -142,13 +151,29 @@ export async function handleTikTokSandbox(req: Request, {env, auth, sql}: Contex
       demo.token = result.access_token;
       return redirect(route);
     }
-    if (url.pathname === route + '/draft' && req.method === 'POST' && demo?.token) {
+    const replacement = url.pathname === route + '/replace-expired';
+    if ((url.pathname === route + '/draft' || replacement) && req.method === 'POST' && demo?.token) {
       const size = Number(req.headers.get('content-length'));
       if (!Number.isSafeInteger(size) || size <= 0 || size > limit + 65536) return page(413, '<p>Video exceeds the sandbox limit.</p>');
       const form = await req.formData();
       const video = form.get('video');
       if (!(video instanceof File) || video.type !== 'video/mp4' || !video.size || video.size > limit || form.get('consent') !== 'yes') return page(400, '<p>Select a valid MP4 and confirm consent.</p>');
-      const claimed = await sql`
+      let previousId: string | null = null;
+      if (replacement) {
+        const [previous] = await sql`select phase, publish_id, error_code, updated_at from ad507.tiktok_sandbox_draft_attempts where owner_id = ${user.id}::uuid`;
+        if (!previous?.publish_id || !existingDraftCanBeReplaced(previous, 'PROCESSING_UPLOAD', 0)) return redirect(route + '/status');
+        const remote = await tiktok('/v2/post/publish/status/fetch/', demo.token, {publish_id: previous.publish_id});
+        if (!existingDraftCanBeReplaced(previous, remote?.status, remote?.uploaded_bytes)) return redirect(route + '/status');
+        previousId = previous.publish_id;
+      }
+      const claimed = previousId ? await sql`
+        update ad507.tiktok_sandbox_draft_attempts
+        set phase = 'initializing', publish_id = null, error_code = null, http_status = null, updated_at = now()
+        where owner_id = ${user.id}::uuid and publish_id = ${previousId}
+          and phase = 'upload_not_started' and error_code = 'response_unavailable'
+          and updated_at <= now() - interval '1 hour'
+        returning owner_id
+      ` : await sql`
         insert into ad507.tiktok_sandbox_draft_attempts (owner_id, phase)
         values (${user.id}::uuid, 'initializing')
         on conflict (owner_id) do nothing returning owner_id
@@ -173,7 +198,7 @@ export async function handleTikTokSandbox(req: Request, {env, auth, sql}: Contex
         if (!result.ok) throw new ProviderError('upload_http_error', result.status);
         await sql`update ad507.tiktok_sandbox_draft_attempts set phase = 'awaiting_delivery', updated_at = now() where owner_id = ${user.id}::uuid`;
       } catch (error) {
-        const code = error instanceof ProviderError ? error.code : error instanceof UploadDestinationError ? error.diagnostic : 'response_unavailable';
+        const code = error instanceof ProviderError ? error.code : error instanceof UploadDestinationError ? error.diagnostic : 'transport_or_response_failure';
         const status = error instanceof ProviderError ? error.httpStatus : null;
         await sql`update ad507.tiktok_sandbox_draft_attempts
           set phase = ${phase}, error_code = ${code}, http_status = ${status}, updated_at = now()
@@ -201,16 +226,21 @@ export async function handleTikTokSandbox(req: Request, {env, auth, sql}: Contex
       if (attempt.phase === 'upload_not_started' && Date.now() - new Date(attempt.updated_at).getTime() >= 60 * 60 * 1000) {
         diagnostic += '<p>The upload URL is past its one-hour validity window.</p>';
       }
+      let replacementForm = '';
       if (attempt.publish_id && attempt.phase !== 'delivered' && attempt.phase !== 'failed') {
         if (!demo?.token) return page(200, '<p>' + message + '</p>' + diagnostic + `<form method="post" action="${route}/connect"><button>Reconnect to check TikTok delivery</button></form>`);
         try {
           const data = await tiktok('/v2/post/publish/status/fetch/', demo.token, {publish_id: attempt.publish_id});
-          const finalPhase = data?.status === 'SEND_TO_USER_INBOX' ? 'delivered' : data?.status === 'FAILED' ? 'failed' : null;
+          const eligible = existingDraftCanBeReplaced(attempt, data?.status, data?.uploaded_bytes);
+          if (eligible) {
+            replacementForm = draftForm(route + '/replace-expired', 'Replace expired draft upload');
+          }
+          const finalPhase = data?.status === 'SEND_TO_USER_INBOX' ? 'delivered' : data?.status === 'FAILED' && !eligible ? 'failed' : null;
           if (finalPhase) {
             const code = finalPhase === 'failed' ? providerCode(data.fail_reason) : null;
             await sql`update ad507.tiktok_sandbox_draft_attempts
               set phase = ${finalPhase}, error_code = ${code}, http_status = null, updated_at = now()
-              where owner_id = ${user.id}::uuid and phase not in ('delivered', 'failed')`;
+              where owner_id = ${user.id}::uuid and publish_id = ${attempt.publish_id} and phase not in ('delivered', 'failed')`;
             message = messages[finalPhase];
             diagnostic = code ? '<p>TikTok diagnostic: ' + code + '.</p>' : '';
           }
@@ -225,7 +255,7 @@ export async function handleTikTokSandbox(req: Request, {env, auth, sql}: Contex
           diagnostic += '<p>Status lookup: ' + code + '.</p>';
         }
       }
-      return page(200, '<p>' + message + '</p>' + diagnostic + `<a href="${route}/status">Refresh status</a>`);
+      return page(200, '<p>' + message + '</p>' + diagnostic + replacementForm + `<a href="${route}/status">Refresh status</a>`);
     }
   } catch {
     return page(502, '<p>TikTok could not confirm this operation. Check the TikTok inbox before starting another upload.</p>');

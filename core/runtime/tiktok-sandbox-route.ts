@@ -1,4 +1,4 @@
-const origin = 'https://direcciones507.com';
+const origin = 'https://cuenta.direcciones507.com';
 const route = '/admin/tiktok-sandbox';
 const callback = origin + route + '/callback';
 const api = 'https://open.tiktokapis.com';
@@ -46,7 +46,7 @@ export async function handleTikTokSandbox(req: Request, {env, auth}: Context): P
   if (url.pathname !== route && !url.pathname.startsWith(route + '/')) return null;
   const key = env.TIKTOK_SANDBOX_CLIENT_KEY;
   const secret = env.TIKTOK_SANDBOX_CLIENT_SECRET;
-  if (url.hostname !== 'direcciones507.com' || !key || !secret) return page(404, '<p>Sandbox unavailable.</p>');
+  if (url.hostname !== new URL(origin).hostname || !key || !secret) return page(404, '<p>Sandbox unavailable.</p>');
   const user = await auth.currentUser(req);
   if (!user?.roles.includes('ADMIN')) return page(403, '<p>Administrator access required. <a href="/admin">Open the admin panel</a>.</p>');
   if (req.method === 'POST' && req.headers.get('origin') !== origin) return page(403, '<p>Request rejected.</p>');

@@ -64,8 +64,8 @@ function uploadDestination(value: unknown): URL {
   if (!['open-upload.tiktokapis.com', 'open.tiktokapis.com'].includes(url.hostname)) {
     // Only a provider-owned, DNS-shaped host may appear in the diagnostic.
     const host = /^(?:[a-z0-9-]{1,24}\.){1,3}tiktokapis\.com$/.test(url.hostname) && url.hostname.length <= 62
-      ? url.hostname.replaceAll('.', '_') : null;
-    throw new UploadDestinationError(host ? 'upload_host_' + host : 'upload_url_unapproved_host');
+      ? 'upload_host_' + url.hostname.replaceAll('-', '_dash_').replaceAll('.', '_dot_') : null;
+    throw new UploadDestinationError(host && host.length <= 80 ? host : 'upload_url_unapproved_host');
   }
   return url;
 }
@@ -198,7 +198,7 @@ export async function handleTikTokSandbox(req: Request, {env, auth, sql}: Contex
         if (!result.ok) throw new ProviderError('upload_http_error', result.status);
         await sql`update ad507.tiktok_sandbox_draft_attempts set phase = 'awaiting_delivery', updated_at = now() where owner_id = ${user.id}::uuid`;
       } catch (error) {
-        const code = error instanceof ProviderError ? error.code : error instanceof UploadDestinationError ? error.diagnostic : 'transport_or_response_failure';
+        const code = error instanceof ProviderError ? error.code : error instanceof UploadDestinationError ? providerCode(error.diagnostic) : 'transport_or_response_failure';
         const status = error instanceof ProviderError ? error.httpStatus : null;
         await sql`update ad507.tiktok_sandbox_draft_attempts
           set phase = ${phase}, error_code = ${code}, http_status = ${status}, updated_at = now()

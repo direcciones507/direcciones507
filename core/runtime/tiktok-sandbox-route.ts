@@ -87,7 +87,13 @@ export async function handleTikTokSandbox(req: Request, {env, auth}: Context): P
         signal: AbortSignal.timeout(15000),
       });
       const result = await response.json();
-      if (!response.ok || typeof result.access_token !== 'string' || !String(result.scope).split(',').includes('video.upload')) return page(502, '<p>TikTok did not authorize draft uploads.</p>');
+      if (!response.ok || typeof result.access_token !== 'string') {
+        const knownErrors = new Set(['invalid_client', 'invalid_grant', 'invalid_request', 'unauthorized_client', 'unsupported_grant_type', 'invalid_scope', 'server_error']);
+        const reason = knownErrors.has(result.error) ? result.error : 'unclassified';
+        return page(502, '<p>TikTok token exchange failed (' + response.status + ', ' + reason + ').</p>');
+      }
+      const granted = String(result.scope ?? '').split(/[\s,]+/);
+      if (!granted.includes('video.upload')) return page(502, '<p>TikTok issued a token without the draft upload permission.</p>');
       demo.token = result.access_token;
       return redirect(route);
     }

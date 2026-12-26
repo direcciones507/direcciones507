@@ -46,6 +46,32 @@ function providerCode(value: unknown): string {
   return typeof value === 'string' && /^[a-z][a-z0-9_]{0,79}$/.test(value) ? value : 'unknown';
 }
 
+class UploadDestinationError extends Error {
+  readonly diagnostic: string;
+  constructor(diagnostic: string) {
+    super('Rejected TikTok upload destination');
+    this.diagnostic = diagnostic;
+  }
+}
+
+function uploadDestination(value: unknown): URL {
+  if (typeof value !== 'string' || !value) throw new UploadDestinationError('upload_url_missing');
+  let url: URL;
+  try { url = new URL(value); } catch { throw new UploadDestinationError('upload_url_invalid'); }
+  if (url.protocol !== 'https:') throw new UploadDestinationError('upload_url_insecure_scheme');
+  if (url.username || url.password) throw new UploadDestinationError('upload_url_userinfo');
+  if (url.port) throw new UploadDestinationError('upload_url_unexpected_port');
+  if (!['open-upload.tiktokapis.com', 'open.tiktokapis.com'].includes(url.hostname)) {
+    // Only a provider-owned, DNS-shaped host may appear in the diagnostic.
+    const host = /^(?:[a-z0-9-]{1,24}\.){1,3}tiktokapis\.com$/.test(url.hostname) && url.hostname.length <= 62
+      ? url.hostname.replaceAll('.', '_') : null;
+    throw new UploadDestinationError(host ? 'upload_host_' + host : 'upload_url_unapproved_host');
+  }
+  return url;
+}
+
+const draftStatuses = new Set(['PROCESSING_UPLOAD', 'PROCESSING_DOWNLOAD', 'SEND_TO_USER_INBOX', 'PUBLISH_COMPLETE', 'FAILED']);
+
 async function tiktok(path: string, token: string, payload: object) {
   const response = await fetch(api + path, {
     method: 'POST',
@@ -136,8 +162,7 @@ export async function handleTikTokSandbox(req: Request, {env, auth, sql}: Contex
           set publish_id = ${data.publish_id}, phase = 'initialized', updated_at = now()
           where owner_id = ${user.id}::uuid`;
         phase = 'upload_not_started';
-        const upload = new URL(data.upload_url);
-        if (upload.protocol !== 'https:' || upload.username || upload.password || upload.port || !['open-upload.tiktokapis.com', 'open.tiktokapis.com'].includes(upload.hostname)) throw new Error('Unexpected upload URL');
+        const upload = uploadDestination(data.upload_url);
         await sql`update ad507.tiktok_sandbox_draft_attempts set phase = 'uploading', updated_at = now() where owner_id = ${user.id}::uuid`;
         phase = 'upload_uncertain';
         const result = await fetch(upload, {
@@ -148,7 +173,7 @@ export async function handleTikTokSandbox(req: Request, {env, auth, sql}: Contex
         if (!result.ok) throw new ProviderError('upload_http_error', result.status);
         await sql`update ad507.tiktok_sandbox_draft_attempts set phase = 'awaiting_delivery', updated_at = now() where owner_id = ${user.id}::uuid`;
       } catch (error) {
-        const code = error instanceof ProviderError ? error.code : 'response_unavailable';
+        const code = error instanceof ProviderError ? error.code : error instanceof UploadDestinationError ? error.diagnostic : 'response_unavailable';
         const status = error instanceof ProviderError ? error.httpStatus : null;
         await sql`update ad507.tiktok_sandbox_draft_attempts
           set phase = ${phase}, error_code = ${code}, http_status = ${status}, updated_at = now()
@@ -157,7 +182,7 @@ export async function handleTikTokSandbox(req: Request, {env, auth, sql}: Contex
       return redirect(route + '/status');
     }
     if (url.pathname === route + '/status' && req.method === 'GET') {
-      const [attempt] = await sql`select phase, publish_id, error_code, http_status
+      const [attempt] = await sql`select phase, publish_id, error_code, http_status, updated_at
         from ad507.tiktok_sandbox_draft_attempts where owner_id = ${user.id}::uuid`;
       if (!attempt) return page(404, '<p>No persisted draft attempt for this administrator.</p>');
       const messages: Record<string,string> = {
@@ -173,6 +198,9 @@ export async function handleTikTokSandbox(req: Request, {env, auth, sql}: Contex
       };
       let message = messages[attempt.phase] ?? 'Draft status unavailable.';
       let diagnostic = attempt.error_code ? '<p>TikTok diagnostic: ' + providerCode(attempt.error_code) + (Number.isInteger(attempt.http_status) ? ' (HTTP ' + attempt.http_status + ')' : '') + '.</p>' : '';
+      if (attempt.phase === 'upload_not_started' && Date.now() - new Date(attempt.updated_at).getTime() >= 60 * 60 * 1000) {
+        diagnostic += '<p>The upload URL is past its one-hour validity window.</p>';
+      }
       if (attempt.publish_id && attempt.phase !== 'delivered' && attempt.phase !== 'failed') {
         if (!demo?.token) return page(200, '<p>' + message + '</p>' + diagnostic + `<form method="post" action="${route}/connect"><button>Reconnect to check TikTok delivery</button></form>`);
         try {
@@ -185,6 +213,12 @@ export async function handleTikTokSandbox(req: Request, {env, auth, sql}: Contex
               where owner_id = ${user.id}::uuid and phase not in ('delivered', 'failed')`;
             message = messages[finalPhase];
             diagnostic = code ? '<p>TikTok diagnostic: ' + code + '.</p>' : '';
+          }
+          if (draftStatuses.has(data?.status)) {
+            diagnostic += '<p>TikTok status: ' + data.status + '.</p>';
+            if (Number.isSafeInteger(data.uploaded_bytes) && data.uploaded_bytes >= 0) {
+              diagnostic += '<p>Bytes received by TikTok: ' + data.uploaded_bytes + '.</p>';
+            }
           }
         } catch (error) {
           const code = error instanceof ProviderError ? error.code : 'status_unavailable';

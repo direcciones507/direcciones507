@@ -82,7 +82,8 @@ export async function handleTikTokSandbox(req: Request, {env, auth}: Context): P
       delete demo.state;
       const response = await fetch(api + '/v2/oauth/token/', {
         method: 'POST',
-        body: new URLSearchParams({client_key: key, client_secret: secret, code, grant_type: 'authorization_code', redirect_uri: callback}),
+        headers: {'content-type': 'application/x-www-form-urlencoded', 'cache-control': 'no-cache'},
+        body: new URLSearchParams({client_key: key.trim(), client_secret: secret.trim(), code, grant_type: 'authorization_code', redirect_uri: callback}).toString(),
         redirect: 'error',
         signal: AbortSignal.timeout(15000),
       });

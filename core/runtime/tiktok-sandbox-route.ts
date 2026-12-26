@@ -20,7 +20,7 @@ type Context = {
 function page(status: number, body: string, extra: Record<string, string> = {}) {
   return new Response(`<!doctype html><html lang="en"><meta charset="utf-8"><title>Direcciones507 | TikTok Sandbox</title><meta name="viewport" content="width=device-width, initial-scale=1"><main><h1>AS Technologies | Direcciones507</h1><h2>TikTok Sandbox</h2>${body}</main></html>`, {
     status,
-    headers: {...headers, 'content-type': 'text/html; charset=utf-8', 'content-security-policy': "default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'", ...extra},
+    headers: {...headers, 'content-type': 'text/html; charset=utf-8', 'content-security-policy': "default-src 'none'; form-action 'self' https://www.tiktok.com/v2/auth/authorize/; frame-ancestors 'none'; base-uri 'none'", ...extra},
   });
 }
 
